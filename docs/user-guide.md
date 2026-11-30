@@ -39,6 +39,27 @@ This checks the selected source and encoder, not every GPU, window, layout or
 codec. A clean decode does not prove visual fidelity, literal zero-copy,
 long-session reliability or gameplay performance.
 
+### Game library inspector
+
+Open **Settings → Troubleshooters → Game Library Inspector → Open Wizard** to
+read the internal catalogue Trophy builds from local launcher metadata. Every
+installed game the scan found (Steam, Heroic, Legendary, Nile, Lutris, Faugus
+and itch.io) appears in one flat list, in no particular launcher order, showing
+every field the library reader recorded: the title, the launcher source or
+sources, Steam app ID, store product ID, the internal installation identity,
+install directory, executable, Wine prefix, extra names and the bootstrap and
+runtime-tool flags.
+
+Metadata entries that describe the same installation are merged into a single
+game block, so a title reported by two launchers shows both sources and the
+number of merged entries. The summary counts distinct games and, when entries
+were merged, the raw metadata total as well.
+
+The inspector only displays what the current scan discovered. It does not
+rescan, launch, edit or authorize anything, requests no permissions and writes
+no files; results update by themselves when the automatic library scan
+finishes. Nothing listed here is automatically approved for recording.
+
 ### Games and library entries
 
 The **Games** tab prelists usable installed games from supported local launcher

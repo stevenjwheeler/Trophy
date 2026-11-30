@@ -25,6 +25,7 @@
 #include "GlobalShortcutManager.h"
 #include "HardwareInfo.h"
 #include "troubleshooters/DmaBufTroubleshooter.h"
+#include "troubleshooters/GameLibraryInspector.h"
 #include "InstallInfo.h"
 #include "NotificationService.h"
 #include "RecordingManager.h"
@@ -134,6 +135,7 @@ Application::~Application() {
   if (m_recordingManager) disconnect(m_recordingManager.get(), nullptr, this, nullptr);
   if (m_replayManager) disconnect(m_replayManager.get(), nullptr, this, nullptr);
   m_engine.reset();
+  m_gameLibraryInspector.reset();
   m_dmaBufTroubleshooter.reset();
   m_shareExporter.reset();
   m_deletionQueue.reset();
@@ -433,6 +435,8 @@ void Application::initializeServices() {
   m_audioApplicationRegistry->start();
   m_recordingEngine = std::make_shared<RecordingEngine>();
   m_dmaBufTroubleshooter = std::make_unique<DmaBufTroubleshooter>(this);
+  m_gameLibraryInspector = std::make_unique<GameLibraryInspector>(this);
+  m_gameLibraryInspector->setDetectionService(m_gameDetector.get());
   connect(m_recordingEngine.get(), &RecordingEngine::stateChanged, this, [this] {
     if (m_dmaBufTroubleshooter)
       m_dmaBufTroubleshooter->setAvailable(
@@ -615,6 +619,7 @@ void Application::exposeServicesToQml() {
   context->setContextProperty("notificationService", m_notificationService.get());
   context->setContextProperty("hardwareInfo", m_hardwareInfo.get());
   context->setContextProperty("dmaBufTroubleshooter", m_dmaBufTroubleshooter.get());
+  context->setContextProperty("gameLibraryInspector", m_gameLibraryInspector.get());
   context->setContextProperty("audioMixer", m_audioMixer.get());
   context->setContextProperty("audioDeviceEnumerator", m_audioDeviceEnumerator.get());
   context->setContextProperty("globalShortcuts", m_shortcutManager.get());

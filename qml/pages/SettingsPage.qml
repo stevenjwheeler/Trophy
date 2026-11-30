@@ -18,6 +18,7 @@ Page {
     property var preferences: typeof settingsManager !== "undefined" ? settingsManager : null // qmllint disable unqualified
     property var audioDevices: typeof audioDeviceEnumerator !== "undefined" ? audioDeviceEnumerator : null // qmllint disable unqualified
     property var libraryDetector: typeof gameDetector !== "undefined" ? gameDetector : null // qmllint disable unqualified
+    property var libraryInspector: typeof gameLibraryInspector !== "undefined" ? gameLibraryInspector : null // qmllint disable unqualified
     property var dmaBufTester: typeof dmaBufTroubleshooter !== "undefined" ? dmaBufTroubleshooter : null // qmllint disable unqualified
 
     // Voice choices update from the shared audio registry automatically.
@@ -1518,7 +1519,7 @@ Page {
                     Layout.row: 11
                     sectionTitle: qsTr("Troubleshooters")
                     iconSource: "qrc:/icons/wrench.svg"
-                    description: qsTr("Guided checks to diagnose capture and system compatibility issues.")
+                    description: qsTr("Guided checks and read-only diagnostics for capture, system compatibility and the internal game library.")
 
                     SettingRow {
                         label: qsTr("DMA-BUF Tester")
@@ -1528,6 +1529,23 @@ Page {
                             text: qsTr("Open Wizard")
                             enabled: root.dmaBufTester !== null
                             onClicked: dmaBufTestDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
+
+                    SettingRow {
+                        label: qsTr("Game Library Inspector")
+                        help: qsTr("Show the internal game library built from local launcher metadata: how many games each launcher contributes right now and the exact entries behind them. Read-only; nothing is scanned, changed or authorized.")
+                        TrophyButton {
+                            objectName: "openGameLibraryInspector"
+                            text: qsTr("Open Wizard")
+                            enabled: root.libraryInspector !== null
+                            onClicked: gameLibraryInspectorDialog.open()
                         }
                     }
                 }
@@ -1584,6 +1602,11 @@ Page {
     DmaBufTestDialog {
         id: dmaBufTestDialog
         tester: root.dmaBufTester
+    }
+
+    GameLibraryInspectorDialog {
+        id: gameLibraryInspectorDialog
+        inspector: root.libraryInspector
     }
 
     FolderDialog {
