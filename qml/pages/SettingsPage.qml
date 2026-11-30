@@ -20,6 +20,7 @@ Page {
     property var libraryDetector: typeof gameDetector !== "undefined" ? gameDetector : null // qmllint disable unqualified
     property var libraryInspector: typeof gameLibraryInspector !== "undefined" ? gameLibraryInspector : null // qmllint disable unqualified
     property var dmaBufTester: typeof dmaBufTroubleshooter !== "undefined" ? dmaBufTroubleshooter : null // qmllint disable unqualified
+    property var storageOutput: typeof storageOutputTroubleshooter !== "undefined" ? storageOutputTroubleshooter : null // qmllint disable unqualified
 
     // Voice choices update from the shared audio registry automatically.
     onVisibleChanged: {
@@ -1519,7 +1520,24 @@ Page {
                     Layout.row: 11
                     sectionTitle: qsTr("Troubleshooters")
                     iconSource: "qrc:/icons/wrench.svg"
-                    description: qsTr("Guided checks and read-only diagnostics for capture, system compatibility and the internal game library.")
+                    description: qsTr("Guided checks and read-only diagnostics for capture, compatibility, storage and the internal game library.")
+
+                    SettingRow {
+                        label: qsTr("Storage and Output Tester")
+                        help: qsTr("Check the recording folder, free space and configured limit, then optionally write and finalize a small disposable file.")
+                        TrophyButton {
+                            objectName: "openStorageOutputTester"
+                            text: qsTr("Open Wizard")
+                            enabled: root.storageOutput !== null
+                            onClicked: storageOutputDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
 
                     SettingRow {
                         label: qsTr("DMA-BUF Tester")
@@ -1607,6 +1625,11 @@ Page {
     GameLibraryInspectorDialog {
         id: gameLibraryInspectorDialog
         inspector: root.libraryInspector
+    }
+
+    StorageOutputTroubleshooterDialog {
+        id: storageOutputDialog
+        troubleshooter: root.storageOutput
     }
 
     FolderDialog {

@@ -26,6 +26,7 @@
 #include "HardwareInfo.h"
 #include "troubleshooters/DmaBufTroubleshooter.h"
 #include "troubleshooters/GameLibraryInspector.h"
+#include "troubleshooters/StorageOutputTroubleshooter.h"
 #include "InstallInfo.h"
 #include "NotificationService.h"
 #include "RecordingManager.h"
@@ -137,6 +138,7 @@ Application::~Application() {
   m_engine.reset();
   m_gameLibraryInspector.reset();
   m_dmaBufTroubleshooter.reset();
+  m_storageOutputTroubleshooter.reset();
   m_shareExporter.reset();
   m_deletionQueue.reset();
   m_controlServer.reset();
@@ -419,6 +421,8 @@ void Application::initializeServices() {
   m_storageManager = std::make_unique<StorageManager>(m_settingsManager->recordingsPath(), this);
   m_storageManager->setMaxSize(m_settingsManager->maxStorageSize());
   m_storageManager->setAutoDeleteOldest(m_settingsManager->autoDeleteOldest());
+  m_storageOutputTroubleshooter = std::make_unique<StorageOutputTroubleshooter>(this);
+  m_storageOutputTroubleshooter->setStorageManager(m_storageManager.get());
   m_notificationService = std::make_unique<NotificationService>(this);
   m_hardwareInfo = std::make_unique<HardwareInfo>(this);
   m_recordingLibrary = std::make_unique<RecordingLibrary>(m_settingsManager->recordingsPath(), this);
@@ -620,6 +624,8 @@ void Application::exposeServicesToQml() {
   context->setContextProperty("hardwareInfo", m_hardwareInfo.get());
   context->setContextProperty("dmaBufTroubleshooter", m_dmaBufTroubleshooter.get());
   context->setContextProperty("gameLibraryInspector", m_gameLibraryInspector.get());
+  context->setContextProperty("storageOutputTroubleshooter",
+                              m_storageOutputTroubleshooter.get());
   context->setContextProperty("audioMixer", m_audioMixer.get());
   context->setContextProperty("audioDeviceEnumerator", m_audioDeviceEnumerator.get());
   context->setContextProperty("globalShortcuts", m_shortcutManager.get());
