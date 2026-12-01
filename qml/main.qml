@@ -369,7 +369,9 @@ ApplicationWindow {
             { name: "Notifications", section: "Notifications", keywords: ["notification", "notices", "alerts", "popup", "clips", "notify", "recording notices", "clip notices", "storage notices", "sound", "chime", "ping", "test", "update", "updates", "automatic checks"] },
             { name: "Discord Rich Presence", section: "Discord Rich Presence", keywords: ["discord", "rich presence", "activity", "profile", "privacy", "game names", "idle"] },
             { name: "Customization", section: "Customization", keywords: ["theme", "appearance", "customization", "color", "accent", "default", "original", "navy", "dark", "charcoal", "amoled", "black", "rose", "blue", "purple", "teal", "orange", "cyan", "pink"] },
-            { name: "DMA-BUF Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "dma-buf", "dmabuf", "zero-copy", "single-plane", "multi-plane", "gpu", "capture", "test"] }
+            { name: "Storage and Output Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "storage", "output", "disk", "space", "free space", "recording folder", "permissions", "writable", "write test", "limit", "cleanup", "finalize", "test"] },
+            { name: "DMA-BUF Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "dma-buf", "dmabuf", "zero-copy", "single-plane", "multi-plane", "gpu", "capture", "test"] },
+            { name: "Game Library Inspector", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "internal library", "game library", "library contents", "launcher", "steam", "heroic", "legendary", "nile", "lutris", "faugus", "itch", "detected games", "metadata", "diagnostics"] }
         ];
 
         for (let j = 0; j < settings.length; j++) {

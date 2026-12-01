@@ -36,6 +36,8 @@ class NotificationService;
 class AudioMixer;
 class HardwareInfo;
 class DmaBufTroubleshooter;
+class GameLibraryInspector;
+class StorageOutputTroubleshooter;
 class AudioDeviceEnumerator;
 class AudioApplicationRegistry;
 class SystemTrayManager;
@@ -209,6 +211,8 @@ private:
   std::unique_ptr<NotificationService> m_notificationService;
   std::unique_ptr<HardwareInfo> m_hardwareInfo;
   std::unique_ptr<DmaBufTroubleshooter> m_dmaBufTroubleshooter;
+  std::unique_ptr<GameLibraryInspector> m_gameLibraryInspector;
+  std::unique_ptr<StorageOutputTroubleshooter> m_storageOutputTroubleshooter;
   std::unique_ptr<AudioMixer> m_audioMixer;
   std::unique_ptr<AudioDeviceEnumerator> m_audioDeviceEnumerator;
   std::unique_ptr<SystemTrayManager> m_trayManager;

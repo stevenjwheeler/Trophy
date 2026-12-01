@@ -315,6 +315,8 @@ set(SETTINGS_SOURCES
 
 set(TROUBLESHOOTER_SOURCES
     src/troubleshooters/DmaBufTroubleshooter.cpp
+    src/troubleshooters/GameLibraryInspector.cpp
+    src/troubleshooters/StorageOutputTroubleshooter.cpp
 )
 
 # Header files (for MOC)
@@ -405,6 +407,8 @@ set(LIBRARY_HEADERS
 
 set(TROUBLESHOOTER_HEADERS
     src/troubleshooters/DmaBufTroubleshooter.h
+    src/troubleshooters/GameLibraryInspector.h
+    src/troubleshooters/StorageOutputTroubleshooter.h
 )
 
 set(SETTINGS_HEADERS
@@ -490,6 +494,8 @@ qt_add_qml_module(${PROJECT_NAME}
         qml/controls/TrophySearchBox.qml
         qml/controls/TrophyDialog.qml
         qml/controls/DmaBufTestDialog.qml
+        qml/controls/GameLibraryInspectorDialog.qml
+        qml/controls/StorageOutputTroubleshooterDialog.qml
         qml/controls/ReleaseNotesView.qml
         qml/controls/TrophyWindowButton.qml
     SOURCES

@@ -300,6 +300,7 @@ void GameDetectionService::stop() {
   ProcessGames::publish({});
   updateCurrentGame({}, 0);
   emit instancesChanged();
+  emit gameCatalogueChanged();
   emit librariesScanningChanged();
 }
 void GameDetectionService::poll() {
@@ -361,6 +362,7 @@ void GameDetectionService::applyScanResult(ScanResult result) {
     m_audioStreams = std::move(result.audioStreams);
   if (result.catalogueUpdated && result.libraryGeneration == m_libraryGeneration) {
     m_catalogue = std::move(result.catalogue);
+    emit gameCatalogueChanged();
     const bool changed = !m_librariesReady || m_libraryStatus != result.libraryStatus;
     m_libraryStatus = std::move(result.libraryStatus);
     m_librariesReady = true;
@@ -700,6 +702,24 @@ void GameDetectionService::setTokenGames(const QStringList &games) {
   m_tokenGames = next;
   rebuildModels();
   emit tokenGamesChanged();
+}
+QVariantList GameDetectionService::gameCatalogue() const {
+  QVariantList result;
+  result.reserve(m_catalogue.size());
+  for (const auto &game : m_catalogue) {
+    result.append(QVariantMap{
+        {QStringLiteral("name"), game.name},
+        {QStringLiteral("steamId"), game.steamId},
+        {QStringLiteral("productId"), game.productId},
+        {QStringLiteral("directory"), game.directory},
+        {QStringLiteral("executable"), game.executable},
+        {QStringLiteral("winePrefix"), game.winePrefix},
+        {QStringLiteral("bootstrap"), game.bootstrap},
+        {QStringLiteral("runtimeTool"), game.runtimeTool},
+        {QStringLiteral("sources"), game.sources},
+        {QStringLiteral("installation"), game.installation}});
+  }
+  return result;
 }
 QUrl GameDetectionService::iconSourceForGame(const QString &name) const {
   QUrl result;
