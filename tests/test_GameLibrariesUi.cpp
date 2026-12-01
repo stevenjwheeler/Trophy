@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "TestConfigIsolation.h"
 #include "core/WheelScrollNormalizer.h"
 #include "settings/SettingsManager.h"
 #include <QFont>
@@ -732,6 +733,9 @@ TEST(SettingsPageUiTest, WheelScrollStepsAndSectionJumpsAnimate) {
 }
 
 int main(int argc, char **argv) {
+  // These cases construct a real SettingsManager, which saves on destruction;
+  // keep that write inside a throwaway XDG tree instead of ~/.config/trophy.
+  TrophyTest::isolateConfigDirs();
   qputenv("QT_QPA_PLATFORM", "offscreen");
   qputenv("QT_QUICK_BACKEND", "software");
   QGuiApplication app(argc, argv);

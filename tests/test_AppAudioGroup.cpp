@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "TestConfigIsolation.h"
 #include "DetectionFixture.h"
 #include "audio/PipeWireAudioSource.h"
 #include "audio/AudioApplicationRegistry.h"
@@ -1168,3 +1169,13 @@ TEST(AppAudioGroupTest, PrivateDaemonExitRetiresCaptureAndFreshDaemonCanCaptureA
   recovered->stop();
 }
 } // namespace
+
+int main(int argc, char **argv) {
+  // Cases construct real SettingsManager/StorageManager objects that save on
+  // destruction; the private PipeWire launcher already sandboxes the XDG paths,
+  // otherwise keep those writes inside a throwaway tree instead of
+  // ~/.config/trophy.
+  TrophyTest::isolateConfigDirs();
+  testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

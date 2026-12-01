@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "TestConfigIsolation.h"
 #include "DetectionFixture.h"
 #include "audio/AudioMixer.h"
 #include "audio/PipeWireAudioSource.h"
@@ -1735,6 +1736,10 @@ INSTANTIATE_TEST_SUITE_P(MergedAndSeparatePortalClosureOwnerExitAndDaemonExit,
     RecordingManagerTest, testing::Combine(testing::Bool(), testing::Values(0, 1, 2)));
 
 int main(int argc, char **argv) {
+  // Cases construct real SettingsManager/StorageManager objects that save on
+  // destruction; the harness already sandboxes the XDG paths, otherwise keep
+  // those writes inside a throwaway tree instead of ~/.config/trophy.
+  TrophyTest::isolateConfigDirs();
   QCoreApplication application(argc, argv);
   av_log_set_level(AV_LOG_ERROR);
   if (qEnvironmentVariable("TROPHY_PRIVATE_PIPEWIRE_TEST") != "1" ||
