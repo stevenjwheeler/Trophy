@@ -232,6 +232,20 @@ ctest --test-dir ../trophy-build --output-on-failure --timeout 120 \
   responses/native-event rejection, and create a new session afterward. The
   active-session fixture emulates the final native-video startup boundary; it
   does not capture a real compositor or exercise a permission dialog.
+  Token-lifecycle cases opt into `tests/PortalRestoreTokens.h`: a test-only,
+  per-application permission-store model that consumes a token at
+  `SelectSources`, before `Start`. Rejection, cancellation, timeout and closed
+  attempts cannot renew it; an accepted persistent response can return the same
+  identifier or a replacement. These cases also reject late renewal from a
+  retired attempt and preserve unrelated tokens. The native
+  `RecordingFailureTest.NativeRestoreTokenLifecycle` group uses real private
+  PipeWire streams to check that reusing spent token text requires explicit
+  selection, whereas a successfully renewed token restores again. The
+  audio-gated recovery group checks that both the permission record and request
+  count remain unchanged while owned audio is absent. Legacy fault-injection
+  cases retain their manually controlled responses unless this model is
+  enabled; this is not a complete portal implementation or a test of the
+  host's permission store, real picker, or compositor restore matching.
 - Application lookup refreshes registry snapshots with current node properties
   through a bounded sync barrier, replacing changed property dictionaries so
   removed identities do not linger. Game lookup can fill missing identity

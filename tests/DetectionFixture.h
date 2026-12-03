@@ -60,5 +60,12 @@ public:
     ProcessGames::publish(service.m_instances);
     service.updateCurrentGame({}, 0);
   }
+  static void audio(GameDetectionService &service, const QString &instance, bool present) {
+    service.m_audioStreams = present
+        ? QVariantList{QVariantMap{{"gameInstance", instance}, {"nodeId", 42},
+                                   {"serial", "fixture-audio"}}}
+        : QVariantList{};
+    emit service.instancesChanged();
+  }
 };
 } // namespace TrophyBackend

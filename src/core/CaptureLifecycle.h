@@ -51,9 +51,12 @@ public:
                   const QString &tokenKey, bool manual,
                   std::function<bool()> current, std::function<void()> ready,
                   std::function<void(const QString &)> error,
-                  std::function<void(const QString &)> stale);
+                  std::function<void(const QString &)> stale,
+                  bool recoveryAttempt = false);
 
 private:
+  void observeGameAudio();
+  bool recoveryAudioReady();
   void retryTimeout();
   GameDetectionService *m_detector = nullptr;
   SettingsManager *m_settings = nullptr;
@@ -61,6 +64,11 @@ private:
   std::shared_ptr<Authorization> m_authorization = std::make_shared<Authorization>();
   QTimer m_retryTimer;
   int m_delayMs = 1500;
+  // Scoped to the pinned instance, not its display name, and never inferred
+  // from levels. Silent streams count; games without owned streams still work.
+  bool m_hadGameAudio = false, m_waitingForAudio = false;
+  int m_recoveryAudioHits = 0;
+  QMetaObject::Connection m_audioObservation;
   std::function<bool()> m_outputReady;
   std::function<void()> m_retry, m_abandon;
 };
