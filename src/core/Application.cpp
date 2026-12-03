@@ -25,6 +25,8 @@
 #include "GlobalShortcutManager.h"
 #include "HardwareInfo.h"
 #include "troubleshooters/DmaBufTroubleshooter.h"
+#include "troubleshooters/GameLibraryInspector.h"
+#include "troubleshooters/StorageOutputTroubleshooter.h"
 #include "InstallInfo.h"
 #include "NotificationService.h"
 #include "RecordingManager.h"
@@ -134,7 +136,9 @@ Application::~Application() {
   if (m_recordingManager) disconnect(m_recordingManager.get(), nullptr, this, nullptr);
   if (m_replayManager) disconnect(m_replayManager.get(), nullptr, this, nullptr);
   m_engine.reset();
+  m_gameLibraryInspector.reset();
   m_dmaBufTroubleshooter.reset();
+  m_storageOutputTroubleshooter.reset();
   m_shareExporter.reset();
   m_deletionQueue.reset();
   m_controlServer.reset();
@@ -417,6 +421,8 @@ void Application::initializeServices() {
   m_storageManager = std::make_unique<StorageManager>(m_settingsManager->recordingsPath(), this);
   m_storageManager->setMaxSize(m_settingsManager->maxStorageSize());
   m_storageManager->setAutoDeleteOldest(m_settingsManager->autoDeleteOldest());
+  m_storageOutputTroubleshooter = std::make_unique<StorageOutputTroubleshooter>(this);
+  m_storageOutputTroubleshooter->setStorageManager(m_storageManager.get());
   m_notificationService = std::make_unique<NotificationService>(this);
   m_hardwareInfo = std::make_unique<HardwareInfo>(this);
   m_recordingLibrary = std::make_unique<RecordingLibrary>(m_settingsManager->recordingsPath(), this);
@@ -433,6 +439,8 @@ void Application::initializeServices() {
   m_audioApplicationRegistry->start();
   m_recordingEngine = std::make_shared<RecordingEngine>();
   m_dmaBufTroubleshooter = std::make_unique<DmaBufTroubleshooter>(this);
+  m_gameLibraryInspector = std::make_unique<GameLibraryInspector>(this);
+  m_gameLibraryInspector->setDetectionService(m_gameDetector.get());
   connect(m_recordingEngine.get(), &RecordingEngine::stateChanged, this, [this] {
     if (m_dmaBufTroubleshooter)
       m_dmaBufTroubleshooter->setAvailable(
@@ -615,6 +623,9 @@ void Application::exposeServicesToQml() {
   context->setContextProperty("notificationService", m_notificationService.get());
   context->setContextProperty("hardwareInfo", m_hardwareInfo.get());
   context->setContextProperty("dmaBufTroubleshooter", m_dmaBufTroubleshooter.get());
+  context->setContextProperty("gameLibraryInspector", m_gameLibraryInspector.get());
+  context->setContextProperty("storageOutputTroubleshooter",
+                              m_storageOutputTroubleshooter.get());
   context->setContextProperty("audioMixer", m_audioMixer.get());
   context->setContextProperty("audioDeviceEnumerator", m_audioDeviceEnumerator.get());
   context->setContextProperty("globalShortcuts", m_shortcutManager.get());
@@ -711,29 +722,10 @@ void Application::connectSignals() {
   connect(m_audioWaitTimer, &QTimer::timeout,
           this, &Application::onAudioWaitTimeout);
   connect(m_recordingManager.get(), &RecordingManager::restoreAuthNeeded, this, [this](const QString &game, const QString &identity) {
-            if (!isCurrentCaptureGame(game) || identity != m_gameDetector->currentGameKey())
-              return;
-            // Stale token: delete it so the next attempt can't reuse it,
-            // then authorize again through the prompt. The picker that may
-            // follow the click is the user's own action, never a surprise.
-            qCDebug(appLog) << "Restore token stale for" << game
-                            << "- re-authorizing via prompt";
-            m_settingsManager->removeRestoreToken(game);
-            m_settingsManager->removeRestoreToken(m_gameDetector->captureKeyForGame(game));
-            m_pendingAutoRecordGame = game;
-            m_authorizePromptTokenInvalid = true;
-            m_detectionDebounceTimer->start();
+            onRestoreAuthorizationNeeded(game, identity, true);
           });
   connect(m_replayManager.get(), &ReplayManager::restoreAuthNeeded, this, [this](const QString &game, const QString &identity) {
-            if (!isCurrentCaptureGame(game) || identity != m_gameDetector->currentGameKey())
-              return;
-            qCDebug(appLog) << "DVR restore token stale for" << game
-                            << "- re-authorizing via prompt";
-            m_settingsManager->removeRestoreToken(game);
-            m_settingsManager->removeRestoreToken(m_gameDetector->captureKeyForGame(game));
-            m_pendingDvrGame = game;
-            m_authorizePromptTokenInvalid = true;
-            m_detectionDebounceTimer->start();
+            onRestoreAuthorizationNeeded(game, identity, false);
           });
   // Unblocking the live game re-arms its prompt: the debounce dropped it
   // as blocked, and same-game re-detects never refire. Tokened games
@@ -1388,8 +1380,16 @@ void Application::onInstantReplayEnabledChanged() {
     m_replayManager->stopDvr();
   } else if (!stopPendingCaptureForSelection() && m_gameDetector &&
              !m_gameDetector->currentGameName().isEmpty() &&
-             !m_recordingManager->isRecording() &&
-             !m_recordingManager->isRecoveringCapture()) {
+              !m_recordingManager->isRecording() &&
+              !m_recordingManager->isRecoveringCapture()) {
+    const QString game = m_gameDetector->currentGameName();
+    if (restoreTokenForGame(game).isEmpty()) {
+      // Enabling replay is not consent to a portal picker. This also fences
+      // settings changes after a rejected restore while authorization waits.
+      m_pendingDvrGame = game;
+      m_detectionDebounceTimer->start();
+      return;
+    }
     startWhenWindowReady(m_gameDetector->currentGameName(), false);
   }
 }
@@ -1472,11 +1472,37 @@ void Application::onWindowWaitTimeout() {
     m_detectionDebounceTimer->start();
 }
 
+void Application::onRestoreAuthorizationNeeded(const QString &game,
+                                               const QString &identity,
+                                               bool isRecord) {
+  if (!m_gameDetector || m_gameDetector->currentGameName() != game ||
+      identity != m_gameDetector->currentGameKey() || isGameBlocked(game) ||
+      !restoreTokenForGame(game).isEmpty())
+    return;
+  // Revocation is attempt-scoped in CaptureLifecycle, before teardown. Do not
+  // delete a newer token here, or let old audio/window waits reopen a picker.
+  cancelPendingCapture();
+  qCInfo(appLog) << "Restore attempt ended for" << game
+                << "- waiting for explicit authorization";
+  if (isRecord)
+    m_pendingAutoRecordGame = game;
+  else
+    m_pendingDvrGame = game;
+  m_authorizePromptTokenInvalid = true;
+  m_detectionDebounceTimer->start();
+}
+
 void Application::onAuthorizeDebounceFired() {
   const QString pending = !m_pendingAutoRecordGame.isEmpty()
                               ? m_pendingAutoRecordGame
                               : m_pendingDvrGame;
   if (pending.isEmpty())
+    return;
+  // A launcher PID may have exited while the portal was replying. Keep the
+  // authorization pending for its payload rather than dropping it as dead.
+  if (m_gameDetector && m_gameDetector->currentGameName() == pending &&
+      !isGameBlocked(pending) && restoreTokenForGame(pending).isEmpty() &&
+      !m_gameDetector->isGamePayloadReady())
     return;
   if (!shouldShowAuthorizePrompt(pending)) {
     m_authorizePromptTokenInvalid = false;

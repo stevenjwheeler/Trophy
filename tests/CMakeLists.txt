@@ -15,6 +15,24 @@ if(GBM_FOUND AND LIBDRM_FOUND)
 endif()
 gtest_discover_tests(test_DmaBufTroubleshooter PROPERTIES TIMEOUT 60)
 
+add_executable(test_GameLibraryInspector test_GameLibraryInspector.cpp)
+target_include_directories(test_GameLibraryInspector PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_definitions(test_GameLibraryInspector PRIVATE
+    GAMELIBRARY_DIALOG_FILE="${CMAKE_SOURCE_DIR}/qml/controls/GameLibraryInspectorDialog.qml"
+    SETTINGS_QML_FILE="${CMAKE_SOURCE_DIR}/qml/pages/SettingsPage.qml")
+target_link_libraries(test_GameLibraryInspector PRIVATE ${PROJECT_NAME}
+    GTest::GTest Qt6::Quick Qt6::Qml Qt6::Test)
+gtest_discover_tests(test_GameLibraryInspector PROPERTIES TIMEOUT 60)
+
+add_executable(test_StorageOutputTroubleshooter test_StorageOutputTroubleshooter.cpp)
+target_include_directories(test_StorageOutputTroubleshooter PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_definitions(test_StorageOutputTroubleshooter PRIVATE
+    STORAGE_OUTPUT_DIALOG_FILE="${CMAKE_SOURCE_DIR}/qml/controls/StorageOutputTroubleshooterDialog.qml"
+    SETTINGS_QML_FILE="${CMAKE_SOURCE_DIR}/qml/pages/SettingsPage.qml")
+target_link_libraries(test_StorageOutputTroubleshooter PRIVATE ${PROJECT_NAME}
+    GTest::GTest Qt6::Quick Qt6::Qml Qt6::Test)
+gtest_discover_tests(test_StorageOutputTroubleshooter PROPERTIES TIMEOUT 60)
+
 add_executable(detection_probe detection_probe.cpp)
 target_include_directories(detection_probe PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(detection_probe PRIVATE ${PROJECT_NAME} Qt6::Core)

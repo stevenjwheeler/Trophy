@@ -39,6 +39,54 @@ This checks the selected source and encoder, not every GPU, window, layout or
 codec. A clean decode does not prove visual fidelity, literal zero-copy,
 long-session reliability or gameplay performance.
 
+### Game library inspector
+
+Open **Settings → Troubleshooters → Game Library Inspector → Open Wizard** to
+read the internal catalogue Trophy builds from local launcher metadata. Every
+installed game the scan found (Steam, Heroic, Legendary, Nile, Lutris, Faugus
+and itch.io) appears in one flat list, in no particular launcher order, showing
+every field the library reader recorded: the title, the launcher source or
+sources, Steam app ID, store product ID, the internal installation identity,
+install directory, executable, Wine prefix, extra names and the bootstrap and
+runtime-tool flags.
+
+Metadata entries that describe the same installation are merged into a single
+game block, so a title reported by two launchers shows both sources and the
+number of merged entries. The summary counts distinct games and, when entries
+were merged, the raw metadata total as well.
+
+The inspector only displays what the current scan discovered. It does not
+rescan, launch, edit or authorize anything, requests no permissions and writes
+no files; results update by themselves when the automatic library scan
+finishes. Nothing listed here is automatically approved for recording.
+
+### Storage and output tester
+
+Open **Settings → Troubleshooters → Storage and Output Tester → Open Wizard**.
+
+The wizard reads the current recording folder, its existence and write
+permissions, the free space on the volume holding it, and the configured storage
+limit together with recorded usage and the automatic-cleanup choice. These
+checks are passive: opening the wizard never changes a setting, deletes a
+recording or removes a protection or reservation.
+
+**Run Write Test** is the only action that touches the disk. It creates one
+uniquely named hidden folder in the recording directory, writes a small file to
+a `.part` name, flushes it to disk, renames it into place (the same finalize step
+a real recording uses), reads it back to confirm the bytes, then removes the
+folder again. The probe files never use a media extension, so they are never
+counted as recordings or treated as automatic-cleanup candidates, and the test
+is refused while the library is over its configured limit or when the volume has
+too little headroom — creating files then could wake the folder watcher and
+trigger cleanup of a real recording.
+
+Results use **Passed**, **Failed** and **Not verified**. Not verified means the
+check could not be judged from this machine (for example free space was
+unreadable), not that it succeeded. A failed write test reports the specific
+step that did not complete (create, write, flush, rename or read-back) so the
+folder, filesystem or storage device can be investigated. Nothing is uploaded
+and no game approval, capture preference or helper is changed.
+
 ### Games and library entries
 
 The **Games** tab prelists usable installed games from supported local launcher
@@ -178,6 +226,13 @@ changed selection, removed approval or blocked capture also prevents another
 attempt. A generic portal rejection, permission loss, startup timeout, or
 service/output failure is not treated as a temporarily absent window. Portal
 backends still control whether the replacement can be restored silently.
+
+If a saved-token restore is rejected or cancelled, Trophy discards that token,
+closes the attempt and waits for the **Authorize / Block** notification before
+another capture attempt. It does not retry without the token automatically.
+The portal itself can still show its picker during the original restore request:
+the standard ScreenCast API falls back to prompting when restoration fails and
+does not provide a silent-only option.
 
 If the desktop portal closes the entire sharing session without confirmed
 window-loss evidence, Trophy saves any recorded footage and stops capture rather

@@ -28,10 +28,15 @@ class GameDetectionService : public QObject {
                  setShowDefaultExclusions NOTIFY showDefaultExclusionsChanged)
   Q_PROPERTY(QVariantList instances READ instances NOTIFY instancesChanged)
   Q_PROPERTY(QVariantList gameLibraries READ gameLibraries NOTIFY gameLibrariesChanged)
+  // Diagnostics: the merged launcher census Trophy matches processes against.
+  // Each entry carries every field the library reader produced; this is never
+  // used to approve capture.
+  Q_PROPERTY(QVariantList gameCatalogue READ gameCatalogue NOTIFY gameCatalogueChanged)
   Q_PROPERTY(bool librariesScanning READ librariesScanning NOTIFY librariesScanningChanged)
   Q_PROPERTY(bool gameLibrariesReady READ gameLibrariesReady NOTIFY gameLibrariesChanged)
 public:
   QVariantList gameLibraries() const { return m_libraryStatus; }
+  QVariantList gameCatalogue() const;
   bool librariesScanning() const { return m_libraryRefresh || m_libraryScanning; }
   bool gameLibrariesReady() const { return m_librariesReady; }
   Q_INVOKABLE void rescanGameLibraries();
@@ -103,6 +108,7 @@ signals:
   void showDefaultExclusionsChanged();
   void tokenGamesChanged();
   void gameLibrariesChanged();
+  void gameCatalogueChanged();
   void librariesScanningChanged();
 
 private:
