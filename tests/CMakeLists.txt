@@ -587,6 +587,25 @@ if(Python3_Interpreter_FOUND)
                 $<TARGET_FILE:test_RecordingFailureIntegration> "--gtest_filter=*/RecordingManagerTest.${case}*")
         set_tests_properties(RecordingFailureTest.${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endforeach()
+    foreach(scenario IN ITEMS DirectExit SplashReady SplashGap PayloadGap LingeringExit AudioNeverReturns)
+        add_test(NAME SimulatedGameTest.${scenario}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run_private_pipewire.py"
+                $<TARGET_FILE:test_RecordingFailureIntegration>
+                "--gtest_filter=SimulatedGames/SimulatedGameTest.LifecycleMatrix/${scenario}*")
+        set_tests_properties(SimulatedGameTest.${scenario} PROPERTIES
+            SKIP_RETURN_CODE 77 TIMEOUT 180
+            LABELS "integration;simulation;portal"
+            ENVIRONMENT "TROPHY_PRIVATE_AUDIO_TIMEOUT=150")
+    endforeach()
+    foreach(scenario IN ITEMS ReadySilent DelayedSilent ExitsWithoutWindow)
+        add_test(NAME SuccessorEvidenceTest.${scenario}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run_private_pipewire.py"
+                $<TARGET_FILE:test_RecordingFailureIntegration>
+                "--gtest_filter=SuccessorEvidence/SuccessorEvidenceTest.NewPayloadDoesNotEstablishWindowReadiness/${scenario}*")
+        set_tests_properties(SuccessorEvidenceTest.${scenario} PROPERTIES
+            SKIP_RETURN_CODE 77 TIMEOUT 120
+            LABELS "integration;simulation;portal")
+    endforeach()
     # Six format-change cases include real three-second audio reconnection
     # ticks and encoded-frame/rotation fences. Keep the harness bounded while
     # allowing the full group to complete under parallel CI load.
