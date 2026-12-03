@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "troubleshooters/DmaBufTroubleshooter.h"
 #include "encoding/EncoderFactory.h"
+#include "encoding/FFmpegEncoder.h"
 #include "settings/SettingsManager.h"
 #include <QFile>
 #include <QFileInfo>
@@ -22,6 +23,7 @@
 #include <cstring>
 extern "C" {
 #include <libavutil/pixfmt.h>
+#include <libavcodec/avcodec.h>
 }
 #if defined(HAVE_GBM) && defined(HAVE_LIBDRM)
 #include <gbm.h>
@@ -29,6 +31,39 @@ extern "C" {
 #endif
 
 using namespace TrophyBackend;
+
+namespace {
+struct ProbeCalls {
+  int inputs = 0;
+  int flushes = 0;
+  size_t immediatePackets = 0;
+};
+
+// Real software encoding and decoding exercise the worker's control flow
+// without depending on VA-API availability or manufacturing driver buffers.
+class ObservedProbeEncoder : public FFmpegEncoder {
+public:
+  ObservedProbeEncoder(ProbeCalls &calls, std::function<void()> afterInput)
+      : FFmpegEncoder(IEncoder::EncoderType::Software_x264, "libx264"),
+        m_calls(calls), m_afterInput(std::move(afterInput)) {}
+  bool encodeFrames(const VideoFrame &frame,
+                    std::vector<EncodedPacket> &packets) override {
+    const auto before = packets.size();
+    const bool result = FFmpegEncoder::encodeFrames(frame, packets);
+    ++m_calls.inputs;
+    m_calls.immediatePackets += packets.size() - before;
+    m_afterInput();
+    return result;
+  }
+  int flush(std::vector<EncodedPacket> &packets) override {
+    ++m_calls.flushes;
+    return FFmpegEncoder::flush(packets);
+  }
+private:
+  ProbeCalls &m_calls;
+  std::function<void()> m_afterInput;
+};
+}
 
 class TroubleshooterUiApp : public QObject {
   Q_OBJECT
@@ -167,6 +202,34 @@ protected:
     EXPECT_TRUE(complete);
     return run.evidence;
   }
+  DmaBufTestEvidence probeControlled(const std::vector<VideoFrame> &frames,
+                                    bool sawSharedMemory, ProbeCalls &calls) {
+    DmaBufTroubleshooter::Run run;
+    run.evidence.shmFrames = sawSharedMemory ? 1 : 0;
+    for (const auto &frame : frames) {
+      run.frames.push_back(frame);
+      if (frame.isDmaBuf) ++run.evidence.dmaFrames;
+    }
+    bool complete = false;
+    DmaBufTroubleshooter::probeWithEncoder(run, [&] { complete = true; },
+        [&](const EncoderConfig &config) -> std::unique_ptr<IEncoder> {
+      auto encoder = std::make_unique<ObservedProbeEncoder>(calls, [&] {
+        if (calls.inputs == int(frames.size())) {
+          std::lock_guard lock(run.mutex);
+          run.stopping = true;
+        }
+      });
+      auto delayed = config;
+      delayed.preset = "medium";
+      if (!encoder->initialize(delayed)) {
+        ADD_FAILURE() << "Software fixture could not initialize";
+        return {};
+      }
+      return encoder;
+    });
+    EXPECT_TRUE(complete);
+    return run.evidence;
+  }
   bool hardwareAvailable() {
     return EncoderFactory::isAvailable(IEncoder::EncoderType::NVENC_H264) ||
         EncoderFactory::isAvailable(IEncoder::EncoderType::VAAPI_H264);
@@ -235,6 +298,48 @@ TEST_F(DmaBufTroubleshooterTest, OldWorkerCompletionCannotStopRetry) {
 TEST_F(DmaBufTroubleshooterTest, DestructionSettlesOwnedWorker) {
   tester.start();
   // Fixture destruction exercises synchronous final lifetime barrier.
+}
+
+TEST_F(DmaBufTroubleshooterTest, FailedImportsNeverFlushAnUnusedEncoder) {
+  if (!avcodec_find_encoder_by_name("libx264")) GTEST_SKIP() << "libx264 unavailable";
+  for (bool sawSharedMemory : {false, true}) {
+    SCOPED_TRACE(sawSharedMemory);
+    VideoFrame rejected{};
+    rejected.width = rejected.height = 64;
+    rejected.pixelFormat = AV_PIX_FMT_BGR0;
+    rejected.isDmaBuf = true;
+    // Deliberately unretainable input: the real encoder rejects it before
+    // codec submission, just as a failed hardware import does.
+    ProbeCalls calls;
+    const auto evidence = probeControlled({rejected, rejected}, sawSharedMemory, calls);
+    EXPECT_EQ(calls.inputs, 2);
+    EXPECT_EQ(calls.flushes, 0);
+    EXPECT_TRUE(evidence.error.isEmpty()) << evidence.error.toStdString();
+    EXPECT_EQ(evidence.accepted, 0);
+    EXPECT_EQ(evidence.decoded, 0);
+    EXPECT_EQ(evidence.dropped, 2);
+    EXPECT_EQ(status(evidence), sawSharedMemory ? "fallback" : "failed");
+  }
+}
+
+TEST_F(DmaBufTroubleshooterTest, AcceptedDelayedInputsStillFlushAndDecodeEveryFrame) {
+  if (!avcodec_find_encoder_by_name("libx264")) GTEST_SKIP() << "libx264 unavailable";
+  std::vector<uint8_t> pixels(64 * 64 * 4, 128);
+  VideoFrame frame{};
+  frame.width = frame.height = 64;
+  frame.stride = 256;
+  frame.pixelFormat = AV_PIX_FMT_BGR0;
+  frame.data = pixels.data();
+  ProbeCalls calls;
+  const auto evidence = probeControlled(std::vector<VideoFrame>(16, frame), false, calls);
+  EXPECT_EQ(calls.inputs, 16);
+  EXPECT_LT(calls.immediatePackets, 16u); // EOF drainage is essential here.
+  EXPECT_EQ(calls.flushes, 1);
+  EXPECT_TRUE(evidence.error.isEmpty()) << evidence.error.toStdString();
+  EXPECT_EQ(evidence.accepted, 16);
+  EXPECT_EQ(evidence.decoded, 16);
+  EXPECT_EQ(evidence.fallback, 16);
+  EXPECT_EQ(status(evidence), "fallback"); // CPU fixture cannot pass DMA-BUF.
 }
 TEST_F(DmaBufTroubleshooterTest, KeepsSourceAndBusyStateUntilNativeTeardownSettles) {
   tester.start();

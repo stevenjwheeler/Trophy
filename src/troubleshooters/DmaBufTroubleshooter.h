@@ -11,6 +11,8 @@
 #include <mutex>
 
 namespace TrophyBackend {
+class IEncoder;
+struct EncoderConfig;
 
 // Evidence from delivered buffers and the production encoder, not capabilities.
 struct DmaBufTestEvidence {
@@ -50,6 +52,11 @@ private:
     DmaBufTestEvidence evidence;
   };
   static void probe(Run &run, const std::function<void()> &complete);
+  using ProbeEncoderFactory =
+      std::function<std::unique_ptr<IEncoder>(const EncoderConfig &)>;
+  static std::unique_ptr<IEncoder> createHardwareEncoder(const EncoderConfig &config);
+  static void probeWithEncoder(Run &run, const std::function<void()> &complete,
+                               const ProbeEncoderFactory &factory);
   void receive(const VideoFrame &frame);
   void stop(const QString &reason = {});
   void poll();
