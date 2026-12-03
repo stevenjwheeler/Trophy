@@ -22,6 +22,8 @@ struct ProcessInfo {
     return QString::number(pid) + ":" + QString::number(start);
   }
   QString payload() const;
+  // Audio-only ancestry evidence; never an identification/census member.
+  bool executableRestricted = false;
 };
 
 // No connector privileges, ptrace, graphics hooks or compositor connection.
@@ -33,5 +35,6 @@ public:
   static ProcessInfo inspect(qint64 pid,
                              const QString &root = QStringLiteral("/proc"));
   static bool parseStat(const QByteArray &stat, ProcessInfo &process);
+  static ProcessInfo inspectForAudio(qint64 pid);
 };
 } // namespace TrophyBackend

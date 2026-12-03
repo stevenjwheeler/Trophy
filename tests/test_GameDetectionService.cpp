@@ -17,9 +17,11 @@
 #include <QScopeGuard>
 #include <QSaveFile>
 #include <functional>
+#include <cerrno>
 #include <gtest/gtest.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/prctl.h>
 
 namespace TrophyBackend {
 class GameDetectionServiceTest : public ::testing::Test {
@@ -43,6 +45,10 @@ protected:
     p.arguments = {exe};
     p.steamId = steam;
     return p;
+  }
+  static QString audioOwner(qint64 pid, const QString &binary,
+                           const std::function<ProcessInfo(qint64)> &inspect) {
+    return ProcessGames::associateWithInspector(pid, binary, {}, inspect);
   }
   static void apply(GameDetectionService &service,
                     const ProcessCensus::Snapshot &ps) {
@@ -965,6 +971,140 @@ TEST_F(GameDetectionServiceTest, ProcessPickerExposesWinePayloadNotLoader) {
                 {GameWhitelist::normalizeKey("wine:/other:" + p.payload())})
                 .size(),
             1);
+}
+
+TEST_F(GameDetectionServiceTest, RestrictedAudioUsesOwnedNonDumpableChildWithoutProtectedReads) {
+  int ready[2], release[2];
+  ASSERT_EQ(::pipe(ready), 0);
+  ASSERT_EQ(::pipe(release), 0);
+  const auto pid = ::fork();
+  ASSERT_GE(pid, 0);
+  if (!pid) {
+    ::close(ready[0]);
+    ::close(release[1]);
+    const int result = ::prctl(PR_SET_DUMPABLE, 0);
+    const auto written = ::write(ready[1], &result, sizeof(result));
+    char byte;
+    if (written == sizeof(result))
+      (void)::read(release[0], &byte, 1);
+    ::_exit(0);
+  }
+  ::close(ready[1]);
+  ::close(release[0]);
+  const auto cleanup = qScopeGuard([&] {
+    ::close(ready[0]);
+    ::close(release[1]); // EOF releases only our fixture child.
+    int status;
+    while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+  });
+  int result = -1;
+  ASSERT_EQ(::read(ready[0], &result, sizeof(result)), sizeof(result));
+  ASSERT_EQ(result, 0);
+  const auto child = ProcessCensus::inspectForAudio(pid);
+  if (!child.executableRestricted)
+    GTEST_SKIP() << "This environment can read non-dumpable executable links";
+  ASSERT_EQ(child.pid, pid);
+  EXPECT_EQ(child.parent, ::getpid());
+  EXPECT_TRUE(child.executable.isEmpty());
+  EXPECT_TRUE(child.arguments.isEmpty());
+  EXPECT_TRUE(child.winePrefix.isEmpty());
+  const auto parent = ProcessCensus::inspect(::getpid());
+  ASSERT_EQ(parent.pid, ::getpid());
+  const auto previous = ProcessGames::snapshot();
+  const auto restore = qScopeGuard([&] { ProcessGames::publish(previous); });
+  GameInstance game;
+  game.id = "owned-fixture";
+  game.processes.insert(parent.pid, parent);
+  ProcessGames::publish({game});
+  EXPECT_TRUE(ProcessGames::belongsTo(game.id, pid, QFileInfo(parent.executable).fileName()));
+  EXPECT_EQ(ProcessGames::instanceForPid(pid), game.id);
+  EXPECT_FALSE(ProcessGames::belongsTo("unrelated", pid, {}));
+  EXPECT_FALSE(ProcessGames::belongsTo("process@" + parent.identity(), pid, {}));
+  EXPECT_EQ(ProcessGames::snapshot().first().processes.size(), 1);
+}
+
+TEST_F(GameDetectionServiceTest, RestrictedAudioChildUsesVerifiedGameAnchor) {
+  const auto previous = ProcessGames::snapshot();
+  const auto restore = qScopeGuard([&] { ProcessGames::publish(previous); });
+  auto parent = process(20, "/runtime/wine64-preloader");
+  parent.arguments = {"/games/Fixture.exe"};
+  auto child = process(30, {}, 20);
+  child.executableRestricted = true;
+  GameInstance game;
+  game.id = "fixture";
+  game.processes.insert(20, parent);
+  ProcessGames::publish({game});
+  ProcessCensus::Snapshot live{{20, parent}, {30, child}};
+  const auto inspect = [&](qint64 pid) { return live.value(pid); };
+  EXPECT_EQ(audioOwner(30, "wine64-preloader", inspect), "fixture");
+  auto grandchild = process(40, {}, 30);
+  grandchild.executableRestricted = true;
+  live.insert(40, grandchild);
+  EXPECT_EQ(audioOwner(40, "wine64-preloader", inspect), "fixture");
+  EXPECT_TRUE(audioOwner(30, "firefox", inspect).isEmpty());
+  EXPECT_TRUE(audioOwner(0, "wine64-preloader", inspect).isEmpty());
+  // No fallback for ordinary unreadable/missing data without an access denial.
+  live[30].executableRestricted = false;
+  EXPECT_TRUE(audioOwner(30, "wine64-preloader", inspect).isEmpty());
+}
+
+TEST_F(GameDetectionServiceTest, RestrictedAudioRejectsUnownedReadableBridgesAndAmbiguity) {
+  const auto previous = ProcessGames::snapshot();
+  const auto restore = qScopeGuard([&] { ProcessGames::publish(previous); });
+  auto parent = process(20, "/games/game");
+  auto bridge = process(30, "/runtime/wine64-preloader", 20);
+  auto child = process(40, {}, 30);
+  child.executableRestricted = true;
+  GameInstance game;
+  game.id = "fixture";
+  game.processes.insert(20, parent);
+  ProcessGames::publish({game});
+  ProcessCensus::Snapshot live{{20, parent}, {30, bridge}, {40, child}};
+  const auto inspect = [&](qint64 pid) { return live.value(pid); };
+  EXPECT_TRUE(audioOwner(40, {}, inspect).isEmpty());
+  live[40].parent = 20;
+  EXPECT_EQ(audioOwner(40, {}, inspect), "fixture");
+  auto other = game;
+  other.id = "other";
+  ProcessGames::publish({game, other});
+  EXPECT_TRUE(audioOwner(40, {}, inspect).isEmpty());
+  ProcessGames::publish({game});
+  live[20].start++;
+  EXPECT_TRUE(audioOwner(40, {}, inspect).isEmpty());
+}
+
+TEST_F(GameDetectionServiceTest, RestrictedAudioRejectsCyclesExitAndChangingAncestry) {
+  const auto previous = ProcessGames::snapshot();
+  const auto restore = qScopeGuard([&] { ProcessGames::publish(previous); });
+  auto parent = process(20, "/games/game");
+  auto child = process(30, {}, 20);
+  child.executableRestricted = true;
+  GameInstance game;
+  game.id = "fixture";
+  game.processes.insert(20, parent);
+  ProcessGames::publish({game});
+  ProcessCensus::Snapshot live{{20, parent}, {30, child}};
+  const auto inspect = [&](qint64 pid) { return live.value(pid); };
+  live[30].parent = 30;
+  EXPECT_TRUE(audioOwner(30, {}, inspect).isEmpty());
+  live[30] = child;
+  live[20].start = child.start + 1;
+  EXPECT_TRUE(audioOwner(30, {}, inspect).isEmpty());
+  live[20] = parent;
+  int reads = 0;
+  EXPECT_TRUE(audioOwner(30, {}, [&](qint64 pid) {
+    auto p = live.value(pid);
+    if (pid == 30 && ++reads > 1) p.parent = 99;
+    return p;
+  }).isEmpty());
+  reads = 0;
+  EXPECT_TRUE(audioOwner(30, {}, [&](qint64 pid) {
+    auto p = live.value(pid);
+    if (pid == 30 && ++reads > 1) p.start++;
+    return p;
+  }).isEmpty());
+  live.remove(20);
+  EXPECT_TRUE(audioOwner(30, {}, inspect).isEmpty());
 }
 
 TEST_F(GameDetectionServiceTest,

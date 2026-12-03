@@ -185,10 +185,22 @@ Screen capture still requires portal authorization.
 No game process injection, graphics layer, root access or compositor PID is
 needed. This is not an anti-cheat certification.
 
-Trophy automatically cleans up its old graphics-reporter registration at startup.
-If you upgrade while Steam or another launcher is already running, you may need
-to sign out and back in to clear the old launch environment. See
-[architecture and limitations](game-detection.md).
+### Anti-cheat compatibility
+
+Trophy has been tested locally with **Fortnite** and **Easy Anti-Cheat (EAC v2)**,
+as well as various other games including EAC v1 and other anti-cheats, as tested
+on December 3, 2026. This describes the tested setup, not vendor certification
+or a guarantee for every game, configuration or future anti-cheat update.
+
+Trophy does not inject code into games, hook their graphics APIs, or read or write
+game memory. Detection reads unprivileged Linux process metadata; recording uses
+desktop portals and PipeWire. Trophy does not bypass restricted process metadata.
+For game audio from a restricted child process, it can instead verify the public
+parent relationship to an already identified game.
+
+These choices avoid game-process instrumentation, but cannot guarantee how an
+anti-cheat will classify capture software. Follow each game's rules and recording
+policy.
 
 ### Adding a standalone game
 

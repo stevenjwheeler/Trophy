@@ -5,6 +5,7 @@
 #include "GameLaunchContext.h"
 #include <QList>
 #include <QMutex>
+#include <functional>
 
 namespace TrophyBackend {
 struct GameInstance {
@@ -39,6 +40,11 @@ public:
   static QString instanceForPid(qint64 pid);
   static QString pinProcess(qint64 pid);
   static bool belongsTo(const QString &instance, qint64 pid,
-                        const QString &binary, const QString &application = {});
+                         const QString &binary, const QString &application = {});
+private:
+  friend class GameDetectionServiceTest;
+  static QString associateWithInspector(
+      qint64 pid, const QString &binary, const QString &application,
+      const std::function<ProcessInfo(qint64)> &inspect);
 };
 } // namespace TrophyBackend

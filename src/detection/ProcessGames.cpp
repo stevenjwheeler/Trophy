@@ -480,7 +480,14 @@ bool ProcessGames::belongsTo(const QString &instance, qint64 pid,
           base(binary).compare(base(p.payload()), Qt::CaseInsensitive) == 0);
 }
 QString ProcessGames::associate(qint64 pid, const QString &binary,
-                                const QString &application) {
+                                 const QString &application) {
+  return associateWithInspector(pid, binary, application,
+                                ProcessCensus::inspectForAudio);
+}
+
+QString ProcessGames::associateWithInspector(
+    qint64 pid, const QString &binary, const QString &application,
+    const std::function<ProcessInfo(qint64)> &inspect) {
   const auto games = snapshot();
   QSet<QString> candidates;
   // Application names are not general identity. Only accept an exact payload
@@ -494,7 +501,7 @@ QString ProcessGames::associate(qint64 pid, const QString &binary,
           (evidence.isEmpty() ||
            base(p.payload()).compare(base(evidence), Qt::CaseInsensitive) != 0))
         continue;
-      const auto live = ProcessCensus::inspect(p.pid);
+      const auto live = inspect(p.pid);
       if (live.start != p.start || live.executable != p.executable ||
           live.payload() != p.payload())
         continue;
@@ -506,6 +513,57 @@ QString ProcessGames::associate(qint64 pid, const QString &binary,
       candidates.insert(g.id);
     }
   }
-  return candidates.size() == 1 ? *candidates.begin() : QString();
+  if (!candidates.isEmpty())
+    return candidates.size() == 1 ? *candidates.begin() : QString();
+  if (pid <= 0)
+    return {};
+
+  // Only permission-restricted children may use ancestry. A readable unowned
+  // helper, launcher or runtime is a hard boundary, never a bridge to siblings.
+  QList<ProcessInfo> chain;
+  QSet<qint64> seen;
+  auto child = inspect(pid);
+  for (int depth = 0; depth < 16; ++depth) {
+    if (!child.pid || !child.start || !child.executableRestricted ||
+        seen.contains(child.pid) || child.parent <= 0)
+      return {};
+    seen.insert(child.pid);
+    chain.append(child);
+    const auto parent = inspect(child.parent);
+    if (!parent.pid || parent.start > child.start || seen.contains(parent.pid))
+      return {};
+    if (parent.executableRestricted) {
+      child = parent;
+      continue;
+    }
+    for (const auto &game : games) {
+      const auto member = game.processes.constFind(parent.pid);
+      if (member == game.processes.cend() || member->start != parent.start ||
+          member->executable != parent.executable ||
+          member->payload() != parent.payload() ||
+          excluded(parent.payload()) ||
+          (!binary.isEmpty() &&
+           base(binary).compare(base(parent.executable), Qt::CaseInsensitive) != 0 &&
+           base(binary).compare(base(parent.payload()), Qt::CaseInsensitive) != 0))
+        continue;
+      candidates.insert(game.id);
+    }
+    if (candidates.size() != 1)
+      return {};
+    // Revalidate every ancestry edge and the anchor after the walk. Never
+    // cache permission-only ownership across exit, reparenting or PID reuse.
+    for (const auto &entry : chain) {
+      const auto live = inspect(entry.pid);
+      if (!live.executableRestricted || live.pid != entry.pid ||
+          live.start != entry.start || live.parent != entry.parent)
+        return {};
+    }
+    const auto anchor = inspect(parent.pid);
+    if (anchor.start != parent.start || anchor.executable != parent.executable ||
+        anchor.payload() != parent.payload())
+      return {};
+    return *candidates.begin();
+  }
+  return {};
 }
 } // namespace TrophyBackend
