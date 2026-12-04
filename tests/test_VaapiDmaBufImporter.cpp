@@ -76,6 +76,79 @@ TEST(VaapiDmaBufImporterTest, DescriptorPreservesSameAllocationPlanesAndActualSi
   close(second);
 }
 
+TEST(VaapiDmaBufImporterTest, SinglePlaneDrmUsesActualAllocationNotVisibleImageExtent) {
+  Fixture f;
+  for (const uint64_t formatModifier : {uint64_t(DRM_FORMAT_MOD_LINEAR),
+                                        uint64_t(0x0200000000082305ULL)}) {
+    SCOPED_TRACE(formatModifier);
+    f.frame.drmModifier = formatModifier;
+    f.frame.dmaBufPlanes.count = 1;
+    f.frame.dmaBufPlanes.planes[0].offset = 4096;
+    AVDRMFrameDescriptor descriptor{};
+    QString error;
+    ASSERT_TRUE(VaapiDmaBufImporter::describeSinglePlaneDrm(f.frame, descriptor, error))
+        << error.toStdString();
+    EXPECT_TRUE(error.isEmpty());
+    EXPECT_EQ(descriptor.nb_objects, 1);
+    EXPECT_EQ(descriptor.objects[0].fd, f.fd); // Borrowed, never consumed.
+    EXPECT_EQ(descriptor.objects[0].size, 65536u);
+    EXPECT_NE(descriptor.objects[0].size, size_t(256 * 32 + 4096));
+    EXPECT_EQ(descriptor.objects[0].format_modifier, formatModifier);
+    EXPECT_EQ(descriptor.nb_layers, 1);
+    EXPECT_EQ(descriptor.layers[0].format, DRM_FORMAT_XRGB8888);
+    EXPECT_EQ(descriptor.layers[0].nb_planes, 1);
+    EXPECT_EQ(descriptor.layers[0].planes[0].pitch, 256);
+    EXPECT_EQ(descriptor.layers[0].planes[0].offset, 4096);
+  }
+  EXPECT_GE(fcntl(f.fd, F_GETFD), 0);
+}
+
+TEST(VaapiDmaBufImporterTest, SinglePlaneDrmRejectsUnknownSizeAndInvalidExtent) {
+  Fixture f;
+  AVDRMFrameDescriptor descriptor{};
+  QString error;
+  EXPECT_FALSE(VaapiDmaBufImporter::describeSinglePlaneDrm(f.frame, descriptor, error));
+  f.frame.dmaBufPlanes.count = 1;
+  f.frame.dmaBufPlanes.planes[0].offset = 65536;
+  EXPECT_FALSE(VaapiDmaBufImporter::describeSinglePlaneDrm(f.frame, descriptor, error));
+  f.frame.dmaBufPlanes.planes[0].offset = 0;
+  ASSERT_EQ(ftruncate(f.fd, 0), 0);
+  EXPECT_FALSE(VaapiDmaBufImporter::describeSinglePlaneDrm(f.frame, descriptor, error));
+  EXPECT_EQ(descriptor.nb_objects, 0);
+}
+
+TEST(VaapiDmaBufImporterTest, LoggedAmdGeometryDoesNotGuessTiledAllocationSize) {
+  Fixture f;
+  // The dimensions and modifier match the supplied log. Pitch/allocation are
+  // deliberately synthetic; this verifies descriptor accounting, not AMD import.
+  ASSERT_EQ(ftruncate(f.fd, 16 * 1024 * 1024), 0);
+  f.frame.width = 2560;
+  f.frame.height = 1030;
+  f.frame.drmModifier = 0x0200000000082305ULL;
+  f.frame.dmaBufPlanes.count = 1;
+  f.frame.dmaBufPlanes.planes[0] = {f.fd, 10240, 0, 0};
+  AVDRMFrameDescriptor descriptor{};
+  QString error;
+  ASSERT_TRUE(VaapiDmaBufImporter::describeSinglePlaneDrm(f.frame, descriptor, error));
+  EXPECT_EQ(descriptor.objects[0].size, 16u * 1024 * 1024);
+  EXPECT_NE(descriptor.objects[0].size, size_t(10240 * 1030));
+  EXPECT_EQ(descriptor.objects[0].format_modifier, f.frame.drmModifier);
+}
+
+TEST(VaapiDmaBufImporterTest, MappingErrorPreservesNativeCodeModifierAndAllocationDetails) {
+  Fixture f;
+  f.frame.dmaBufPlanes.count = 1;
+  f.frame.drmModifier = 0x0200000000082305ULL;
+  AVDRMFrameDescriptor descriptor{};
+  QString error;
+  ASSERT_TRUE(VaapiDmaBufImporter::describeSinglePlaneDrm(f.frame, descriptor, error));
+  const auto message = VaapiDmaBufImporter::mappingError(-22, "fixture native error",
+                                                       f.frame, descriptor);
+  for (const auto *detail : {"av_hwframe_map", "-22", "fixture native error", "64x32",
+                             "34325258", "200000000082305", "65536", "256"})
+    EXPECT_TRUE(message.contains(QString::fromLatin1(detail))) << message.toStdString();
+}
+
 TEST(VaapiDmaBufImporterTest, RejectsSeparateObjectsAndMalformedLayouts) {
   Fixture f, other;
   const auto original = f.frame;

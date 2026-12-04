@@ -9,7 +9,7 @@ target_compile_definitions(test_DmaBufTroubleshooter PRIVATE
     DMABUF_DIALOG_FILE="${CMAKE_SOURCE_DIR}/qml/controls/DmaBufTestDialog.qml"
     SETTINGS_QML_FILE="${CMAKE_SOURCE_DIR}/qml/pages/SettingsPage.qml")
 target_link_libraries(test_DmaBufTroubleshooter PRIVATE ${PROJECT_NAME}
-    GTest::GTest Qt6::Quick Qt6::Qml Qt6::Test PkgConfig::AVUTIL)
+    GTest::GTest Qt6::Quick Qt6::Qml Qt6::Test PkgConfig::AVUTIL PkgConfig::AVCODEC)
 if(GBM_FOUND AND LIBDRM_FOUND)
     target_link_libraries(test_DmaBufTroubleshooter PRIVATE PkgConfig::GBM PkgConfig::LIBDRM)
 endif()

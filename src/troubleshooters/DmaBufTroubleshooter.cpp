@@ -187,6 +187,24 @@ void DmaBufTroubleshooter::poll() {
 }
 
 void DmaBufTroubleshooter::probe(Run &run, const std::function<void()> &complete) {
+  probeWithEncoder(run, complete, createHardwareEncoder);
+}
+
+std::unique_ptr<IEncoder>
+DmaBufTroubleshooter::createHardwareEncoder(const EncoderConfig &config) {
+  // Explicit hardware H.264 selection. Software success cannot pass this test.
+  for (const auto &info : EncoderFactory::detectAvailableEncoders()) {
+    if (info.type != IEncoder::EncoderType::NVENC_H264 &&
+        info.type != IEncoder::EncoderType::VAAPI_H264) continue;
+    auto candidate = EncoderFactory::create(info.type);
+    if (candidate && candidate->initialize(config)) return candidate;
+  }
+  return {};
+}
+
+void DmaBufTroubleshooter::probeWithEncoder(
+    Run &run, const std::function<void()> &complete,
+    const ProbeEncoderFactory &factory) {
   std::unique_ptr<IEncoder> encoder;
   FFmpegEncoder *native = nullptr;
   struct Decoder {
@@ -238,21 +256,12 @@ void DmaBufTroubleshooter::probe(Run &run, const std::function<void()> &complete
       break;
     }
     if (!encoder) {
-      // Explicit hardware H.264 selection. Software success cannot pass this test.
-      for (const auto &info : EncoderFactory::detectAvailableEncoders()) {
-        if (info.type != IEncoder::EncoderType::NVENC_H264 &&
-            info.type != IEncoder::EncoderType::VAAPI_H264) continue;
-        auto candidate = EncoderFactory::create(info.type);
-        EncoderConfig config;
-        config.width = frame.width & ~1;
-        config.height = frame.height & ~1;
-        config.fps = 30;
-        config.bitrate = 8000;
-        if (candidate && candidate->initialize(config)) {
-          encoder = std::move(candidate);
-          break;
-        }
-      }
+      EncoderConfig config;
+      config.width = frame.width & ~1;
+      config.height = frame.height & ~1;
+      config.fps = 30;
+      config.bitrate = 8000;
+      encoder = factory(config);
       if (!encoder) {
         e.error = tr("DMA-BUF was delivered, but no H.264 hardware encoder could be initialized. Check the graphics driver. Software encoding does not verify GPU import.");
         break;
@@ -299,7 +308,9 @@ void DmaBufTroubleshooter::probe(Run &run, const std::function<void()> &complete
     if (submitted >= 90) break;
   }
   if (native) {
-    if (e.error.isEmpty()) {
+    // Import failures can leave an initialized hardware encoder with no
+    // accepted pictures. Neither it nor the unused decoder needs EOF.
+    if (e.error.isEmpty() && native->acceptedFrames() > 0) {
       std::vector<EncodedPacket> tail;
       if (encoder->flush(tail) < 0 || !decode(tail) ||
           avcodec_send_packet(decoder.context, nullptr) < 0 || !drain())

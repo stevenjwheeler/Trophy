@@ -10,6 +10,9 @@
 #include <libdrm/drm_fourcc.h>
 #include <va/va.h>
 #include <va/va_drmcommon.h>
+extern "C" {
+#include <libavutil/hwcontext_drm.h>
+}
 
 namespace TrophyBackend {
 
@@ -94,6 +97,46 @@ public:
     }
     error.clear();
     return true;
+  }
+
+  // The single-plane FFmpeg adapter must describe the allocation, not an
+  // estimated visible image size. Tiled/compressed buffers can contain padding
+  // or metadata beyond pitch * height, even when the exporter reports one plane.
+  // Handles here are borrowed; the caller duplicates them before publication.
+  static bool describeSinglePlaneDrm(const VideoFrame &frame,
+                                     AVDRMFrameDescriptor &out, QString &error) {
+    out = {};
+    if (frame.dmaBufLayout().count != 1) {
+      error = QStringLiteral("FFmpeg RGB adapter requires a single-plane DMA-BUF");
+      return false;
+    }
+    VADRMPRIMESurfaceDescriptor native{};
+    if (!describe(frame, native, error)) return false;
+    out.nb_objects = 1;
+    out.objects[0].fd = native.objects[0].fd;
+    out.objects[0].size = native.objects[0].size;
+    out.objects[0].format_modifier = native.objects[0].drm_format_modifier;
+    out.nb_layers = 1;
+    out.layers[0].format = native.layers[0].drm_format;
+    out.layers[0].nb_planes = 1;
+    out.layers[0].planes[0].object_index = 0;
+    out.layers[0].planes[0].pitch = native.layers[0].pitch[0];
+    out.layers[0].planes[0].offset = native.layers[0].offset[0];
+    return true;
+  }
+
+  static QString mappingError(int code, const QString &reason,
+                              const VideoFrame &frame,
+                              const AVDRMFrameDescriptor &descriptor) {
+    return QStringLiteral("VA-API DMA-BUF RGB import failed: av_hwframe_map "
+                          "returned %1 (%2); input %3x%4, DRM 0x%5, modifier "
+                          "0x%6, planes %7, allocation %8 bytes, pitch %9, offset %10")
+        .arg(code).arg(reason).arg(frame.width).arg(frame.height)
+        .arg(frame.drmFormat, 0, 16).arg(frame.drmModifier, 0, 16)
+        .arg(frame.dmaBufLayout().count)
+        .arg(qulonglong(descriptor.objects[0].size))
+        .arg(descriptor.layers[0].planes[0].pitch)
+        .arg(descriptor.layers[0].planes[0].offset);
   }
 
   bool import(VADisplay display, const VideoFrame &frame) {

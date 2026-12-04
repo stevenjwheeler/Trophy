@@ -333,23 +333,20 @@ AVFrame *vaapiImportScale(VaapiImportState &state, const VideoFrame &input,
     }
     drm = av_frame_alloc(); mapped = av_frame_alloc(); output = av_frame_alloc();
     if (!drm || !mapped || !output) return fail(QStringLiteral("VA-API frame allocation failed"));
+    AVDRMFrameDescriptor validated{};
+    QString descriptorError;
+    if (!VaapiDmaBufImporter::describeSinglePlaneDrm(input, validated, descriptorError))
+      return fail(QStringLiteral("VA-API RGB descriptor rejected: ") + descriptorError);
     auto *desc = static_cast<AVDRMFrameDescriptor *>(av_mallocz(sizeof(AVDRMFrameDescriptor)));
     if (!desc) return fail(QStringLiteral("VA-API DRM descriptor allocation failed"));
+    *desc = validated;
     auto *lease = new (std::nothrow) std::shared_ptr<const OwnedDmaBuf>(input.dmaBufStorage);
-    const int fd = fcntl(input.dmaBufFd, F_DUPFD_CLOEXEC, 0);
+    const int fd = fcntl(validated.objects[0].fd, F_DUPFD_CLOEXEC, 0);
     if (!lease || fd < 0) {
       delete lease; if (fd >= 0) close(fd); av_free(desc);
       return fail(QStringLiteral("VA-API DMA-BUF ownership failed"));
     }
-    desc->nb_objects = 1;
     desc->objects[0].fd = fd;
-    desc->objects[0].size = size_t(input.dmaBufStride) * input.height + input.dmaBufOffset;
-    desc->objects[0].format_modifier = input.drmModifier;
-    desc->nb_layers = 1;
-    desc->layers[0].format = input.drmFormat;
-    desc->layers[0].nb_planes = 1;
-    desc->layers[0].planes[0].pitch = input.dmaBufStride;
-    desc->layers[0].planes[0].offset = input.dmaBufOffset;
     drm->buf[0] = av_buffer_create(reinterpret_cast<uint8_t *>(desc), sizeof(*desc),
         [](void *opaque, uint8_t *bytes) {
           auto *descriptor = reinterpret_cast<AVDRMFrameDescriptor *>(bytes);
@@ -366,8 +363,15 @@ AVFrame *vaapiImportScale(VaapiImportState &state, const VideoFrame &input,
     drm->width = input.width; drm->height = input.height;
     mapped->format = AV_PIX_FMT_VAAPI;
     mapped->hw_frames_ctx = av_buffer_ref(state.inputFrames);
-    if (!mapped->hw_frames_ctx || av_hwframe_map(mapped, drm, AV_HWFRAME_MAP_READ) < 0)
-      return fail(QStringLiteral("VA-API DMA-BUF RGB import failed"));
+    if (!mapped->hw_frames_ctx)
+      return fail(QStringLiteral("VA-API RGB import context reference failed"));
+    const int mapResult = av_hwframe_map(mapped, drm, AV_HWFRAME_MAP_READ);
+    if (mapResult < 0) {
+      char reason[AV_ERROR_MAX_STRING_SIZE]{};
+      av_strerror(mapResult, reason, sizeof(reason));
+      return fail(VaapiDmaBufImporter::mappingError(
+          mapResult, QString::fromUtf8(reason), input, *desc));
+    }
   }
   if (av_hwframe_get_buffer(outputFrames, output, 0) < 0)
     return fail(QStringLiteral("VA-API output surface allocation failed"));
@@ -1373,6 +1377,11 @@ int FFmpegEncoder::flush(std::vector<EncodedPacket> &packets) {
   const size_t before = packets.size();
   for (auto &packet : m_pendingPackets) packets.push_back(std::move(packet));
   m_pendingPackets.clear();
+  // No input was accepted, so there is nothing to drain. FFmpeg 9.0.2's
+  // hardware encoder EOF path dereferences pic_end before any picture exists.
+  // Dropped/import-rejected frames must never turn an empty stop into a crash.
+  if (m_frameCount.load() == 0)
+    return int(packets.size() - before);
   const int result = submitFrame(nullptr, packets);
   if (result < 0) {
     char error[AV_ERROR_MAX_STRING_SIZE] = {};

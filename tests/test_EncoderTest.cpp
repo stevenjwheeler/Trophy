@@ -52,6 +52,7 @@ public:
       const int ret = avcodec_send_frame(encoder.m_codecCtx, encoder.m_frame);
       if (ret == AVERROR(EAGAIN)) return i;
       if (ret < 0) return -1;
+      ++encoder.m_frameCount; // Match submitFrame's accepted-input accounting.
     }
     return -1;
   }
@@ -154,6 +155,47 @@ TEST(EncoderDmaBufTest, UnsupportedMultiPlanePathsNeverUsePlaneZeroOrCpuPointer)
     EXPECT_TRUE(packets.empty());
     EXPECT_EQ(fallbacks, 1);
     EXPECT_EQ(encoder.multiPlaneVppFrames(), 0);
+  }
+}
+
+TEST(EncoderFlushTest, NoAcceptedInputMustNotSendEndOfStream) {
+  if (!avcodec_find_encoder_by_name("libx264")) GTEST_SKIP() << "libx264 unavailable";
+  for (bool rejectedDmaBuf : {false, true}) {
+    SCOPED_TRACE(rejectedDmaBuf);
+    FFmpegEncoder encoder(IEncoder::EncoderType::Software_x264, "libx264");
+    EncoderConfig config;
+    config.width = config.height = 64;
+    config.preset = "ultrafast";
+    ASSERT_TRUE(encoder.initialize(config));
+    std::vector<EncodedPacket> packets;
+    VideoFrame frame{};
+    frame.width = frame.height = 64;
+    frame.pixelFormat = AV_PIX_FMT_BGRA;
+    int fallbackRequests = 0;
+    if (rejectedDmaBuf) {
+      frame.isDmaBuf = true;
+      frame.dmaBufPlanes.count = 2; // Unsupported by software: no codec input.
+      frame.requestCpuFallback = [&] { ++fallbackRequests; };
+      EXPECT_FALSE(encoder.encodeFrames(frame, packets));
+      EXPECT_EQ(fallbackRequests, 1);
+      EXPECT_EQ(encoder.droppedFrames(), 1);
+    }
+    EXPECT_EQ(encoder.acceptedFrames(), 0);
+    EXPECT_EQ(encoder.flush(packets), 0);
+    EXPECT_EQ(encoder.flush(packets), 0);
+    EXPECT_TRUE(packets.empty());
+
+    // A real codec detects an unwanted EOF without emulating a driver:
+    // on the old code this valid first input is rejected with AVERROR_EOF.
+    std::vector<uint8_t> pixels(64 * 64 * 4, 128);
+    frame.isDmaBuf = false;
+    frame.dmaBufPlanes = {};
+    frame.data = pixels.data();
+    frame.stride = 256;
+    encoder.encodeFrames(frame, packets);
+    EXPECT_EQ(encoder.acceptedFrames(), 1);
+    EXPECT_GE(encoder.flush(packets), 0);
+    EXPECT_EQ(packets.size(), 1u);
   }
 }
 
