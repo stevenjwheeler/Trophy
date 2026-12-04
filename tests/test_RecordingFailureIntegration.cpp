@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "TestConfigIsolation.h"
 #include "DetectionFixture.h"
+#include "PortalRestoreTokens.h"
 #include "audio/AudioMixer.h"
 #include "audio/PipeWireAudioSource.h"
 #include "capture/WaylandPortalCapture.h"
@@ -24,9 +25,13 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPointer>
 #include <QProcess>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -276,6 +281,15 @@ public:
     video = nullptr;
     pw_thread_loop_unlock(loop);
   }
+  void closeAudio() {
+    pw_thread_loop_lock(loop);
+    if (audio) {
+      spa_hook_remove(&audioListener);
+      pw_stream_destroy(audio);
+      audio = nullptr;
+    }
+    pw_thread_loop_unlock(loop);
+  }
   bool setDelivery(bool videoActive, bool audioActive) {
     pw_thread_loop_lock(loop);
     videoTimer(videoActive);
@@ -298,8 +312,10 @@ public:
     // Audio application streams fix their client format at connect time.
     // Exercise real node/port recreation and the session's normal rebinding,
     // rather than claiming EnumFormat publication changed the active format.
-    spa_hook_remove(&audioListener);
-    pw_stream_destroy(audio);
+    if (audio) {
+      spa_hook_remove(&audioListener);
+      pw_stream_destroy(audio);
+    }
     audio = pw_stream_new(
         core, "failure-audio",
         pw_properties_new(PW_KEY_NODE_NAME, "failure-audio", PW_KEY_APP_NAME,
@@ -358,8 +374,11 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, FixtureStream &stream)
 class FailureSession : public QObject, protected QDBusContext {
   Q_OBJECT
   Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.Session")
+public:
+  std::function<void(const QString &)> closed;
 public slots:
   void Close() {
+    if (closed) closed(message().path());
     auto signal = QDBusMessage::createSignal(message().path(), "org.freedesktop.portal.Session", "Closed");
     signal.setArguments({QVariantMap{}});
     QDBusConnection::sessionBus().send(signal);
@@ -374,6 +393,11 @@ public:
   QString mode, lastSession, held;
   QStringList tokens;
   QList<FailureSession *> sessions;
+  PortalRestoreTokens tokenStore;
+  QHash<QString, QString> selectedTokens;
+  struct TokenRequest { QString session, submitted; quint64 epoch = 0; };
+  QHash<QString, TokenRequest> starts;
+  uint selectionRequests = 0;
   QVariantMap streams() const {
     return {{"streams", QVariant::fromValue(QList<FixtureStream>{{node,
         {{"title", "Failure fixture"}, {"app_id", "failure-audio"}}}})}};
@@ -383,6 +407,11 @@ public:
     return "/org/freedesktop/portal/desktop/request/" + sender + '/' + options["handle_token"].toString();
   }
   void respond(const QString &path, const QVariantMap &results, uint response = 0) {
+    if (starts.contains(path)) {
+      const auto request = starts.value(path);
+      tokenStore.finish(request.session, request.epoch, response,
+                        results.value("restore_token").toString());
+    }
     auto signal = QDBusMessage::createSignal(path, "org.freedesktop.portal.Request", "Response");
     signal.setArguments({response, results});
     QDBusConnection::sessionBus().send(signal);
@@ -390,9 +419,17 @@ public:
 public slots:
   void Configure(uint id, const QString &value) { node = id; mode = value; }
   QStringList Tokens() const { return tokens; }
+  void EnableTokenStore(const QStringList &initial) {
+    tokenStore = {};
+    tokenStore.enable();
+    for (const auto &token : initial) tokenStore.seed(token);
+  }
+  bool TokenAvailable(const QString &token) const { return tokenStore.available(token); }
+  uint SelectionRequests() const { return selectionRequests; }
   QDBusObjectPath CreateSession(const QVariantMap &options) {
     lastSession = "/test/session_" + options["session_handle_token"].toString();
     auto *session = new FailureSession;
+    session->closed = [this](const QString &path) { tokenStore.close(path); };
     session->setParent(this); sessions.append(session);
     QDBusConnection::sessionBus().registerObject(lastSession, session, QDBusConnection::ExportAllSlots);
     const auto path = request(options);
@@ -401,32 +438,52 @@ public slots:
     });
     return QDBusObjectPath(path);
   }
-  QDBusObjectPath SelectSources(const QDBusObjectPath &, const QVariantMap &options) {
+  QDBusObjectPath SelectSources(const QDBusObjectPath &session, const QVariantMap &options) {
     tokens.append(options.value("restore_token").toString());
+    selectedTokens[session.path()] = tokens.last();
+    tokenStore.select(session.path(), tokens.last(), options.value("persist_mode").toUInt());
     const auto path = request(options);
     const uint response = (mode == "deny-select" && !tokens.last().isEmpty()) ||
                                   mode == "deny-fresh-select" ? 2 : 0;
+    if (response) tokenStore.finish(session.path(), tokenStore.epoch(session.path()), response, {});
     QTimer::singleShot(0, this, [this, path, response] { respond(path, {}, response); });
     return QDBusObjectPath(path);
   }
-  QDBusObjectPath Start(const QDBusObjectPath &, const QString &, const QVariantMap &options) {
+  QDBusObjectPath Start(const QDBusObjectPath &session, const QString &, const QVariantMap &options) {
     const auto path = request(options);
-    if (mode == "hold-start") held = path;
+    const auto submitted = selectedTokens.value(session.path());
+    starts[path] = {session.path(), submitted, tokenStore.epoch(session.path())};
+    if (tokenStore.enabled() &&
+        (tokenStore.needsSelection(session.path()) || mode == "window-missing")) {
+      ++selectionRequests;
+      held = path; // Invalid token or missing window needs selection, not silent success.
+    } else if (mode == "hold-start") held = path;
     else {
       const uint response = mode == "cancel-start" ? 1 :
-          ((mode == "deny-start" && !tokens.last().isEmpty()) ||
+          ((mode == "deny-start" && !submitted.isEmpty()) ||
                    mode == "deny-fresh-start" ? 2 : 0);
       auto results = streams();
       if (mode == "empty-start")
         results["streams"] = QVariant::fromValue(QList<FixtureStream>{});
       if (mode == "grant-new-token") results["restore_token"] = "fixture-new-token";
+      else if (tokenStore.enabled() && !response)
+        results["restore_token"] = submitted;
       QTimer::singleShot(0, this, [this, path, results, response] { respond(path, results, response); });
     }
     return QDBusObjectPath(path);
   }
   bool HasHeld() const { return !held.isEmpty(); }
-  void ReleaseHeld() { if (!held.isEmpty()) respond(std::exchange(held, {}), streams()); }
+  void ReleaseHeld() {
+    if (held.isEmpty()) return;
+    const auto path = std::exchange(held, {});
+    auto results = streams();
+    if (tokenStore.enabled())
+      results["restore_token"] = tokenStore.needsSelection(starts.value(path).session)
+          ? QStringLiteral("fixture-fresh-token") : starts.value(path).submitted;
+    respond(path, results);
+  }
   void Revoke() {
+    tokenStore.close(lastSession);
     auto signal = QDBusMessage::createSignal(lastSession, "org.freedesktop.portal.Session", "Closed");
     signal.setArguments({QVariantMap{}});
     QDBusConnection::sessionBus().send(signal);
@@ -439,6 +496,7 @@ struct FormatChecks {
   unsigned expectedStages = 0x1f;
   bool resumedTimeline = false;
   bool videoStall = false; // Delivery stalls on video; the timeline must be filled.
+  bool expectSilence = false;
 };
 QDBusMessage control(const QString &method, const QVariantList &args = {}) {
   auto call = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop",
@@ -576,7 +634,10 @@ void checkMedia(const QString &path, FormatChecks checks = {},
   av_frame_free(&frame); av_packet_free(&packet);
   EXPECT_GE(videoFrames, 8);
   EXPECT_GT(audioSamples, 1024);
-  EXPECT_GT(amplitude, audioSamples * 0.005);
+  if (checks.expectSilence)
+    EXPECT_LT(amplitude, audioSamples * 0.0001);
+  else
+    EXPECT_GT(amplitude, audioSamples * 0.005);
   EXPECT_EQ(diagnostics.errors, 0) << "decoder errors must not silently pass";
   if (checks.resumedTimeline) {
     EXPECT_GT(videoEnd, 1.6) << "temporary delivery stalls must not compress the timeline";
@@ -656,6 +717,16 @@ struct RecordingEngineTestAccess {
   }
   template<class Consumer> static void recoveryDelay(Consumer &consumer, int ms) {
     engine(consumer).m_recoveryDelayMs = ms;
+  }
+  static bool retiredForRecovery(const RecordingManager &recording) {
+    return engine(recording).m_state == RecordingEngine::RecordingState::Idle &&
+           engine(recording).m_captureRecoveryPending;
+  }
+  static void trySuccessorRestore(RecordingManager &recording) {
+    // Counterfactual policy decision only: model exempting a verified
+    // successor from the audio gate at the existing retry/start boundary.
+    // Do not change production policy or fake portal/PipeWire responses here.
+    engine(recording).startRecording("Failure fixture", true);
   }
   static void exitGrace(RecordingManager &recording, int ms) {
     engine(recording).m_captureEndGraceMs = ms;
@@ -1265,7 +1336,13 @@ protected:
       ASSERT_TRUE(waitFor([&] { return recorder.state() == RecordingManager::RecordingState::Idle; }));
     } else if (boundary == 2) {
       ASSERT_EQ(control("Configure", {0u, "deny-start"}).type(), QDBusMessage::ReplyMessage);
-      ASSERT_TRUE(waitFor([&] { return authorization.size() == 1; }));
+      ASSERT_TRUE(waitFor([&] {
+        return recorder.state() == RecordingManager::RecordingState::Idle &&
+               !recorder.isRecoveringCapture();
+      }));
+      EXPECT_EQ(authorization.size(), 0);
+      EXPECT_TRUE(recorder.requiresCaptureSelection());
+      EXPECT_EQ(settings.getRestoreToken("Failure fixture"), "fixture-saved-token");
     } else {
       auto replacement = std::make_unique<SyntheticMedia>();
       ASSERT_TRUE(replacement->start());
@@ -1286,6 +1363,155 @@ protected:
     EXPECT_EQ(qdbus_cast<QStringList>(control("Tokens").arguments().value(0)), tokens);
     EXPECT_EQ(errors.size(), 0);
     checkMedia(partial);
+  }
+
+  void nativeAudioGatedRecovery() {
+    const auto [separate, boundary] = GetParam();
+    SettingsManager settings;
+    AudioMixer mixer(48000, 2);
+    StorageManager storage(root.path());
+    RecordingManager recorder;
+    configure(settings, recorder, mixer, storage, separate);
+    Native::recoveryDelay(recorder, 50);
+    const auto instance = detector->captureIdentityInfo("Failure fixture")
+                              .value("detectedGameInstance").toString();
+    const auto key = detector->currentGameKey();
+    ASSERT_FALSE(instance.isEmpty());
+    ASSERT_EQ(control("EnableTokenStore",
+        {QStringList{"fixture-saved-token", "unrelated-token"}}).type(),
+        QDBusMessage::ReplyMessage);
+    // Domain snapshots control the existing association cache; the portal,
+    // video producer, encoded files and native pipeline remain real/private.
+    // Negative-control mode removes only the prior-audio evidence, exercising
+    // the unguarded retry policy without changing installed/production code.
+    if (!qEnvironmentVariableIsSet("TROPHY_TEST_NO_RECOVERY_AUDIO_EVIDENCE"))
+      DetectionFixture::audio(*detector, instance, true);
+    QSignalSpy started(&recorder, &RecordingManager::recordingStarted);
+    QSignalSpy authorization(&recorder, &RecordingManager::restoreAuthNeeded);
+    QSignalSpy errors(&recorder, &RecordingManager::recordingError);
+    recorder.startRecording("Failure fixture");
+    ASSERT_TRUE(waitFor([&] {
+      return Native::session(recorder) && Native::session(recorder)->frameCount() >= 15;
+    }));
+    awaitAudibleRecording(recorder, mixer);
+    const auto partial = recorder.currentFilePath();
+    const auto tokensBefore = qdbus_cast<QStringList>(control("Tokens").arguments().value(0));
+    ASSERT_EQ(tokensBefore.size(), 1);
+    EXPECT_TRUE(control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool());
+    DetectionFixture::audio(*detector, instance, false);
+    ASSERT_EQ(control("Configure", {0u, "deny-start"}).type(), QDBusMessage::ReplyMessage);
+    media->closeVideo();
+    ASSERT_TRUE(waitFor([&] { return recorder.isRecoveringCapture(); }));
+    QTest::qWait(350); // Surviving processes must not cause another token submission.
+    EXPECT_EQ(qdbus_cast<QStringList>(control("Tokens").arguments().value(0)), tokensBefore);
+    EXPECT_EQ(started.size(), 1);
+    EXPECT_EQ(authorization.size(), 0);
+    EXPECT_EQ(settings.getRestoreTokenForIdentity(key, "Failure fixture"), "fixture-saved-token");
+    // Check the actual simulated permission, not merely Trophy's local text.
+    EXPECT_TRUE(control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool());
+    EXPECT_EQ(control("SelectionRequests").arguments().value(0).toUInt(), 0u);
+    if (boundary == 0) {
+      auto replacement = std::make_unique<SyntheticMedia>();
+      ASSERT_TRUE(replacement->start());
+      ASSERT_EQ(control("Configure", {replacement->node(), QString()}).type(),
+                QDBusMessage::ReplyMessage);
+      DetectionFixture::audio(*detector, instance, true);
+      ASSERT_TRUE(waitFor([&] {
+        return started.size() == 2 && Native::session(recorder) &&
+               Native::session(recorder)->frameCount() >= 15;
+      }));
+      const auto continued = recorder.currentFilePath();
+      recorder.stopRecording();
+      ASSERT_TRUE(waitFor([&] { return recorder.state() == RecordingManager::RecordingState::Idle; }));
+      const auto tokens = qdbus_cast<QStringList>(control("Tokens").arguments().value(0));
+      ASSERT_EQ(tokens.size(), 2);
+      EXPECT_EQ(tokens.last(), "fixture-saved-token");
+      checkMedia(continued);
+    } else {
+      if (boundary == 1) recorder.stopRecording();
+      else DetectionFixture::clear(*detector);
+      ASSERT_TRUE(waitFor([&] {
+        return recorder.state() == RecordingManager::RecordingState::Idle &&
+               !recorder.isRecoveringCapture();
+      }));
+      DetectionFixture::audio(*detector, instance, true); // Late metadata cannot revive the attempt.
+      QTest::qWait(150);
+      EXPECT_EQ(qdbus_cast<QStringList>(control("Tokens").arguments().value(0)), tokensBefore);
+      EXPECT_EQ(started.size(), 1);
+    }
+    EXPECT_EQ(errors.size(), 0);
+    EXPECT_EQ(authorization.size(), 0);
+    EXPECT_EQ(settings.getRestoreTokenForIdentity(key, "Failure fixture"), "fixture-saved-token");
+    EXPECT_TRUE(control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool());
+    EXPECT_TRUE(control("TokenAvailable", {"unrelated-token"}).arguments().value(0).toBool());
+    EXPECT_EQ(control("SelectionRequests").arguments().value(0).toUInt(), 0u);
+    checkMedia(partial);
+  }
+
+  void nativeRestoreTokenLifecycle() {
+    const auto boundary = std::get<1>(GetParam()); // Local cancellation, denial, success.
+    ASSERT_EQ(control("EnableTokenStore",
+        {QStringList{"fixture-saved-token", "unrelated-token"}}).type(),
+        QDBusMessage::ReplyMessage);
+    ASSERT_EQ(control("Configure", {media->node(),
+        boundary == 0 ? "hold-start" : boundary == 1 ? "deny-start" : ""}).type(),
+        QDBusMessage::ReplyMessage);
+    CaptureConfig config;
+    config.useDmaBuf = false;
+    config.windowOnly = true;
+    config.waylandRestoreToken = "fixture-saved-token";
+    WaylandPortalCapture first;
+    QSignalSpy firstReady(&first, &IVideoCaptureSource::ready);
+    QSignalSpy firstToken(&first, &IVideoCaptureSource::restoreTokenUpdated);
+    QSignalSpy firstStale(&first, &IVideoCaptureSource::restoreTokenStale);
+    ASSERT_TRUE(first.initialize(config));
+    ASSERT_TRUE(first.startCapture());
+    if (boundary == 0) {
+      ASSERT_TRUE(waitFor([] { return control("HasHeld").arguments().value(0).toBool(); }));
+      EXPECT_FALSE(control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool());
+      first.stopCapture();
+      // A late accepted reply from the closed session must not renew anything,
+      // or be adopted as a fresh authorization by the retired capture.
+      ASSERT_EQ(control("ReleaseHeld").type(), QDBusMessage::ReplyMessage);
+      QTest::qWait(50);
+      EXPECT_EQ(firstToken.size(), 0);
+      EXPECT_FALSE(control("TokenAvailable", {"fixture-fresh-token"}).arguments().value(0).toBool());
+    } else if (boundary == 1) {
+      ASSERT_TRUE(waitFor([&] { return firstStale.size() == 1; }));
+      EXPECT_EQ(firstToken.size(), 0);
+      first.stopCapture();
+    } else {
+      ASSERT_TRUE(waitFor([&] { return !firstReady.empty(); }));
+      ASSERT_EQ(firstToken.size(), 1);
+      EXPECT_EQ(firstToken.first()[0].toString(), "fixture-saved-token");
+      first.stopCapture();
+    }
+    EXPECT_EQ(control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool(),
+              boundary == 2);
+    EXPECT_TRUE(control("TokenAvailable", {"unrelated-token"}).arguments().value(0).toBool());
+
+    // Reuse the same local token text against a new actual portal/PipeWire
+    // session. Only the successful prior restore left a reusable permission.
+    ASSERT_EQ(control("Configure", {media->node(), QString()}).type(), QDBusMessage::ReplyMessage);
+    WaylandPortalCapture second;
+    QSignalSpy secondReady(&second, &IVideoCaptureSource::ready);
+    QSignalSpy secondToken(&second, &IVideoCaptureSource::restoreTokenUpdated);
+    ASSERT_TRUE(second.initialize(config));
+    ASSERT_TRUE(second.startCapture());
+    if (boundary != 2) {
+      ASSERT_TRUE(waitFor([] { return control("SelectionRequests").arguments().value(0).toUInt() == 1; }));
+      EXPECT_TRUE(secondReady.empty());
+      EXPECT_TRUE(secondToken.empty());
+      EXPECT_FALSE(control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool());
+      ASSERT_EQ(control("ReleaseHeld").type(), QDBusMessage::ReplyMessage); // Explicit selection.
+    }
+    ASSERT_TRUE(waitFor([&] { return !secondReady.empty(); }));
+    ASSERT_EQ(secondToken.size(), 1);
+    const auto returned = secondToken.first()[0].toString();
+    EXPECT_EQ(returned, boundary == 2 ? "fixture-saved-token" : "fixture-fresh-token");
+    second.stopCapture();
+    EXPECT_TRUE(control("TokenAvailable", {returned}).arguments().value(0).toBool());
+    EXPECT_TRUE(control("TokenAvailable", {"unrelated-token"}).arguments().value(0).toBool());
   }
 
   void permissionRevocation() {
@@ -1723,6 +1949,8 @@ TEST_P(RecordingManagerTest, PermissionRevocationStopsAndRequiresExplicitRetry) 
 TEST_P(RecordingManagerTest, NativeSameProcessWindowHandoffPreservesRecordingIntent) { nativeWindowHandoff(); }
 TEST_P(RecordingManagerTest, DvrSameProcessWindowHandoffRetainsBufferAndExportsClip) { dvrWindowHandoff(); }
 TEST_P(RecordingManagerTest, NativeLongWindowGapRetriesUntilReadyOrStopped) { nativeLongWindowGap(); }
+TEST_P(RecordingManagerTest, NativeAudioGatedRecoveryDoesNotSpendTokenWhileAudioIsAbsent) { nativeAudioGatedRecovery(); }
+TEST_P(RecordingManagerTest, NativeRestoreTokenLifecycleSeparatesTokenTextFromPermission) { nativeRestoreTokenLifecycle(); }
 TEST_P(RecordingManagerTest, NativeGameExitSavesButLiveGameRevocationFails) { nativeGameExit(); }
 TEST_P(RecordingManagerTest, DvrGameExitSettlesPortalClosureWithoutFalseFailure) { dvrGameExit(); }
 TEST_P(RecordingManagerTest, TransientDeliveryStallResumesWithoutRetiringCapture) { transientDeliveryStall(); }
@@ -1734,6 +1962,377 @@ TEST_P(RecordingManagerTest, DesktopFallbackCapturesPcmAndRecoversGameAudio) {
 }
 INSTANTIATE_TEST_SUITE_P(MergedAndSeparatePortalClosureOwnerExitAndDaemonExit,
     RecordingManagerTest, testing::Combine(testing::Bool(), testing::Values(0, 1, 2)));
+
+// An exploratory matrix: passing assertions mean the measured behavior matches
+// the stated contract, NOT that every scenario recovers automatically. Known
+// readiness limitations are explicitly reported alongside protected outcomes.
+class SimulatedGameTest : public RecordingManagerTest {
+public:
+  using ParamType = std::tuple<bool, int>;
+  static QString audioName(int profile) {
+    return QString::fromLatin1(std::array{"OwnedAudio", "OwnedSilence", "LateAudio", "NoOwnedAudio"}[profile]);
+  }
+  static QString transitionName(int transition) {
+    return QString::fromLatin1(std::array{"DirectExit", "SplashReady", "SplashGap",
+                                        "PayloadGap", "LingeringExit", "AudioNeverReturns"}[transition]);
+  }
+  static std::string parameterName(const testing::TestParamInfo<ParamType> &info) {
+    const auto [separate, index] = info.param;
+    return (transitionName(index / 4) + audioName(index % 4) +
+            (separate ? "Separate" : "Merged")).toStdString();
+  }
+protected:
+  void lifecycleMatrix() {
+    const auto [separate, index] = GetParam();
+    const int profile = index % 4, transition = index / 4;
+    const bool silent = profile == 1 || profile == 3;
+    const bool selectionExpected = transition == 4 ||
+        ((transition == 2 || transition == 3 || transition == 5) && profile == 3);
+    const bool waitOnly = transition == 5 && profile != 3;
+    QProcess payload;
+    const auto reap = qScopeGuard([&] {
+      if (payload.state() != QProcess::NotRunning) {
+        payload.terminate();
+        payload.waitForFinished(3000);
+      }
+    });
+    std::unique_ptr<SyntheticMedia> replacement;
+    SettingsManager settings;
+    AudioMixer mixer(48000, 2);
+    StorageManager storage(root.path());
+    RecordingManager recorder;
+    configure(settings, recorder, mixer, storage, separate);
+    Native::recoveryDelay(recorder, 50);
+    Native::exitGrace(recorder, 100);
+    const auto instance = detector->captureIdentityInfo("Failure fixture")
+                              .value("detectedGameInstance").toString();
+    const auto key = detector->currentGameKey();
+    ASSERT_FALSE(instance.isEmpty());
+    // Mirror Application's gameClosed cancellation without initializing its
+    // desktop services or notification/UI layer.
+    QObject::connect(detector.get(), &GameDetectionService::gameClosed, &recorder,
+                     [&](const QString &) { recorder.stopRecording(); });
+    QSignalSpy started(&recorder, &RecordingManager::recordingStarted);
+    QSignalSpy saved(&recorder, &RecordingManager::recordingStopped);
+    QSignalSpy errors(&recorder, &RecordingManager::recordingError);
+    QSignalSpy authorization(&recorder, &RecordingManager::restoreAuthNeeded);
+    QJsonArray events;
+    const auto requests = [&] {
+      return qdbus_cast<QStringList>(control("Tokens").arguments().value(0)).size();
+    };
+    const auto permission = [&] {
+      return control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool();
+    };
+    const auto selections = [&] {
+      return control("SelectionRequests").arguments().value(0).toInt();
+    };
+    const auto trace = [&](const QString &step) {
+      events.append(QJsonObject{{"step", step}, {"state", int(Native::engine(recorder).state())},
+          {"restoreRequests", requests()}, {"selectionRequests", selections()},
+          {"permissionAvailable", permission()}, {"recordingStarts", started.size()}});
+    };
+    QString outcome = "incomplete";
+    const auto report = qScopeGuard([&] {
+      const QJsonObject row{{"audio", audioName(profile)}, {"transition", transitionName(transition)},
+          {"tracks", separate ? "separate" : "merged"}, {"outcome", outcome},
+          {"knownLimitation", selectionExpected || waitOnly}, {"assertionsPassed", !HasFailure()},
+          {"restoreRequests", requests()}, {"selectionRequests", selections()},
+          {"permissionAvailable", permission()}, {"recordingStarts", started.size()},
+          {"savedParts", saved.size()}, {"errors", errors.size()}, {"trace", events}};
+      fprintf(stderr, "GAME_SCENARIO %s\n", QJsonDocument(row).toJson(QJsonDocument::Compact).constData());
+    });
+    const auto configureMedia = [&](SyntheticMedia &value, bool withAudio, qint64 owner) {
+      if (!withAudio || profile == 3) {
+        value.closeAudio();
+      } else {
+        ASSERT_TRUE(value.changeAudio(48000, 2, profile == 1 ? 0 : 440));
+        value.setAudioIdentity(owner, owner == QCoreApplication::applicationPid()
+            ? QFileInfo(QCoreApplication::applicationFilePath()).fileName().toUtf8()
+            : QByteArray("sleep"));
+      }
+    };
+    configureMedia(*media, profile != 2, QCoreApplication::applicationPid());
+    DetectionFixture::audio(*detector, instance, profile == 0 || profile == 1);
+    ASSERT_EQ(control("EnableTokenStore", {QStringList{"fixture-saved-token"}}).type(),
+              QDBusMessage::ReplyMessage);
+    recorder.startRecording("Failure fixture");
+    ASSERT_TRUE(waitFor([&] { return Native::session(recorder) && Native::session(recorder)->frameCount() >= 18; }));
+    if (profile == 2) {
+      trace("recording-before-owned-audio");
+      configureMedia(*media, true, QCoreApplication::applicationPid());
+      DetectionFixture::audio(*detector, instance, true);
+    }
+    if (!silent) awaitAudibleRecording(recorder, mixer);
+    const auto partial = recorder.currentFilePath();
+    trace("recording");
+    ASSERT_EQ(started.size(), 1);
+    ASSERT_EQ(requests(), 1);
+    ASSERT_TRUE(permission());
+    FormatChecks checks;
+    checks.expectSilence = silent;
+
+    if (transition == 1) {
+      // A real replacement is already available; continuous audio must not
+      // turn a legitimate same-process splashscreen handoff into an exit.
+      replacement = std::make_unique<SyntheticMedia>();
+      ASSERT_TRUE(replacement->start());
+      configureMedia(*replacement, true, QCoreApplication::applicationPid());
+      ASSERT_EQ(control("Configure", {replacement->node(), QString()}).type(),
+                QDBusMessage::ReplyMessage);
+      media->closeVideo();
+    } else {
+      if (transition != 4) {
+        media->closeAudio();
+        DetectionFixture::audio(*detector, instance, false);
+      }
+      ASSERT_EQ(control("Configure", {0u, "window-missing"}).type(), QDBusMessage::ReplyMessage);
+      media->closeVideo();
+      if (transition == 0) {
+        DetectionFixture::clear(*detector);
+      } else if (selectionExpected) {
+        ASSERT_TRUE(waitFor([&] { return selections() == 1; }));
+        EXPECT_FALSE(permission());
+        EXPECT_EQ(started.size(), 1);
+        trace("portal-selection-before-replacement");
+      } else {
+        ASSERT_TRUE(waitFor([&] { return Native::retiredForRecovery(recorder) && saved.size() == 1; }));
+        QTest::qWait(300); // Multiple retry checks after teardown, not just its grace period.
+        EXPECT_EQ(requests(), 1);
+        EXPECT_EQ(selections(), 0);
+        EXPECT_TRUE(permission());
+        trace("waiting-with-unused-token");
+      }
+      if (transition == 4) {
+        // Wrappers remain live until this authoritative exit. Audio presence
+        // cannot prove that the window is gone: report the limitation honestly.
+        DetectionFixture::clear(*detector);
+      } else if (transition >= 2) {
+        qint64 owner = QCoreApplication::applicationPid();
+        if (transition == 3) {
+          payload.start("sleep", {"30"});
+          ASSERT_TRUE(payload.waitForStarted());
+          owner = payload.processId();
+          DetectionFixture::promotePayload(*detector, owner);
+        }
+        replacement = std::make_unique<SyntheticMedia>();
+        ASSERT_TRUE(replacement->start());
+        configureMedia(*replacement, transition != 5, owner);
+        ASSERT_EQ(control("Configure", {replacement->node(), QString()}).type(),
+                  QDBusMessage::ReplyMessage);
+        if (!waitOnly) DetectionFixture::audio(*detector, instance, profile != 3);
+        if (waitOnly) {
+          QTest::qWait(300);
+          EXPECT_EQ(requests(), 1);
+          EXPECT_EQ(started.size(), 1);
+          EXPECT_TRUE(permission());
+          trace("replacement-ready-but-audio-absent");
+          recorder.stopRecording();
+        } else if (selectionExpected) {
+          ASSERT_EQ(control("ReleaseHeld").type(), QDBusMessage::ReplyMessage); // User selection.
+          trace("explicit-selection");
+        }
+      }
+    }
+    const bool continued = transition == 1 || transition == 2 || transition == 3 ||
+                           (transition == 5 && !waitOnly);
+    if (continued) {
+      ASSERT_TRUE(waitFor([&] {
+        return started.size() == 2 && Native::session(recorder) &&
+               Native::session(recorder)->frameCount() >= 18;
+      }));
+      const auto path = recorder.currentFilePath();
+      trace(selectionExpected ? "recording-after-selection" : "recording-after-handoff");
+      media->closeAudio();
+      recorder.stopRecording();
+      ASSERT_TRUE(waitFor([&] { return recorder.state() == RecordingManager::RecordingState::Idle; }));
+      EXPECT_NE(path, partial);
+      checkMedia(path, checks);
+    }
+    ASSERT_TRUE(waitFor([&] {
+      return recorder.state() == RecordingManager::RecordingState::Idle &&
+             !recorder.isRecoveringCapture();
+    }));
+    EXPECT_EQ(errors.size(), 0);
+    EXPECT_EQ(authorization.size(), 0);
+    EXPECT_EQ(selections(), selectionExpected ? 1 : 0);
+    EXPECT_EQ(saved.size(), continued ? 2 : 1);
+    EXPECT_EQ(settings.getRestoreTokenForIdentity(key, "Failure fixture"), "fixture-saved-token");
+    EXPECT_EQ(permission(), transition != 4);
+    checkMedia(partial, checks);
+    outcome = selectionExpected ? "portal-selection-required" :
+              waitOnly ? "waiting-for-owned-audio" :
+              continued ? "automatic-handoff" : "clean-exit";
+    trace("stopped");
+  }
+};
+TEST_P(SimulatedGameTest, LifecycleMatrix) { lifecycleMatrix(); }
+INSTANTIATE_TEST_SUITE_P(SimulatedGames, SimulatedGameTest,
+    testing::Combine(testing::Bool(), testing::Range(0, 24)),
+    SimulatedGameTest::parameterName);
+
+// Compare the current policy with a test-only "new payload permits restore"
+// decision. The process/audio observations are deliberately alike whether the
+// replacement is ready, still loading, or never creates a window.
+class SuccessorEvidenceTest : public RecordingManagerTest {
+public:
+  using ParamType = std::tuple<bool, int>;
+  static QString scenarioName(int scenario) {
+    return QString::fromLatin1(std::array{"ReadySilent", "DelayedSilent",
+                                        "ExitsWithoutWindow"}[scenario]);
+  }
+  static std::string parameterName(const testing::TestParamInfo<ParamType> &info) {
+    const auto [separate, index] = info.param;
+    return (scenarioName(index / 2) +
+        (index % 2 ? "TrialRestore" : "CurrentPolicy") +
+        (separate ? "Separate" : "Merged")).toStdString();
+  }
+protected:
+  void successorEvidence() {
+    const auto [separate, index] = GetParam();
+    const int scenario = index / 2;
+    const bool trial = index % 2;
+    QProcess payload;
+    const auto reap = qScopeGuard([&] {
+      if (payload.state() != QProcess::NotRunning) {
+        payload.terminate();
+        payload.waitForFinished(3000);
+      }
+    });
+    SettingsManager settings;
+    AudioMixer mixer(48000, 2);
+    StorageManager storage(root.path());
+    RecordingManager recorder;
+    configure(settings, recorder, mixer, storage, separate);
+    Native::recoveryDelay(recorder, 50);
+    const auto instance = detector->captureIdentityInfo("Failure fixture")
+                              .value("detectedGameInstance").toString();
+    const auto key = detector->currentGameKey();
+    ASSERT_FALSE(instance.isEmpty());
+    QObject::connect(detector.get(), &GameDetectionService::gameClosed, &recorder,
+                     [&](const QString &) { recorder.stopRecording(); });
+    QSignalSpy started(&recorder, &RecordingManager::recordingStarted);
+    QSignalSpy saved(&recorder, &RecordingManager::recordingStopped);
+    QSignalSpy errors(&recorder, &RecordingManager::recordingError);
+    QSignalSpy authorization(&recorder, &RecordingManager::restoreAuthNeeded);
+    const auto requests = [&] {
+      return qdbus_cast<QStringList>(control("Tokens").arguments().value(0)).size();
+    };
+    const auto permission = [&] {
+      return control("TokenAvailable", {"fixture-saved-token"}).arguments().value(0).toBool();
+    };
+    const auto selections = [&] {
+      return control("SelectionRequests").arguments().value(0).toUInt();
+    };
+    QString outcome = "incomplete";
+    const auto report = qScopeGuard([&] {
+      const QJsonObject row{{"scenario", scenarioName(scenario)},
+          {"trialRestore", trial}, {"separate", separate},
+          {"outcome", outcome}, {"assertionsPassed", !HasFailure()},
+          {"restoreRequests", requests()}, {"selectionRequests", int(selections())},
+          {"permissionAvailable", permission()}, {"starts", started.size()},
+          {"savedParts", saved.size()}, {"errors", errors.size()}};
+      fprintf(stderr, "SUCCESSOR_EVIDENCE %s\n",
+              QJsonDocument(row).toJson(QJsonDocument::Compact).constData());
+    });
+    ASSERT_EQ(control("EnableTokenStore",
+        {QStringList{"fixture-saved-token", "unrelated-token"}}).type(),
+        QDBusMessage::ReplyMessage);
+    // Prior owned SILENT audio still establishes presence history.
+    ASSERT_TRUE(media->changeAudio(48000, 2, 0));
+    DetectionFixture::audio(*detector, instance, true);
+    recorder.startRecording("Failure fixture");
+    ASSERT_TRUE(waitFor([&] {
+      return Native::session(recorder) && Native::session(recorder)->frameCount() >= 18;
+    }));
+    const auto partial = recorder.currentFilePath();
+    ASSERT_EQ(requests(), 1);
+    ASSERT_TRUE(permission());
+    media->closeAudio();
+    DetectionFixture::audio(*detector, instance, false);
+    ASSERT_EQ(control("Configure", {0u, "window-missing"}).type(), QDBusMessage::ReplyMessage);
+    media->closeVideo();
+    ASSERT_TRUE(waitFor([&] {
+      return Native::retiredForRecovery(recorder) && saved.size() == 1;
+    }));
+    // A real new PID/start-time; membership/payload promotion is a scripted
+    // domain snapshot, not proof of launcher discovery or GUI readiness.
+    payload.start("sleep", {"30"});
+    ASSERT_TRUE(payload.waitForStarted());
+    DetectionFixture::promotePayload(*detector, payload.processId());
+    EXPECT_EQ(detector->captureIdentityInfo("Failure fixture")
+                  .value("detectedGameInstance").toString(), instance);
+    ASSERT_TRUE(detector->instanceAlive(instance));
+    ASSERT_FALSE(detector->instanceHasAudio(instance));
+    std::unique_ptr<SyntheticMedia> replacement;
+    const auto readyReplacement = [&] {
+      replacement = std::make_unique<SyntheticMedia>();
+      ASSERT_TRUE(replacement->start());
+      replacement->closeAudio(); // A ready window need not recreate audio.
+      ASSERT_EQ(control("Configure", {replacement->node(), QString()}).type(),
+                QDBusMessage::ReplyMessage);
+    };
+    if (scenario == 0) readyReplacement();
+    QTest::qWait(250);
+    EXPECT_EQ(requests(), 1); // Current policy cannot distinguish the three.
+    EXPECT_TRUE(permission());
+    if (trial) Native::trySuccessorRestore(recorder);
+    if (trial && scenario == 0) {
+      ASSERT_TRUE(waitFor([&] {
+        return started.size() == 2 && Native::session(recorder) &&
+               Native::session(recorder)->frameCount() >= 18;
+      }));
+      const auto continued = recorder.currentFilePath();
+      recorder.stopRecording();
+      ASSERT_TRUE(waitFor([&] { return recorder.state() == RecordingManager::RecordingState::Idle; }));
+      EXPECT_EQ(saved.size(), 2);
+      FormatChecks silence;
+      silence.expectSilence = true;
+      checkMedia(continued, silence);
+      outcome = "trial-recovers-ready-silent-window";
+    } else {
+      if (trial) {
+        ASSERT_TRUE(waitFor([&] { return selections() == 1; }));
+        EXPECT_EQ(requests(), 2);
+        EXPECT_FALSE(permission()); // Same exemption spends authorization.
+      }
+      if (scenario == 1) {
+        readyReplacement();
+        QTest::qWait(250);
+        EXPECT_EQ(started.size(), 1); // No simulated user selection to rescue it.
+      }
+      if (scenario == 2) {
+        payload.terminate();
+        ASSERT_TRUE(payload.waitForFinished(3000));
+        DetectionFixture::clear(*detector);
+      } else {
+        recorder.stopRecording();
+      }
+      ASSERT_TRUE(waitFor([&] {
+        return recorder.state() == RecordingManager::RecordingState::Idle &&
+               !recorder.isRecoveringCapture();
+      }));
+      outcome = trial ? "trial-spends-token-before-window" :
+                       "current-policy-preserves-token";
+      EXPECT_EQ(saved.size(), 1);
+    }
+    const int finalRequests = trial ? 2 : 1;
+    QTest::qWait(200);
+    EXPECT_EQ(requests(), finalRequests);
+    EXPECT_EQ(selections(), trial && scenario != 0 ? 1u : 0u);
+    EXPECT_EQ(permission(), !trial || scenario == 0);
+    EXPECT_TRUE(control("TokenAvailable", {"unrelated-token"}).arguments().value(0).toBool());
+    EXPECT_EQ(settings.getRestoreTokenForIdentity(key, "Failure fixture"), "fixture-saved-token");
+    EXPECT_EQ(errors.size(), 0);
+    EXPECT_EQ(authorization.size(), 0);
+    FormatChecks silence;
+    silence.expectSilence = true;
+    checkMedia(partial, silence);
+  }
+};
+TEST_P(SuccessorEvidenceTest, NewPayloadDoesNotEstablishWindowReadiness) { successorEvidence(); }
+INSTANTIATE_TEST_SUITE_P(SuccessorEvidence, SuccessorEvidenceTest,
+    testing::Combine(testing::Bool(), testing::Range(0, 6)),
+    SuccessorEvidenceTest::parameterName);
 
 int main(int argc, char **argv) {
   // Cases construct real SettingsManager/StorageManager objects that save on

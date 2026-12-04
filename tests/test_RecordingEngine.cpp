@@ -26,12 +26,14 @@ public:
   uint32_t pid = 0;
   bool autoReady = true;
   CaptureConfig config;
+  std::function<void(const CaptureConfig &)> onStart;
   CaptureErrorKind errorKind = CaptureErrorKind::Other;
   explicit Source(int &destroyed) : m_destroyed(destroyed) {}
   ~Source() override { ++m_destroyed; }
   bool initialize(const CaptureConfig &value) override { config = value; return true; }
   void setFrameCallback(FrameCallback) override {}
   bool startCapture() override {
+    if (onStart) onStart(config);
     if (autoReady) QTimer::singleShot(0, this, [this] { emit ready(); });
     return true;
   }
@@ -142,6 +144,16 @@ struct RecordingEngineTestAccess {
   static void shortenRecovery(RecordingEngine &engine) {
     engine.m_captureEndGraceMs = 1;
     engine.m_recoveryDelayMs = 30;
+  }
+  static void watchRestoreRequests(RecordingEngine &engine, int &requests) {
+    const auto factory = engine.m_captureFactory;
+    engine.m_captureFactory = [factory, &requests] {
+      auto source = factory();
+      static_cast<Source *>(source.get())->onStart = [&requests](const CaptureConfig &config) {
+        if (!config.waylandRestoreToken.isEmpty()) ++requests;
+      };
+      return source;
+    };
   }
   static bool awaitingCensus(const RecordingEngine &engine) {
     return engine.recoveryAwaitingCensus();
@@ -534,7 +546,7 @@ TEST_F(RecordingEngineTest, DisablingLateVoiceRetiresActualSlotAndPreservesMicro
 class RestoreCapabilityTest : public RecordingEngineTest,
                               public ::testing::WithParamInterface<int> {};
 TEST_P(RestoreCapabilityTest, RevocationIsScopedToTheOriginatingAttemptAndToken) {
-  const int scenario = GetParam(); // Identity key, legacy name, newer token, old source.
+  const int scenario = GetParam(); // Identity key, legacy name, newer token, old source, recovery.
   SettingsManager settings;
   const QString key = "steam_app_42424242", name = "Same name";
   settings.setRestoreToken(scenario == 1 ? name : key, "old-token");
@@ -546,18 +558,18 @@ TEST_P(RestoreCapabilityTest, RevocationIsScopedToTheOriginatingAttemptAndToken)
   lifecycle.configure(nullptr, &settings);
   lifecycle.bindSource(&source, name, key, false,
       [scenario] { return scenario != 3; }, [] {}, [](const QString &) {},
-      [&](const QString &) { ++stale; });
+       [&](const QString &) { ++stale; }, scenario == 4);
   emit source.restoreTokenStale("old-token");
   EXPECT_EQ(stale, scenario == 3 ? 0 : 1);
   EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name),
-            scenario == 2 ? "new-token" : scenario == 3 ? "old-token" : "");
+             scenario == 2 ? "new-token" : scenario == 3 || scenario == 4 ? "old-token" : "");
   EXPECT_EQ(settings.getRestoreToken("steam_app_42424243"), "other-game-token");
 }
-INSTANTIATE_TEST_SUITE_P(AttemptAndTokenIdentity, RestoreCapabilityTest, ::testing::Range(0, 4));
+INSTANTIATE_TEST_SUITE_P(AttemptAndTokenIdentity, RestoreCapabilityTest, ::testing::Range(0, 5));
 
 class EngineRestoreAuthorizationTest : public RecordingEngineTest,
                                        public ::testing::WithParamInterface<bool> {};
-TEST_P(EngineRestoreAuthorizationTest, RejectedRestoreNotifiesConsumerAndWaitsForAuthorization) {
+TEST_P(EngineRestoreAuthorizationTest, OnlyNormalLaunchRejectionRevokesAuthorization) {
   const bool recovery = GetParam();
   const QString key = "steam_app_42424242", name = "Restore fixture";
   SettingsManager settings;
@@ -589,18 +601,284 @@ TEST_P(EngineRestoreAuthorizationTest, RejectedRestoreNotifiesConsumerAndWaitsFo
   }
   ASSERT_EQ(capture->config.waylandRestoreToken, "rejected-token");
   emit capture->restoreTokenStale("rejected-token");
-  EXPECT_TRUE(settings.getRestoreTokenForIdentity(key, name).isEmpty());
+  EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name),
+            recovery ? "rejected-token" : "");
   ASSERT_TRUE(QTest::qWaitFor([&] { return stopped.size() == 1; }));
-  ASSERT_EQ(authorization.size(), 1);
-  EXPECT_EQ(authorization.first()[0].toULongLong(), id);
-  EXPECT_EQ(authorization.first()[1].toString(), name);
-  EXPECT_EQ(authorization.first()[2].toString(), key);
+  ASSERT_EQ(authorization.size(), recovery ? 0 : 1);
+  if (!recovery) {
+    EXPECT_EQ(authorization.first()[0].toULongLong(), id);
+    EXPECT_EQ(authorization.first()[1].toString(), name);
+    EXPECT_EQ(authorization.first()[2].toString(), key);
+  } else {
+    EXPECT_TRUE(engine.requiresCaptureSelection());
+    EXPECT_FALSE(engine.captureResumeRequired());
+    EXPECT_EQ(engine.attach(std::make_shared<Output>(), name), 0u);
+  }
   QTest::qWait(100);
   EXPECT_EQ(starts, recovery ? 2 : 1);
   EXPECT_EQ(engine.state(), RecordingEngine::State::Idle);
   EXPECT_FALSE(engine.hasDemand());
 }
 INSTANTIATE_TEST_SUITE_P(InitialAndRecovery, EngineRestoreAuthorizationTest, ::testing::Bool());
+
+class EngineRecoveryFailureTest : public RecordingEngineTest,
+                                  public ::testing::WithParamInterface<int> {};
+TEST_P(EngineRecoveryFailureTest, FailedRecoveryPreservesTokenAndFencesOnlyItsInstance) {
+  const int scenario = GetParam(); // Stale, cancelled, newer token.
+  const QString key = "steam_app_42424242", name = "Shutdown fixture";
+  SettingsManager settings;
+  settings.setRestoreTokenForIdentity(key, name, "saved-token");
+  GameDetectionService detector;
+  detector.addToWhitelist(key, name);
+  DetectionFixture::publish(detector, QCoreApplication::applicationPid(), key);
+  const auto clear = qScopeGuard([&] { DetectionFixture::clear(detector); });
+  const auto original = detector.captureIdentityInfo(name)["detectedGameInstance"].toString();
+  int starts = 0, destroyed = 0;
+  QPointer<Source> capture;
+  RecordingEngine engine;
+  engine.setSettingsManager(&settings);
+  engine.setGameDetectionService(&detector);
+  RecordingEngineTestAccess::install(engine, starts, destroyed);
+  RecordingEngineTestAccess::source(engine, starts, destroyed, capture, {}, 0, false);
+  RecordingEngineTestAccess::shortenRecovery(engine);
+  engine.attach(std::make_shared<Output>(), name);
+  QSignalSpy authorization(&engine, &RecordingEngine::restoreAuthNeeded);
+  QSignalSpy errors(&engine, &RecordingEngine::outputError);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == 1; }));
+  emit capture->ready();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Running; }));
+  RecordingEngineTestAccess::packet(engine, 0);
+  capture->errorKind = IVideoCaptureSource::CaptureErrorKind::SourceDestroyed;
+  emit capture->captureError("window disappeared while process remains");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == 2; }));
+  EXPECT_EQ(capture->config.waylandRestoreToken, "saved-token");
+  const QString expected = scenario == 2 ? "newer-token" : "saved-token";
+  if (scenario == 2)
+    settings.setRestoreTokenForIdentity(key, name, expected);
+  if (scenario == 0 || scenario == 2) {
+    emit capture->restoreTokenStale("saved-token");
+  } else {
+    capture->errorKind = IVideoCaptureSource::CaptureErrorKind::Cancelled;
+    emit capture->captureError("recovery did not restore a window");
+  }
+  ASSERT_TRUE(QTest::qWaitFor([&] {
+    return engine.state() == RecordingEngine::State::Idle && !engine.hasDemand();
+  }));
+  EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name), expected);
+  EXPECT_EQ(authorization.size(), 0);
+  EXPECT_EQ(errors.size(), 0);
+  EXPECT_TRUE(engine.requiresCaptureSelection());
+  EXPECT_TRUE(engine.captureAuthorization()->selectionFences.contains(original));
+  QTest::qWait(100);
+  EXPECT_EQ(starts, 2); // Not dependent on how long the original process lingers.
+  EXPECT_EQ(engine.attach(std::make_shared<Output>(), name), 0u);
+
+  // A separate recording/replay producer shares the same per-instance fence.
+  RecordingEngine next;
+  next.setSettingsManager(&settings);
+  next.setGameDetectionService(&detector);
+  next.setCaptureAuthorization(engine.captureAuthorization());
+  RecordingEngineTestAccess::install(next, starts, destroyed);
+  RecordingEngineTestAccess::source(next, starts, destroyed, capture, {}, 0, false);
+  EXPECT_EQ(next.attach(std::make_shared<Output>(), name), 0u);
+  if (scenario == 1) {
+    // Explicit selection remains available. Cancelling it keeps the fence;
+    // a successful selection clears the shared fence without revoking tokens.
+    ASSERT_NE(next.attach(std::make_shared<Output>(), name, true), 0u);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == 3; }));
+    EXPECT_TRUE(capture->config.waylandRestoreToken.isEmpty());
+    capture->errorKind = IVideoCaptureSource::CaptureErrorKind::Cancelled;
+    emit capture->captureError("explicit picker cancelled");
+    ASSERT_TRUE(QTest::qWaitFor([&] {
+      return next.state() == RecordingEngine::State::Idle && !next.hasDemand();
+    }));
+    EXPECT_TRUE(next.requiresCaptureSelection());
+    const auto selected = next.attach(std::make_shared<Output>(), name, true);
+    ASSERT_NE(selected, 0u);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == 4; }));
+    EXPECT_TRUE(capture->config.waylandRestoreToken.isEmpty());
+    emit capture->ready();
+    ASSERT_TRUE(QTest::qWaitFor([&] { return next.state() == RecordingEngine::State::Running; }));
+    EXPECT_FALSE(engine.requiresCaptureSelection());
+    next.detach(selected);
+    ASSERT_TRUE(QTest::qWaitFor([&] {
+      return next.state() == RecordingEngine::State::Idle && !next.hasDemand();
+    }));
+    EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name), expected);
+  }
+  QProcess successor;
+  successor.start("sleep", {"30"});
+  ASSERT_TRUE(successor.waitForStarted());
+  const auto stop = qScopeGuard([&] { successor.terminate(); successor.waitForFinished(); });
+  DetectionFixture::publish(detector, successor.processId(), key);
+  EXPECT_FALSE(next.requiresCaptureSelection());
+  EXPECT_FALSE(next.captureAuthorization()->selectionFences.contains(original));
+  QSignalSpy nextAuthorization(&next, &RecordingEngine::restoreAuthNeeded);
+  const auto nextStart = starts + 1;
+  ASSERT_NE(next.attach(std::make_shared<Output>(), name), 0u);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == nextStart; }));
+  EXPECT_EQ(capture->config.waylandRestoreToken, expected);
+  // The next launch is not a recovery: genuine rejection still revokes.
+  emit capture->restoreTokenStale(expected);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return nextAuthorization.size() == 1; }));
+  EXPECT_TRUE(settings.getRestoreTokenForIdentity(key, name).isEmpty());
+}
+INSTANTIATE_TEST_SUITE_P(RecoveryFailureKinds, EngineRecoveryFailureTest, ::testing::Range(0, 3));
+
+TEST_F(RecordingEngineTest, ApprovedEmptyRecoveryStillWaitsForReplacementWindow) {
+  const QString key = "steam_app_42424242", name = "Delayed handoff fixture";
+  SettingsManager settings;
+  settings.setRestoreTokenForIdentity(key, name, "saved-token");
+  GameDetectionService detector;
+  detector.addToWhitelist(key, name);
+  DetectionFixture::publish(detector, QCoreApplication::applicationPid(), key);
+  const auto clear = qScopeGuard([&] { DetectionFixture::clear(detector); });
+  int starts = 0, destroyed = 0;
+  QPointer<Source> capture;
+  RecordingEngine engine;
+  engine.setSettingsManager(&settings);
+  engine.setGameDetectionService(&detector);
+  RecordingEngineTestAccess::install(engine, starts, destroyed);
+  RecordingEngineTestAccess::source(engine, starts, destroyed, capture, {}, 0, false);
+  RecordingEngineTestAccess::shortenRecovery(engine);
+  const auto id = engine.attach(std::make_shared<Output>(), name);
+  QSignalSpy authorization(&engine, &RecordingEngine::restoreAuthNeeded);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == 1; }));
+  emit capture->ready();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Running; }));
+  RecordingEngineTestAccess::packet(engine, 0);
+  capture->errorKind = IVideoCaptureSource::CaptureErrorKind::SourceDestroyed;
+  emit capture->captureError("splash window disappeared");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == 2; }));
+  // The portal accepted restoration and rotated the token, but there is no
+  // stream yet. This is not a rejected/cancelled restore.
+  emit capture->restoreTokenUpdated("accepted-token");
+  capture->errorKind = IVideoCaptureSource::CaptureErrorKind::SourceNotReady;
+  emit capture->captureError("replacement window not available yet");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return capture && starts == 3; }));
+  EXPECT_EQ(capture->config.waylandRestoreToken, "accepted-token");
+  EXPECT_FALSE(engine.requiresCaptureSelection());
+  emit capture->ready();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Running; }));
+  EXPECT_EQ(authorization.size(), 0);
+  EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name), "accepted-token");
+  engine.detach(id);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Idle; }));
+}
+
+class EngineRecoveryAudioTest : public RecordingEngineTest,
+                                public ::testing::WithParamInterface<int> {};
+TEST_P(EngineRecoveryAudioTest, LostOwnedAudioDefersRestoreWithoutSpendingToken) {
+  // Audio returns, game exits, Stop, other-instance audio, selection changes,
+  // approval withdrawn, block. No scenario queries PipeWire or a live game.
+  const int scenario = GetParam();
+  const QString key = "steam_app_42424242", name = "Audio recovery fixture";
+  SettingsManager settings;
+  settings.setRestoreTokenForIdentity(key, name, "unspent-token");
+  GameDetectionService detector;
+  detector.addToWhitelist(key, name);
+  DetectionFixture::publish(detector, QCoreApplication::applicationPid(), key);
+  const auto clear = qScopeGuard([&] { DetectionFixture::clear(detector); });
+  const auto instance = detector.captureIdentityInfo(name)["detectedGameInstance"].toString();
+  DetectionFixture::audio(detector, instance, true);
+  int starts = 0, destroyed = 0, requests = 0;
+  QPointer<Source> capture;
+  RecordingEngine engine;
+  engine.setSettingsManager(&settings);
+  engine.setGameDetectionService(&detector);
+  RecordingEngineTestAccess::install(engine, starts, destroyed);
+  RecordingEngineTestAccess::source(engine, starts, destroyed, capture, {}, 0, false);
+  RecordingEngineTestAccess::watchRestoreRequests(engine, requests);
+  RecordingEngineTestAccess::shortenRecovery(engine);
+  const auto id = engine.attach(std::make_shared<Output>(), name);
+  QSignalSpy authorization(&engine, &RecordingEngine::restoreAuthNeeded);
+  QSignalSpy errors(&engine, &RecordingEngine::outputError);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return starts == 1 && capture; }));
+  EXPECT_EQ(requests, 1);
+  emit capture->ready();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Running; }));
+  RecordingEngineTestAccess::packet(engine, 0);
+  DetectionFixture::audio(detector, instance, false);
+  capture->errorKind = IVideoCaptureSource::CaptureErrorKind::SourceDestroyed;
+  emit capture->captureError("window closed after game audio disappeared");
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Recovering; }));
+  QTest::qWait(200); // Many recovery intervals, with a still-live verified process.
+  EXPECT_EQ(starts, 1);
+  EXPECT_EQ(requests, 1); // No SelectSources request to consume the saved token.
+  EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name), "unspent-token");
+  if (scenario == 3) {
+    DetectionFixture::audio(detector, "different-instance", true);
+    QTest::qWait(100);
+    EXPECT_EQ(starts, 1);
+    EXPECT_EQ(requests, 1);
+  }
+  if (scenario == 0 || scenario == 3) {
+    DetectionFixture::audio(detector, instance, true);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return starts == 2 && capture; }));
+    EXPECT_EQ(requests, 2);
+    EXPECT_EQ(capture->config.waylandRestoreToken, "unspent-token");
+    emit capture->ready();
+    ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Running; }));
+    engine.detach(id);
+  } else if (scenario == 1) {
+    DetectionFixture::clear(detector);
+  } else if (scenario == 2) {
+    engine.detach(id);
+  } else if (scenario == 4) {
+    detector.addToWhitelist("exe:/different", "Other game");
+    DetectionFixture::publish(detector, QCoreApplication::applicationPid(), "exe:/different");
+  } else if (scenario == 5) {
+    settings.removeRestoreToken(key);
+  } else {
+    detector.addToBlacklist(key);
+  }
+  ASSERT_TRUE(QTest::qWaitFor([&] {
+    return engine.state() == RecordingEngine::State::Idle && !engine.hasDemand();
+  }));
+  QTest::qWait(80);
+  EXPECT_EQ(starts, scenario == 0 || scenario == 3 ? 2 : 1);
+  EXPECT_EQ(authorization.size(), 0);
+  EXPECT_EQ(errors.size(), 0);
+  EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name),
+            scenario == 5 ? "" : "unspent-token");
+}
+INSTANTIATE_TEST_SUITE_P(AudioOwnedRecovery, EngineRecoveryAudioTest, ::testing::Range(0, 7));
+
+class EngineContinuousAudioTest : public RecordingEngineTest,
+                                  public ::testing::WithParamInterface<bool> {};
+TEST_P(EngineContinuousAudioTest, PresentOrNeverObservedAudioKeepsWindowHandoffsWorking) {
+  const QString key = "steam_app_42424242", name = "Continuous handoff fixture";
+  SettingsManager settings;
+  settings.setRestoreTokenForIdentity(key, name, "saved-token");
+  GameDetectionService detector;
+  detector.addToWhitelist(key, name);
+  DetectionFixture::publish(detector, QCoreApplication::applicationPid(), key);
+  const auto clear = qScopeGuard([&] { DetectionFixture::clear(detector); });
+  const auto instance = detector.captureIdentityInfo(name)["detectedGameInstance"].toString();
+  DetectionFixture::audio(detector, instance, GetParam());
+  int starts = 0, destroyed = 0;
+  QPointer<Source> capture;
+  RecordingEngine engine;
+  engine.setSettingsManager(&settings);
+  engine.setGameDetectionService(&detector);
+  RecordingEngineTestAccess::install(engine, starts, destroyed);
+  RecordingEngineTestAccess::source(engine, starts, destroyed, capture);
+  RecordingEngineTestAccess::shortenRecovery(engine);
+  const auto id = engine.attach(std::make_shared<Output>(), name);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Running; }));
+  RecordingEngineTestAccess::packet(engine, 0);
+  capture->errorKind = IVideoCaptureSource::CaptureErrorKind::SourceDestroyed;
+  emit capture->captureError("splash window replaced without losing owned audio");
+  ASSERT_TRUE(QTest::qWaitFor([&] {
+    return starts == 2 && engine.state() == RecordingEngine::State::Running;
+  }));
+  EXPECT_EQ(capture->config.waylandRestoreToken, "saved-token");
+  EXPECT_FALSE(engine.requiresCaptureSelection());
+  EXPECT_EQ(settings.getRestoreTokenForIdentity(key, name), "saved-token");
+  engine.detach(id);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return engine.state() == RecordingEngine::State::Idle; }));
+}
+INSTANTIATE_TEST_SUITE_P(OwnedAndSilentHandoffs, EngineContinuousAudioTest, ::testing::Bool());
 
 class EngineCensusTest : public RecordingEngineTest,
                          public ::testing::WithParamInterface<int> {};

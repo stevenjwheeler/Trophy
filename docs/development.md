@@ -232,6 +232,61 @@ ctest --test-dir ../trophy-build --output-on-failure --timeout 120 \
   responses/native-event rejection, and create a new session afterward. The
   active-session fixture emulates the final native-video startup boundary; it
   does not capture a real compositor or exercise a permission dialog.
+  Token-lifecycle cases opt into `tests/PortalRestoreTokens.h`: a test-only,
+  per-application permission-store model that consumes a token at
+  `SelectSources`, before `Start`. Rejection, cancellation, timeout and closed
+  attempts cannot renew it; an accepted persistent response can return the same
+  identifier or a replacement. These cases also reject late renewal from a
+  retired attempt and preserve unrelated tokens. The native
+  `RecordingFailureTest.NativeRestoreTokenLifecycle` group uses real private
+  PipeWire streams to check that reusing spent token text requires explicit
+  selection, whereas a successfully renewed token restores again. The
+  audio-gated recovery group checks that both the permission record and request
+  count remain unchanged while owned audio is absent. Legacy fault-injection
+  cases retain their manually controlled responses unless this model is
+  enabled; this is not a complete portal implementation or a test of the
+  host's permission store, real picker, or compositor restore matching.
+- `SimulatedGameTest` explores 48 scripted combinations: audible owned audio,
+  silent owned streams, late audio and no owned stream; immediate exit, an
+  already-ready splashscreen replacement, same-process or new-payload gaps,
+  lingering shutdown processes and audio that never returns; merged/separate
+  tracks. It uses real private SHM video, audio and encoded files, with controlled
+  process/audio-association snapshots and a game-close adapter mirroring
+  Application cancellation. Initial authorization is pre-granted; this is not
+  a full GUI/notification or launcher-metadata-format test. Every case prints a
+  `GAME_SCENARIO` JSON record with state checkpoints, portal requests, simulated
+  permission availability, saved parts and an observed outcome. Cases marked
+  `knownLimitation` deliberately distinguish a required picker or an indefinite
+  audio wait from an automatic handoff. Passing assertions must not be reported
+  as every combination recovering automatically.
+  All six groups are included in the normal CTest/CI invocation without an opt-in
+  flag and are labelled `integration`, `simulation` and `portal`. They use the
+  same optional native-test prerequisites (including WirePlumber 0.5+) described
+  below; missing prerequisites report a skip, not a passing scenario run.
+
+  ```sh
+  ctest --test-dir ../trophy-build -V --timeout 180 -R '^SimulatedGameTest\.'
+  ```
+
+- `SuccessorEvidenceTest` compares current recovery with a **test-only**
+  decision to restore immediately after promoting a new payload in the same
+  pinned instance. Twelve checks cover a ready silent replacement, a delayed
+  silent replacement and a successor exiting without any window, each under
+  current/trial policy and merged/separate tracks. All begin with a previously
+  owned silent stream that disappears; process promotion uses a real child
+  PID/start-time but scripted instance membership. The trial enters the existing
+  restore path without its audio prerequisite; no production policy is changed.
+  The ready case can benefit, while delayed/never-ready cases can spend the
+  simulated grant and require selection despite unchanged local token text.
+  Missing-window trials never release the held picker as if the user had acted.
+  `SUCCESSOR_EVIDENCE` JSON records report permission availability, requests and
+  decoded-file outcomes. These counterexamples test an unsafe exemption, not
+  a shipped fix or real compositor matching. Use the same private prerequisites:
+
+  ```sh
+  ctest --test-dir ../trophy-build -V -R '^SuccessorEvidenceTest\.'
+  ```
+
 - Application lookup refreshes registry snapshots with current node properties
   through a bounded sync barrier, replacing changed property dictionaries so
   removed identities do not linger. Game lookup can fill missing identity

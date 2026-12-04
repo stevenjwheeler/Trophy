@@ -539,6 +539,15 @@ bool GameDetectionService::instanceAlive(const QString &id) const {
       }
   return false;
 }
+bool GameDetectionService::instanceHasAudio(const QString &id) const {
+  if (id.isEmpty() || std::none_of(m_instances.begin(), m_instances.end(),
+                                 [&](const auto &game) { return game.id == id; }))
+    return false;
+  return std::any_of(m_audioStreams.begin(), m_audioStreams.end(),
+                    [&](const auto &stream) {
+    return stream.toMap().value("gameInstance").toString() == id;
+  });
+}
 uint GameDetectionService::steamAppIdFromAppId(const QString &key) {
   return QRegularExpression("^steam_app_(\\d+)$")
       .match(key)

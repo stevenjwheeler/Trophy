@@ -69,6 +69,8 @@ public:
     return name == m_currentGameName ? m_currentGameKey : name;
   }
   bool instanceAlive(const QString &id) const;
+  // Current, revision-fenced association cache only. No native query or scan.
+  bool instanceHasAudio(const QString &id) const;
   // Census-settling evidence only: a runtime is never a live game member.
   bool instanceLaunchContextAlive(const QString &id) const;
   Q_INVOKABLE bool addToWhitelist(const QString &key, const QString &display);

@@ -109,7 +109,7 @@ private:
   bool isRecording() const { return m_state == RecordingState::Recording; }
   bool isRecoveringCapture() const { return m_captureRecoveryPending; }
   QString currentGameName() const { return m_currentGameName; }
-  void startRecording(const QString &gameName = {});
+  void startRecording(const QString &gameName = {}, bool recoveryAttempt = false);
   void stopRecording();
   void setState(RecordingState state);
   bool buildPipeline();
@@ -138,6 +138,7 @@ private:
   bool recoveryAwaitingCensus() const;
   void scheduleCaptureRecovery();
   void cancelCaptureRecovery(const QString &reason = QStringLiteral("cancelled"));
+  void stopFailedCaptureRecovery();
   bool interruptionIdentityIsCurrent() const;
   void clearCaptureInterruption();
   std::function<std::unique_ptr<IVideoCaptureSource>()> m_captureFactory;
@@ -147,6 +148,7 @@ private:
   QElapsedTimer m_captureEndGrace;
   int m_captureEndGraceMs = 5000, m_recoveryDelayMs = 1500;
   bool m_captureRecoveryPending = false;
+  bool m_recoveryCaptureAttempt = false;
   CaptureLifecycle m_captureLifecycle;
   bool m_portalClosurePending = false;
   bool m_captureSelectionRequired = false, m_captureResumeRequired = false;

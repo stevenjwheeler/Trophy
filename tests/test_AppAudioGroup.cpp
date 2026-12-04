@@ -807,6 +807,72 @@ TEST(AppAudioGroupTest, SilentFirstStreamIncludesLateSiblingAndMixesOnOneClock) 
   capture->stop();
 }
 
+TEST(AppAudioGroupTest, RestrictedChildSupportsInitialLookupAndLateAudioSibling) {
+  if (qEnvironmentVariable("TROPHY_PRIVATE_PIPEWIRE_TEST") != "1")
+    GTEST_SKIP() << "Requires the private PipeWire launcher";
+  int argc = 1;
+  char name[] = "restricted-audio-group-test";
+  char *argv[] = {name, nullptr};
+  QCoreApplication application(argc, argv);
+  const auto previous = ProcessGames::snapshot();
+  QProcess child;
+  struct Cleanup {
+    QProcess &child;
+    QList<GameInstance> previous;
+    ~Cleanup() {
+      child.closeWriteChannel();
+      if (!child.waitForFinished(3000)) {
+        child.kill();
+        child.waitForFinished();
+      }
+      ProcessGames::publish(previous);
+    }
+  } cleanup{child, previous};
+  child.start("python3", {"-c",
+      "import ctypes,sys; "
+      "assert ctypes.CDLL(None).prctl(4,0,0,0,0)==0; "
+      "print('ready',flush=True); sys.stdin.read()"});
+  ASSERT_TRUE(child.waitForStarted());
+  ASSERT_TRUE(child.waitForReadyRead());
+  ASSERT_EQ(child.readAllStandardOutput().trimmed(), "ready");
+  const auto restricted = ProcessCensus::inspectForAudio(child.processId());
+  if (!restricted.executableRestricted)
+    GTEST_SKIP() << "Environment can inspect non-dumpable fixture processes";
+  const auto parent = ProcessCensus::inspect(QCoreApplication::applicationPid());
+  ASSERT_EQ(restricted.parent, parent.pid);
+  GameInstance instance{"fixture@" + parent.identity(), "fixture", "Fixture",
+                        parent.pid, {{parent.pid, parent}}};
+  ProcessGames::publish({instance});
+  PlaybackClient firstClient, secondClient, unrelated;
+  const auto own = [&](PlaybackClient &client, PlaybackClient::Stream *stream) {
+    const auto pid = QByteArray::number(restricted.pid);
+    const auto binary = QFileInfo(parent.executable).fileName().toUtf8();
+    const spa_dict_item items[] = {{PW_KEY_APP_PROCESS_ID, pid.constData()},
+                                  {PW_KEY_APP_PROCESS_BINARY, binary.constData()}};
+    const spa_dict props = SPA_DICT_INIT_ARRAY(items);
+    client.update(stream, props);
+  };
+  unrelated.add(0.7f);
+  own(firstClient, firstClient.add(0.1f));
+  QString nodeName, serial;
+  const auto id = PipeWireAudioSource::findNodeForGame(
+      parent.pid, {"trophy-instance:" + instance.id}, &nodeName, &serial);
+  ASSERT_NE(id, PW_ID_ANY);
+  auto capture = PipeWireAudioSource::createApplicationSource(
+      id, nodeName, serial, {}, instance.id);
+  std::atomic<float> latest{-1};
+  capture->setCallback([&](const AudioFrame &f) { latest = f.samples[0]; });
+  ASSERT_TRUE(capture->initialize({}));
+  ASSERT_TRUE(capture->start());
+  ASSERT_TRUE(waitFor([&] { return std::abs(latest.load() - 0.1f) < 0.001f; }));
+  auto *sibling = secondClient.add(0.2f);
+  own(secondClient, sibling);
+  ASSERT_TRUE(waitFor([&] { return std::abs(latest.load() - 0.3f) < 0.001f; }));
+  secondClient.remove(sibling);
+  ASSERT_TRUE(waitFor([&] { return std::abs(latest.load() - 0.1f) < 0.001f; }));
+  capture->stop();
+}
+
 TEST(AppAudioGroupTest, ManualProcessCaptureNeedsNoGameRegistration) {
   if (qEnvironmentVariable("TROPHY_PRIVATE_PIPEWIRE_TEST") != "1")
     GTEST_SKIP() << "Requires the private PipeWire launcher";

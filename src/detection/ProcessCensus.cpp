@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <array>
+#include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -188,5 +189,50 @@ ProcessCensus::Snapshot ProcessCensus::scan(const QString &root) {
       result.insert(pid, std::move(p));
   }
   return result;
+}
+
+ProcessInfo ProcessCensus::inspectForAudio(qint64 pid) {
+  if (pid <= 0)
+    return {};
+  const auto base = QStringLiteral("/proc/") + QString::number(pid);
+  // Non-dumpable tasks may have root-owned proc entries even though their
+  // actual credentials are unchanged. Check the kernel's status credentials,
+  // not proc inode ownership, and reject setuid/mixed-credential tasks.
+  const auto sameUser = [&] {
+    for (const auto &line : read(base + "/status", 65536).split('\n')) {
+      if (!line.startsWith("Uid:"))
+        continue;
+      const auto ids = line.mid(4).simplified().split(' ');
+      if (ids.size() != 4)
+        return false;
+      for (const auto &id : ids) {
+        bool valid = false;
+        if (id.toULongLong(&valid) != ::getuid() || !valid)
+          return false;
+      }
+      return true;
+    }
+    return false;
+  };
+  if (!sameUser())
+    return {};
+  ProcessInfo p;
+  p.pid = pid;
+  if (!parseStat(read(base + "/stat", 8192), p))
+    return {};
+  std::array<char, 16384> target;
+  const auto size = ::readlink(QFile::encodeName(base + "/exe").constData(),
+                               target.data(), target.size());
+  const auto error = errno;
+  if (size >= 0)
+    return inspect(pid);
+  if (error != EACCES && error != EPERM)
+    return {}; // Missing/exited processes are not restricted ownership evidence.
+  ProcessInfo after;
+  if (!parseStat(read(base + "/stat", 8192), after) ||
+      after.start != p.start || after.parent != p.parent || !sameUser())
+    return {};
+  p.executableRestricted = true;
+  return p; // No cmdline, environment, cwd or protected-file access.
 }
 } // namespace TrophyBackend

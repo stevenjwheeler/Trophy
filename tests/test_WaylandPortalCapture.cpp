@@ -27,31 +27,52 @@
 
 #include "capture/WaylandPortalCapture.h"
 #include "PipeWireLeaseFixture.h"
+#include "PortalRestoreTokens.h"
 #include <libdrm/drm_fourcc.h>
 
 // Runs in a child process under dbus-run-session. Tests explicitly send
 // each Response, so ordering is controlled rather than based on sleeps.
 static int fakeSessionCloseCount = 0;
-class FakePortalSession : public QObject {
+class FakePortalSession : public QObject, protected QDBusContext {
   Q_OBJECT
   Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.Session")
+public:
+  std::function<void(const QString &)> closed;
 public slots:
-  void Close() { ++fakeSessionCloseCount; }
+  void Close() {
+    ++fakeSessionCloseCount;
+    if (closed) closed(message().path());
+  }
 };
 
 class FakeScreenCast : public QObject, protected QDBusContext {
   Q_OBJECT
   Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.ScreenCast")
+public:
+  void sessionClosed(const QString &session) { m_tokens.close(session); }
 public slots:
   QDBusObjectPath CreateSession(const QVariantMap &options) { return request("CreateSession", options); }
-  QDBusObjectPath SelectSources(const QDBusObjectPath &, const QVariantMap &options) {
+  QDBusObjectPath SelectSources(const QDBusObjectPath &session, const QVariantMap &options) {
     m_lastSelectOptions = options;
-    return request("SelectSources", options);
+    const auto epoch = m_tokens.select(session.path(), options.value("restore_token").toString(),
+                                       options.value("persist_mode").toUInt());
+    const auto path = request("SelectSources", options);
+    m_tokenRequests[path.path()] = {session.path(), epoch, false};
+    return path;
   }
   QVariantMap LastSelectOptions() { return m_lastSelectOptions; }
-  QDBusObjectPath Start(const QDBusObjectPath &, const QString &, const QVariantMap &options) {
-    return request("Start", options);
+  QDBusObjectPath Start(const QDBusObjectPath &session, const QString &, const QVariantMap &options) {
+    const auto path = request("Start", options);
+    m_tokenRequests[path.path()] = {session.path(), m_tokens.epoch(session.path()), true};
+    return path;
   }
+  void EnableTokenStore(const QStringList &tokens) {
+    m_tokens = {};
+    m_tokens.enable();
+    for (const auto &token : tokens) m_tokens.seed(token);
+  }
+  bool TokenAvailable(const QString &token) const { return m_tokens.available(token); }
+  bool NeedsSelection(const QString &session) const { return m_tokens.needsSelection(session); }
   void Configure(const QString &mode) { m_mode = mode; }
   void ReleaseHeld() {
     if (m_held.type() == QDBusMessage::MethodCallMessage) {
@@ -64,16 +85,24 @@ public slots:
   int SessionCloseCount() { return fakeSessionCloseCount; }
   int RequestCount(const QString &stage) { return m_requests.value(stage); }
   void Respond(const QString &path, uint response, const QVariantMap &results) {
+    const auto request = m_tokenRequests.value(path);
+    if (request.start || response)
+      m_tokens.finish(request.session, request.epoch, response,
+                      request.start ? results.value("restore_token").toString() : QString());
     auto msg = QDBusMessage::createSignal(path, "org.freedesktop.portal.Request", "Response");
     msg.setArguments({response, results});
     QDBusConnection::sessionBus().send(msg);
   }
   void CloseSession(const QString &path) {
+    sessionClosed(path);
     auto msg = QDBusMessage::createSignal(path, "org.freedesktop.portal.Session", "Closed");
     msg.setArguments({QVariantMap{}});
     QDBusConnection::sessionBus().send(msg);
   }
 private:
+  struct TokenRequest { QString session; quint64 epoch = 0; bool start = false; };
+  PortalRestoreTokens m_tokens;
+  QHash<QString, TokenRequest> m_tokenRequests;
   QDBusObjectPath request(const QString &stage, const QVariantMap &options) {
     ++m_requests[stage];
     QString sender = message().service();
@@ -122,6 +151,7 @@ int main(int argc, char **argv) {
       return 2;
     FakeScreenCast portal;
     FakePortalSession session;
+    session.closed = [&portal](const QString &path) { portal.sessionClosed(path); };
     auto bus = QDBusConnection::sessionBus();
     if (!bus.registerService("org.freedesktop.portal.Desktop") ||
         !bus.registerObject("/org/freedesktop/portal/desktop", &portal,
@@ -133,6 +163,62 @@ int main(int argc, char **argv) {
   }
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+TEST(PortalRestoreTokensTest, ConsumptionAndRenewalAreSeparateAndAttemptScoped) {
+  PortalRestoreTokens tokens;
+  tokens.enable();
+  tokens.seed("saved");
+  tokens.seed("other-game");
+  const auto first = tokens.select("first", "saved", 2);
+  EXPECT_FALSE(tokens.available("saved")); // Consumed before any Start.
+  EXPECT_FALSE(tokens.needsSelection("first"));
+  tokens.close("first"); // Aborted before Start: no permission to re-save.
+  EXPECT_FALSE(tokens.finish("first", first, 0, "late"));
+  EXPECT_FALSE(tokens.available("late"));
+  const auto retry = tokens.select("retry", "saved", 2);
+  EXPECT_TRUE(tokens.needsSelection("retry")); // Same text is not a capability.
+  EXPECT_TRUE(tokens.finish("retry", retry, 0, "fresh-selection"));
+  EXPECT_TRUE(tokens.available("fresh-selection"));
+  EXPECT_FALSE(tokens.available("saved"));
+  EXPECT_TRUE(tokens.available("other-game"));
+}
+
+TEST(PortalRestoreTokensTest, SuccessfulRestoreCanReuseOrReplaceTheIdentifier) {
+  for (const auto &returned : {QString("saved"), QString("rotated")}) {
+    PortalRestoreTokens tokens;
+    tokens.enable();
+    tokens.seed("saved");
+    const auto epoch = tokens.select("session", "saved", 2);
+    EXPECT_FALSE(tokens.available("saved"));
+    EXPECT_TRUE(tokens.finish("session", epoch, 0, returned));
+    tokens.close("session");
+    EXPECT_TRUE(tokens.available(returned));
+    EXPECT_EQ(tokens.available("saved"), returned == "saved");
+  }
+}
+
+TEST(PortalRestoreTokensTest, FailureNoPersistenceAndSupersededResponsesCannotRenew) {
+  for (const uint response : {1u, 2u}) {
+    PortalRestoreTokens tokens;
+    tokens.enable();
+    tokens.seed("saved");
+    const auto epoch = tokens.select("session", "saved", 2);
+    EXPECT_FALSE(tokens.finish("session", epoch, response, "ignored"));
+    EXPECT_FALSE(tokens.finish("session", epoch, 0, "late"));
+    EXPECT_FALSE(tokens.available("saved"));
+    EXPECT_FALSE(tokens.available("ignored"));
+    EXPECT_FALSE(tokens.available("late"));
+  }
+  PortalRestoreTokens tokens;
+  tokens.enable();
+  tokens.seed("saved");
+  const auto old = tokens.select("session", "saved", 2);
+  const auto current = tokens.select("session", {}, 0);
+  EXPECT_FALSE(tokens.finish("session", old, 0, "superseded"));
+  EXPECT_FALSE(tokens.finish("session", current, 0, "ephemeral"));
+  EXPECT_FALSE(tokens.available("superseded"));
+  EXPECT_FALSE(tokens.available("ephemeral"));
 }
 
 namespace TrophyBackend {
@@ -222,6 +308,28 @@ protected:
   }
   static bool captureStageIsStart(const WaylandPortalCapture &capture) {
     return capture.m_pendingStage == WaylandPortalCapture::PendingStage::Start;
+  }
+  bool beginTokenRestore(WaylandPortalCapture &capture, const QString &token,
+                         const QString &session) {
+    const int previous = control("RequestCount", {"SelectSources"}).arguments().value(0).toInt();
+    CaptureConfig config;
+    config.useDmaBuf = false;
+    config.waylandRestoreToken = token;
+    if (!capture.initialize(config) || !capture.startCapture()) return false;
+    if (!waitUntil([&] { return !pendingPath(capture).isEmpty(); })) return false;
+    const auto create = pendingPath(capture);
+    control("Respond", {create, 0u, QVariantMap{{"session_handle", session}}});
+    return waitUntil([&] {
+      return captureStageIsSelect(capture) &&
+          control("RequestCount", {"SelectSources"}).arguments().value(0).toInt() == previous + 1;
+    });
+  }
+  bool advanceToStart(WaylandPortalCapture &capture) {
+    const auto select = pendingPath(capture);
+    control("Respond", {select, 0u, QVariantMap{}});
+    return waitUntil([&] {
+      return captureStageIsStart(capture) && pendingPath(capture) != select;
+    });
   }
 
   static bool responseSubscribed(const WaylandPortalCapture &capture) {
@@ -1130,6 +1238,124 @@ TEST_P(PortalRestoreRejectionTest, RejectionClosesRequestAndWaitsWithoutRetry) {
   EXPECT_EQ(control("RequestCount", {"Start"}).arguments().value(0).toInt(), GetParam() ? 1 : 0);
 }
 INSTANTIATE_TEST_SUITE_P(SelectAndStart, PortalRestoreRejectionTest, ::testing::Bool());
+
+class PortalConsumedRestoreTest : public WaylandPortalCaptureTest,
+                                  public ::testing::WithParamInterface<int> {};
+TEST_P(PortalConsumedRestoreTest, AbortedRestoreSpendsPermissionAndLateRepliesCannotRenewIt) {
+  // Select reject/cancel, Start reject/cancel, local Stop, timeout, portal
+  // closure, and local Stop before SelectSources responds.
+  if (!startFake()) GTEST_SKIP() << "requires private dbus-run-session bus";
+  const int scenario = GetParam();
+  ASSERT_EQ(control("EnableTokenStore",
+      {QStringList{"saved-token", "other-game-token"}}).type(), QDBusMessage::ReplyMessage);
+  WaylandPortalCapture capture;
+  QSignalSpy updated(&capture, &IVideoCaptureSource::restoreTokenUpdated);
+  QSignalSpy stale(&capture, &IVideoCaptureSource::restoreTokenStale);
+  QSignalSpy errors(&capture, &IVideoCaptureSource::captureError);
+  ASSERT_TRUE(beginTokenRestore(capture, "saved-token", "/test/session"));
+  EXPECT_FALSE(control("TokenAvailable", {"saved-token"}).arguments().value(0).toBool());
+  EXPECT_FALSE(control("NeedsSelection", {"/test/session"}).arguments().value(0).toBool());
+  if (scenario >= 2 && scenario != 7)
+    ASSERT_TRUE(advanceToStart(capture));
+  const auto abandoned = pendingPath(capture);
+  if (scenario <= 3) {
+    control("Respond", {abandoned, scenario % 2 ? 1u : 2u, QVariantMap{}});
+    ASSERT_TRUE(waitUntil([&] { return stale.size() == 1; }));
+  } else if (scenario == 5) {
+    timeout(capture);
+    ASSERT_TRUE(waitUntil([&] { return errors.size() == 1; }));
+  } else if (scenario == 6) {
+    control("CloseSession", {"/test/session"});
+    ASSERT_TRUE(waitUntil([&] { return errors.size() == 1; }));
+  } else {
+    capture.stopCapture();
+  }
+  EXPECT_FALSE(starting(capture));
+  capture.stopCapture();
+  if (scenario != 6)
+    ASSERT_TRUE(waitUntil([&] {
+      return control("SessionCloseCount", {}).arguments().value(0).toInt() >= 1;
+    }));
+  EXPECT_EQ(updated.size(), 0);
+  EXPECT_FALSE(control("TokenAvailable", {"saved-token"}).arguments().value(0).toBool());
+  EXPECT_TRUE(control("TokenAvailable", {"other-game-token"}).arguments().value(0).toBool());
+
+  // A new attempt using the unchanged local text needs explicit selection.
+  WaylandPortalCapture retry;
+  QSignalSpy retryUpdated(&retry, &IVideoCaptureSource::restoreTokenUpdated);
+  ASSERT_TRUE(beginTokenRestore(retry, "saved-token", "/test/retry"));
+  EXPECT_TRUE(control("NeedsSelection", {"/test/retry"}).arguments().value(0).toBool());
+  // An old success cannot mint a grant or overwrite the current attempt.
+  control("Respond", {abandoned, 0u, QVariantMap{{"restore_token", "late-token"}}});
+  QTest::qWait(30);
+  EXPECT_EQ(updated.size(), 0);
+  EXPECT_EQ(retryUpdated.size(), 0);
+  EXPECT_FALSE(control("TokenAvailable", {"late-token"}).arguments().value(0).toBool());
+  EXPECT_TRUE(captureStageIsSelect(retry));
+  retry.stopCapture();
+}
+INSTANTIATE_TEST_SUITE_P(ConsumedRestoreFailures, PortalConsumedRestoreTest, ::testing::Range(0, 8));
+
+class PortalRenewedRestoreTest : public WaylandPortalCaptureTest,
+                                 public ::testing::WithParamInterface<bool> {};
+TEST_P(PortalRenewedRestoreTest, AcceptedStartRenewsBeforeNativeSetupAndCanBeRestoredAgain) {
+  if (!startFake()) GTEST_SKIP() << "requires private dbus-run-session bus";
+  control("EnableTokenStore", {QStringList{"saved-token", "other-game-token"}});
+  const QString returned = GetParam() ? "renewed-token" : "saved-token";
+  WaylandPortalCapture capture;
+  QSignalSpy updated(&capture, &IVideoCaptureSource::restoreTokenUpdated);
+  QSignalSpy errors(&capture, &IVideoCaptureSource::captureError);
+  ASSERT_TRUE(beginTokenRestore(capture, "saved-token", "/test/session"));
+  ASSERT_TRUE(advanceToStart(capture));
+  EXPECT_FALSE(control("TokenAvailable", {"saved-token"}).arguments().value(0).toBool());
+  // Backend acceptance renews permission independently of subsequent native
+  // setup. Missing streams intentionally stops before touching any PipeWire.
+  control("Respond", {pendingPath(capture), 0u, QVariantMap{{"restore_token", returned}}});
+  ASSERT_TRUE(waitUntil([&] { return updated.size() == 1 && errors.size() == 1; }));
+  EXPECT_EQ(updated.first()[0].toString(), returned);
+  EXPECT_TRUE(control("TokenAvailable", {returned}).arguments().value(0).toBool());
+  EXPECT_EQ(control("TokenAvailable", {"saved-token"}).arguments().value(0).toBool(), !GetParam());
+  capture.stopCapture();
+  ASSERT_TRUE(waitUntil([&] {
+    return control("SessionCloseCount", {}).arguments().value(0).toInt() >= 1;
+  }));
+  EXPECT_TRUE(control("TokenAvailable", {returned}).arguments().value(0).toBool());
+  WaylandPortalCapture retry;
+  ASSERT_TRUE(beginTokenRestore(retry, returned, "/test/retry"));
+  EXPECT_FALSE(control("NeedsSelection", {"/test/retry"}).arguments().value(0).toBool());
+  EXPECT_FALSE(control("TokenAvailable", {returned}).arguments().value(0).toBool());
+  EXPECT_TRUE(control("TokenAvailable", {"other-game-token"}).arguments().value(0).toBool());
+  retry.stopCapture();
+}
+INSTANTIATE_TEST_SUITE_P(SameAndReplacementIdentifier, PortalRenewedRestoreTest, ::testing::Bool());
+
+TEST_F(WaylandPortalCaptureTest, ConcurrentRestoreFailureCannotRenewOrWithdrawAnotherToken) {
+  if (!startFake()) GTEST_SKIP() << "requires private dbus-run-session bus";
+  control("EnableTokenStore", {QStringList{"first-token", "second-token"}});
+  WaylandPortalCapture first, second;
+  QSignalSpy firstUpdated(&first, &IVideoCaptureSource::restoreTokenUpdated);
+  QSignalSpy firstStale(&first, &IVideoCaptureSource::restoreTokenStale);
+  QSignalSpy secondUpdated(&second, &IVideoCaptureSource::restoreTokenUpdated);
+  ASSERT_TRUE(beginTokenRestore(first, "first-token", "/test/session"));
+  ASSERT_TRUE(advanceToStart(first));
+  const auto failedRequest = pendingPath(first);
+  ASSERT_TRUE(beginTokenRestore(second, "second-token", "/test/retry"));
+  ASSERT_TRUE(advanceToStart(second));
+  control("Respond", {pendingPath(second), 0u,
+                      QVariantMap{{"restore_token", "second-renewed"}}});
+  ASSERT_TRUE(waitUntil([&] { return secondUpdated.size() == 1; }));
+  control("Respond", {failedRequest, 1u, QVariantMap{}});
+  ASSERT_TRUE(waitUntil([&] { return firstStale.size() == 1; }));
+  first.stopCapture();
+  control("Respond", {failedRequest, 0u, QVariantMap{{"restore_token", "late-first"}}});
+  QTest::qWait(30);
+  EXPECT_EQ(firstUpdated.size(), 0);
+  EXPECT_EQ(secondUpdated.size(), 1);
+  EXPECT_FALSE(control("TokenAvailable", {"first-token"}).arguments().value(0).toBool());
+  EXPECT_FALSE(control("TokenAvailable", {"late-first"}).arguments().value(0).toBool());
+  EXPECT_TRUE(control("TokenAvailable", {"second-renewed"}).arguments().value(0).toBool());
+  second.stopCapture();
+}
 
 TEST_F(WaylandPortalCaptureTest, SuccessfulCreateWithoutSessionHandleFailsCleanly) {
   if (!startFake()) GTEST_SKIP() << "requires private dbus-run-session bus";

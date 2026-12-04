@@ -245,7 +245,7 @@ bool RecordingEngine::sourceLabelsAgree(const QString &a,
   return al.contains(bl) || bl.contains(al);
 }
 
-void RecordingEngine::startRecording(const QString &gameName) {
+void RecordingEngine::startRecording(const QString &gameName, bool recoveryAttempt) {
   if (m_state != RecordingState::Idle) {
     qWarning() << "Cannot start recording: not in Idle state";
     return;
@@ -255,6 +255,7 @@ void RecordingEngine::startRecording(const QString &gameName) {
     return; // Automatic starts cannot reacquire an ambiguously closed session.
   }
   m_explicitCaptureSelectionAttempt = std::exchange(m_forceCaptureSelectionOnce, false);
+  m_recoveryCaptureAttempt = recoveryAttempt && !m_explicitCaptureSelectionAttempt;
   m_portalClosurePending = false;
   cancelCaptureRecovery(QStringLiteral("starting capture"));
 
@@ -315,17 +316,21 @@ void RecordingEngine::startRecording(const QString &gameName) {
                    attemptSource == m_captureSource.get();
           }, [this] { finishPipelineAndStart(); },
           [this](const QString &error) { onCaptureError(error); },
-          [this, tokenKey](const QString &oldToken) {
+          [this, tokenKey, recoveryAttempt = m_recoveryCaptureAttempt](const QString &oldToken) {
             if (m_state != RecordingState::Initializing)
               return;
             Q_UNUSED(oldToken)
+            if (recoveryAttempt) {
+              stopFailedCaptureRecovery();
+              return;
+            }
             const QString gameName = m_currentGameName;
             qWarning() << "Saved restore token rejected for"
                        << gameName << "- re-authorizing";
             m_pendingRestoreAuthorization = gameName;
             m_pendingRestoreIdentity = tokenKey;
             stopRecording();
-          });
+          }, m_recoveryCaptureAttempt);
 
   QString restoreToken;
 
@@ -353,6 +358,7 @@ void RecordingEngine::finishPipelineAndStart() {
   if (m_state != RecordingState::Initializing) {
     return;
   }
+  m_recoveryCaptureAttempt = false; // A window was restored; later loss is a new handoff.
   if (m_explicitCaptureSelectionAttempt) {
     m_explicitCaptureSelectionAttempt = false;
     m_captureLifecycle.selectionFences().remove(
@@ -913,10 +919,21 @@ void RecordingEngine::scheduleCaptureRecovery() {
       [this] {
     if (!m_captureRecoveryPending || m_shuttingDown) return;
     const QString game = m_captureLifecycle.game();
-    startRecording(game);
+    startRecording(game, true);
   }, [this] {
     cancelCaptureRecovery(QStringLiteral("instance ended or no longer eligible"));
   });
+}
+
+void RecordingEngine::stopFailedCaptureRecovery() {
+  m_recoveryCaptureAttempt = false;
+  m_captureLifecycle.fenceSelection(
+      m_detectedGameInfo.value("detectedGameInstance").toString());
+  cancelCaptureRecovery(QStringLiteral("window restoration failed"));
+  qInfo() << "Capture recovery did not restore a window for" << m_currentGameName
+          << "- preserving saved authorization; automatic retries stopped for this instance";
+  stopRecording();
+  emit captureRecoveryChanged();
 }
 
 void RecordingEngine::onCaptureError(const QString &error) {
@@ -927,6 +944,17 @@ void RecordingEngine::onCaptureError(const QString &error) {
   if (m_captureSource)
     qDebug() << "Capture error classification:"
              << static_cast<int>(m_captureSource->lastErrorKind()) << error;
+  if (m_state == RecordingState::Initializing && m_recoveryCaptureAttempt &&
+      m_captureSource) {
+    using Kind = IVideoCaptureSource::CaptureErrorKind;
+    const auto kind = m_captureSource->lastErrorKind();
+    // An accepted grant with no stream yet (SourceNotReady), or a window
+    // destroyed during a handoff, still follows the existing recovery path.
+    if (kind == Kind::Cancelled) {
+      stopFailedCaptureRecovery();
+      return;
+    }
+  }
   if (m_state == RecordingState::Initializing && m_explicitCaptureSelectionAttempt &&
       m_captureSource &&
       m_captureSource->lastErrorKind() == IVideoCaptureSource::CaptureErrorKind::Cancelled) {

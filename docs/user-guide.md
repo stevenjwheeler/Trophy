@@ -223,13 +223,31 @@ This conversion requires the software H.264 encoder (libx264); compatible clips
 still save without re-encoding.
 Stop cancels pending recovery; game exit,
 changed selection, removed approval or blocked capture also prevents another
-attempt. A generic portal rejection, permission loss, startup timeout, or
+attempt. If the instance previously had a verified game-audio stream and that
+stream disappears, recovery waits for owned game audio to settle again before
+opening another portal session. This wait has no silent-game timeout that can
+spend a restore token during shutdown. Stream ownership, not volume or a silent
+meter, controls this check. Games that never had an owned audio stream retain
+their existing silent-game handoff behavior.
+A generic portal rejection, permission loss, startup timeout, or
 service/output failure is not treated as a temporarily absent window. Portal
 backends still control whether the replacement can be restored silently.
 
-If a saved-token restore is rejected or cancelled, Trophy discards that token,
-closes the attempt and waits for the **Authorize / Block** notification before
-another capture attempt. It does not retry without the token automatically.
+If a saved-token restore is rejected or cancelled during a normal launch, Trophy
+discards that token, closes the attempt and waits for the **Authorize / Block**
+notification before another capture attempt. It does not retry without the token
+automatically.
+If an automatic window-loss recovery restore is rejected or cancelled, Trophy instead
+preserves the saved token and stops automatic capture attempts for that game
+instance. A game can lose its window before its remaining processes exit; that
+does not establish that its saved authorization was revoked. However, the portal
+can consume a token as soon as a restore request begins, so keeping its local
+text cannot guarantee that it remains usable. The audio-readiness check avoids
+submitting it while previously owned game audio is absent, but audio presence
+alone cannot prove that a window is ready. To resume capture in the same instance,
+explicitly start recording and select a window again.
+An accepted restore that temporarily returns no stream still waits for the
+replacement window, preserving splashscreen/launcher handoffs.
 The portal itself can still show its picker during the original restore request:
 the standard ScreenCast API falls back to prompting when restoration fails and
 does not provide a silent-only option.
