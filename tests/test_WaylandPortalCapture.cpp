@@ -28,6 +28,7 @@
 #include "capture/WaylandPortalCapture.h"
 #include "capture/PipeWireVideoFormat.h"
 #include "PipeWireLeaseFixture.h"
+#include "PipeWireColorFixture.h"
 #include "PortalRestoreTokens.h"
 #include <libdrm/drm_fourcc.h>
 
@@ -780,7 +781,7 @@ TEST_F(WaylandPortalCaptureTest, PortalClosureAloneNeverStartsDestructionAttesta
 }
 
 TEST_F(WaylandPortalCaptureTest, ExplicitHdrFormatFailsWithoutPublishingSdrReady) {
-  for (auto transfer : {SPA_VIDEO_TRANSFER_SMPTE2084, SPA_VIDEO_TRANSFER_ARIB_STD_B67}) {
+  for (auto transfer : {TrophyTest::spaTransferPq, TrophyTest::spaTransferHlg}) {
     WaylandPortalCapture capture;
     simulateCapturing(capture, 7);
     enableNative(capture, 7);

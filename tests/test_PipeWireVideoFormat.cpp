@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 #include <spa/pod/filter.h>
 #include "capture/PipeWireVideoFormat.h"
+#include "PipeWireColorFixture.h"
 
 using namespace TrophyBackend;
 
@@ -97,8 +98,8 @@ TEST(PipeWireVideoFormatTest, LegacyUntaggedRgbStillMatchesWithoutAcceptingExpli
   spa_video_info_raw info{};
   ASSERT_GE(spa_format_video_raw_parse(legacy, &info), 0);
   EXPECT_TRUE(pipeWireVideoIsSdrRgb(info));
-  for (auto transfer : {SPA_VIDEO_TRANSFER_SMPTE2084,
-                        SPA_VIDEO_TRANSFER_ARIB_STD_B67,
+  for (auto transfer : {TrophyTest::spaTransferPq,
+                        TrophyTest::spaTransferHlg,
                         SPA_VIDEO_TRANSFER_GAMMA10}) {
     info.transfer_function = transfer;
     EXPECT_FALSE(pipeWireVideoIsSdrRgb(info));
