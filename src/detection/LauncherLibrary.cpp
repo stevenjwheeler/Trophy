@@ -404,7 +404,7 @@ QJsonObject itchReceipt(const QString &path, ItchReceiptBudget &budget) {
   // installation evidence. Limits apply before parsing any JSON.
   return complete ? QJsonDocument::fromJson(decoded).object() : QJsonObject();
 }
-bool windowsReceiptExecutable(const QString &path) {
+bool windowsGameExecutable(const QString &path) {
   if (!QFileInfo(path).isFile())
     return false;
   QFile file(path);
@@ -468,7 +468,7 @@ void itchReceiptPayloads(QList<LauncherGame> &games, const QString &name,
       continue;
     const auto base = QFileInfo(executable).completeBaseName().toLower();
     if (QStringList{"setup", "install", "installer", "uninstall", "uninstaller"}.contains(base) ||
-        base.startsWith("unins") || !windowsReceiptExecutable(executable))
+        base.startsWith("unins") || !windowsGameExecutable(executable))
       continue;
     itchPayload(games, name, id, directory, executable, "windows", home, "itch.io");
   }
@@ -494,6 +494,63 @@ void heroicItch(QList<LauncherGame> &games, const QString &root,
                 absolute(install.value("install_path").toString(), {}, home),
                 install.value("executable").toString(),
                 install.value("platform").toString(), home, "Heroic (itch.io)");
+  }
+}
+void heroicHumble(QList<LauncherGame> &games, const QString &root,
+                   const QString &home, QSet<QString> *targets) {
+  const auto installed = root + "/humble_bundle_installed/config.json";
+  const auto library = root + "/store_cache/humble_bundle_library.json";
+  watch(targets, installed);
+  watch(targets, library);
+  QMap<QString, QString> titles;
+  const auto cached = json(library).object().value("games").toArray();
+  int count = 0;
+  for (const auto &value : cached) {
+    if (count++ >= entryLimit)
+      break;
+    const auto game = value.toObject();
+    const auto id = game.value("app_name").toString();
+    if (!id.trimmed().isEmpty())
+      titles.insert(id, game.value("title").toString());
+  }
+  const auto entries = json(installed).object().value("installed").toArray();
+  count = 0;
+  for (const auto &value : entries) {
+    if (count++ >= entryLimit)
+      break;
+    const auto game = value.toObject();
+    const auto id = game.value("app_name").toString();
+    const auto platform = game.value("platform").toString();
+    const auto directory = absolute(game.value("install_path").toString(), {}, home);
+    const auto executable = absolute(game.value("executable").toString(), directory, home);
+    const auto canonicalDirectory = QFileInfo(directory).canonicalFilePath();
+    const auto canonical = QFileInfo(executable).canonicalFilePath();
+    if (id.trimmed().isEmpty() || titles.value(id).trimmed().isEmpty() ||
+        (platform != "linux" && platform != "windows") ||
+        directory.isEmpty() || canonicalDirectory.isEmpty() || canonicalDirectory == "/" ||
+        !QFileInfo(executable).isFile() ||
+        !executable.startsWith(directory + "/") ||
+        !canonical.startsWith(canonicalDirectory + "/"))
+      continue;
+    // Only the recorded payload is evidence. Never scan siblings or read the
+    // account configuration as a fallback for missing installation metadata.
+    const auto installer = [](const QString &path) {
+      const auto base = QFileInfo(path).completeBaseName().toLower();
+      return QStringList{"setup", "install", "installer", "uninstall", "uninstaller"}
+                 .contains(base) || base.startsWith("unins");
+    };
+    if (installer(executable) || installer(canonical))
+      continue;
+    if (platform == "windows") {
+      if (!windowsGameExecutable(executable))
+        continue;
+    } else {
+      QFile file(executable);
+      if (!file.open(QIODevice::ReadOnly) || !file.read(4).startsWith("\x7f""ELF"))
+        continue;
+    }
+    append(games, titles.value(id), executable, {}, directory,
+           "Heroic (Humble Bundle)", "humble:" + id);
   }
 }
 constexpr const char *itchQuery =
@@ -857,7 +914,8 @@ LauncherLibrary::Discovery LauncherLibrary::discover(
       else if (id == "heroic")
         files = {"legendaryConfig/legendary/installed.json", "gog_store/installed.json",
                  "nile_config/nile/installed.json", "steam_store/installed.json",
-                 "store_cache/itchio_library.json"};
+                 "store_cache/itchio_library.json", "humble_bundle_installed/config.json",
+                 "store_cache/humble_bundle_library.json"};
       else if (id == "itch")
         files = {"db/butler.db"};
       else if (id == "lutris")
@@ -968,6 +1026,7 @@ LauncherLibrary::Discovery LauncherLibrary::discover(
           nile(games, path + "/nile_config/nile", home, "Heroic (Amazon)", &targets);
           heroicSteam(games, path, home, &targets);
           heroicItch(games, path, home, &targets);
+          heroicHumble(games, path, home, &targets);
         } else if (id == "itch") {
           itch(&games, path, home, &targets);
         } else if (id == "legendary")
@@ -1023,7 +1082,7 @@ LauncherLibrary::Discovery LauncherLibrary::discover(
   // Keep recognition provenance ordering stable across discovery/UI ordering.
   const QStringList sourceOrder{"Steam", "Legendary", "Heroic (Epic)",
       "Heroic (GOG)", "Nile", "Heroic (Amazon)", "Heroic (Steam)",
-      "Heroic (itch.io)", "Lutris", "Faugus", "itch.io"};
+      "Heroic (itch.io)", "Heroic (Humble Bundle)", "Lutris", "Faugus", "itch.io"};
   QMap<QStringList, QStringList> installationSources;
   QMap<QStringList, QString> installationNames;
   for (const auto &game : result.games) {
