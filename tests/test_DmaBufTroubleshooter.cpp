@@ -410,14 +410,20 @@ TEST_F(DmaBufTroubleshooterTest, DestructionSettlesOwnedWorker) {
 
 TEST_F(DmaBufTroubleshooterTest, FailedImportsNeverFlushAnUnusedEncoder) {
   if (!avcodec_find_encoder_by_name("libx264")) GTEST_SKIP() << "libx264 unavailable";
+  QTemporaryFile buffer;
+  ASSERT_TRUE(buffer.open());
+  ASSERT_TRUE(buffer.resize(32768));
   for (bool sawSharedMemory : {false, true}) {
     SCOPED_TRACE(sawSharedMemory);
     VideoFrame rejected{};
     rejected.width = rejected.height = 64;
     rejected.pixelFormat = AV_PIX_FMT_BGR0;
     rejected.isDmaBuf = true;
-    // Deliberately unretainable input: the real encoder rejects it before
-    // codec submission, just as a failed hardware import does.
+    // Retainable in the test queue, but the software encoder rejects the
+    // multi-plane layout before codec submission.
+    rejected.dmaBufPlanes.count = 2;
+    rejected.dmaBufPlanes.planes[0] = {buffer.handle(), 256, 0, 32768};
+    rejected.dmaBufPlanes.planes[1] = {buffer.handle(), 256, 16384, 32768};
     ProbeCalls calls;
     const auto evidence = probeControlled({rejected, rejected}, sawSharedMemory, calls);
     EXPECT_EQ(calls.inputs, 2);
