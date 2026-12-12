@@ -61,7 +61,19 @@ protected:
            {{"library", QJsonArray{QJsonObject{{"app_name", "itchio-" + id}, {"title", title},
                {"is_installed", true}, {"install", QJsonObject{
                    {"install_path", installDirectory.isEmpty() ? directory : installDirectory},
-                   {"executable", payload.isEmpty() ? exe : payload}, {"platform", "windows"}}}}}}});
+                    {"executable", payload.isEmpty() ? exe : payload}, {"platform", "windows"}}}}}}});
+  }
+  QJsonObject humbleInstall(const QString &platform = "windows") {
+    return {{"app_name", "humble-product"}, {"item_id", "entitlement"},
+            {"install_path", directory}, {"platform", platform}, {"executable", exe}};
+  }
+  void heroicHumble(const QJsonObject &install, const QString &location = {}) {
+    const auto path = location.isEmpty() ? config + "/heroic" : location;
+    object(path + "/humble_bundle_installed/config.json",
+           {{"installed", QJsonArray{install}}});
+    object(path + "/store_cache/humble_bundle_library.json",
+           {{"games", QJsonArray{QJsonObject{{"app_name", "humble-product"},
+                                           {"title", "Humble Game"}}}}});
   }
   QJsonObject verdict(const QString &path = "bin/Game.exe", const QString &flavor = "windows") {
     return {{"basePath", "/stale/path"}, {"candidates", QJsonArray{
@@ -276,6 +288,227 @@ TEST_F(LauncherLibraryTest, HeroicSteamRejectsInvalidIdsMissingInstallsAndSuppor
   ASSERT_EQ(result.games.size(), 1);
   EXPECT_TRUE(result.games.first().runtimeTool);
   EXPECT_EQ(result.launchers[1].toMap().value("count").toInt(), 0);
+}
+
+TEST_F(LauncherLibraryTest, HeroicHumbleRecognizesWindowsAndNativePayloads) {
+  for (const auto &platform : QStringList{"windows", "linux"}) {
+    if (platform == "windows")
+      pe(exe);
+    else
+      write(exe, "\x7f""ELFfixture");
+    heroicHumble(humbleInstall(platform));
+    const auto result = LauncherLibrary::discover(home, config, data);
+    ASSERT_EQ(result.games.size(), 1);
+    const auto &game = result.games.first();
+    EXPECT_EQ(game.name, "Humble Game");
+    EXPECT_EQ(game.productId, "humble:humble-product");
+    EXPECT_EQ(game.sources, QStringList{"Heroic (Humble Bundle)"});
+    EXPECT_EQ(result.launchers[1].toMap().value("count").toInt(), 1);
+    auto p = process();
+    if (platform == "windows")
+      p.winePrefix = home + "/prefix";
+    const auto detected = identify({{p.pid, p}}, result.games);
+    ASSERT_EQ(detected.size(), 1);
+    EXPECT_EQ(detected.first().detectionSources, game.sources);
+    p.executable = directory + "/unrecorded-sibling";
+    p.arguments = {p.executable};
+    EXPECT_TRUE(identify({{p.pid, p}}, result.games).isEmpty());
+  }
+}
+
+TEST_F(LauncherLibraryTest, HeroicHumbleRetainsCanonicalPayloadAliasesWithoutDuplicateInventory) {
+  pe(exe);
+  const auto alias = directory + "/alias.exe";
+  ASSERT_TRUE(QFile::link(exe, alias));
+  auto entry = humbleInstall();
+  entry["executable"] = alias;
+  heroicHumble(entry);
+  const auto result = LauncherLibrary::discover(home, config, data);
+  ASSERT_EQ(result.games.size(), 2);
+  EXPECT_EQ(result.games[0].installation, result.games[1].installation);
+  EXPECT_EQ(result.launchers[1].toMap().value("count").toInt(), 1);
+  auto p = process();
+  EXPECT_EQ(identify({{p.pid, p}}, result.games).size(), 1);
+  p.executable = alias;
+  p.arguments = {alias};
+  EXPECT_EQ(identify({{p.pid, p}}, result.games).size(), 1);
+}
+
+TEST_F(LauncherLibraryTest, HeroicHumbleRequiresInstalledRecordAndMatchingTitle) {
+  pe(exe);
+  heroicHumble(humbleInstall());
+  const auto installed = config + "/heroic/humble_bundle_installed/config.json";
+  const auto library = config + "/heroic/store_cache/humble_bundle_library.json";
+  object(installed, {{"installed", QJsonArray{}}});
+  EXPECT_TRUE(read().isEmpty()); // Cached ownership alone is not installation evidence.
+  heroicHumble(humbleInstall());
+  for (const auto &field : QStringList{"app_name", "title"}) {
+    QJsonObject game{{"app_name", "humble-product"}, {"title", "Humble Game"}};
+    game[field] = "";
+    object(library, {{"games", QJsonArray{game}}});
+    EXPECT_TRUE(read().isEmpty());
+  }
+  for (const auto &field : QStringList{"app_name", "install_path", "executable", "platform"}) {
+    auto entry = humbleInstall();
+    entry.remove(field);
+    heroicHumble(entry);
+    EXPECT_TRUE(read().isEmpty()) << field.toStdString();
+  }
+  for (const auto &path : {installed, library}) {
+    for (const auto &contents : {QByteArray("{broken"), QByteArray("[]"),
+                                 QByteArray("{\"installed\":\"wrong\",\"games\":\"wrong\"}")}) {
+      heroicHumble(humbleInstall());
+      write(path, contents);
+      EXPECT_TRUE(read().isEmpty());
+    }
+    heroicHumble(humbleInstall());
+    write(path, QByteArray(4 * 1024 * 1024 + 1, ' '));
+    EXPECT_TRUE(read().isEmpty());
+  }
+}
+
+TEST_F(LauncherLibraryTest, HeroicHumbleRejectsUnsafePathsFormatsAndHelpers) {
+  pe(exe);
+  const auto outside = home + "/outside.exe";
+  pe(outside);
+  const auto alias = directory + "/escape.exe";
+  ASSERT_TRUE(QFile::link(outside, alias));
+  const auto pipe = directory + "/pipe.exe";
+  ASSERT_EQ(::mkfifo(QFile::encodeName(pipe).constData(), 0600), 0);
+  for (const auto &payload : QStringList{outside, "../outside.exe", alias, pipe,
+                                       directory + "/missing.exe", "https://example.invalid/game"}) {
+    auto entry = humbleInstall();
+    entry["executable"] = payload;
+    heroicHumble(entry);
+    EXPECT_TRUE(read().isEmpty()) << payload.toStdString();
+  }
+  for (const auto *name : {"setup.exe", "unins000.exe", "vc_redist.x64.exe",
+                           "CrashReportClient.exe", "wine.exe"}) {
+    const auto payload = directory + "/" + name;
+    pe(payload);
+    auto entry = humbleInstall();
+    entry["executable"] = payload;
+    heroicHumble(entry);
+    EXPECT_TRUE(read().isEmpty()) << name;
+  }
+  for (const auto &platform : QStringList{"osx", "Windows", "unknown"}) {
+    heroicHumble(humbleInstall(platform));
+    EXPECT_TRUE(read().isEmpty());
+  }
+  heroicHumble(humbleInstall("linux"));
+  EXPECT_TRUE(read().isEmpty()); // PE is not a native Linux executable.
+  write(exe, "#!/bin/sh\nexec game\n");
+  EXPECT_TRUE(read().isEmpty());
+  heroicHumble(humbleInstall());
+  write(exe, "MZnot-a-PE");
+  EXPECT_TRUE(read().isEmpty());
+  pe(exe, 0x2002); // DLL, not an executable game.
+  EXPECT_TRUE(read().isEmpty());
+}
+
+TEST_F(LauncherLibraryTest, HeroicHumbleFlatpakCustomAliasesAndStoreIdentities) {
+  pe(exe);
+  const auto path = home + "/.var/app/com.heroicgameslauncher.hgl/config/heroic";
+  heroicHumble(humbleInstall(), path);
+  const auto alias = home + "/heroic-alias";
+  ASSERT_TRUE(QFile::link(path, alias));
+  const QVariantMap preferences{{"heroic", QVariantMap{{"paths", QStringList{alias}}}}};
+  const auto result = LauncherLibrary::discover(home, config, data, preferences);
+  ASSERT_EQ(result.games.size(), 1);
+  EXPECT_EQ(result.launchers[1].toMap().value("locations").toList().size(), 1);
+  // Custom-only discovery works outside the standard layout too.
+  const QVariantMap custom{{"heroic", QVariantMap{{"automatic", false},
+      {"paths", QStringList{alias}}}}};
+  EXPECT_EQ(LauncherLibrary::discover(home, config, data, custom).games.size(), 1);
+  auto other = humbleInstall();
+  other["app_name"] = "another-product";
+  object(path + "/humble_bundle_installed/config.json", {{"installed", QJsonArray{humbleInstall(), other}}});
+  object(path + "/store_cache/humble_bundle_library.json", {{"games", QJsonArray{
+      QJsonObject{{"app_name", "humble-product"}, {"title", "Humble Game"}},
+      QJsonObject{{"app_name", "another-product"}, {"title", "Humble Game"}}}}});
+  const auto separate = LauncherLibrary::discover(home, config, data, custom);
+  ASSERT_EQ(separate.games.size(), 2);
+  EXPECT_NE(separate.games[0].installation, separate.games[1].installation);
+  auto secondInstall = humbleInstall();
+  const auto secondDirectory = home + "/Another Install";
+  pe(secondDirectory + "/game.exe");
+  secondInstall["install_path"] = secondDirectory;
+  secondInstall["executable"] = secondDirectory + "/game.exe";
+  object(path + "/humble_bundle_installed/config.json",
+         {{"installed", QJsonArray{humbleInstall(), other, secondInstall}}});
+  const auto physical = LauncherLibrary::discover(home, config, data, custom);
+  ASSERT_EQ(physical.games.size(), 3);
+  EXPECT_EQ(physical.launchers[1].toMap().value("count").toInt(), 3);
+  EXPECT_NE(physical.games[0].installation, physical.games[2].installation);
+}
+
+TEST_F(LauncherLibraryTest, HeroicHumbleWatchesCreationUpdatesAndRemovalWithoutAccountFallback) {
+  const auto root = config + "/heroic";
+  object(root + "/config.json", {});
+  auto result = LauncherLibrary::discover(home, config, data);
+  EXPECT_TRUE(result.watchPaths.contains(root)); // Nearest existing parent before creation.
+  EXPECT_TRUE(result.games.isEmpty());
+  pe(exe);
+  heroicHumble(humbleInstall());
+  result = LauncherLibrary::discover(home, config, data);
+  EXPECT_TRUE(result.watchPaths.contains(root + "/humble_bundle_installed/config.json"));
+  EXPECT_TRUE(result.watchPaths.contains(root + "/humble_bundle_installed"));
+  EXPECT_TRUE(result.watchPaths.contains(root + "/store_cache/humble_bundle_library.json"));
+  ASSERT_EQ(result.games.size(), 1);
+  object(root + "/store_cache/humble_bundle_library.json", {{"games", QJsonArray{
+      QJsonObject{{"app_name", "humble-product"}, {"title", "Renamed Humble Game"}}}}});
+  EXPECT_EQ(read().first().name, "Renamed Humble Game");
+  ASSERT_TRUE(QFile::remove(root + "/humble_bundle_installed/config.json"));
+  object(root + "/humble_bundle_store/config.json", {{"installed", QJsonArray{humbleInstall()}}});
+  result = LauncherLibrary::discover(home, config, data);
+  EXPECT_TRUE(result.games.isEmpty());
+  EXPECT_TRUE(result.watchPaths.contains(root + "/humble_bundle_installed"));
+}
+
+TEST_F(LauncherLibraryTest, HeroicItchNativeLinuxUsesExactElfNotScriptsOrSiblings) {
+  exe = directory + "/native-game";
+  write(exe, "\x7f""ELFfixture");
+  heroicItch();
+  const auto file = config + "/heroic/store_cache/itchio_library.json";
+  auto game = QJsonObject{{"app_name", "itchio-123"}, {"title", "Native itch Game"},
+      {"is_installed", true}, {"install", QJsonObject{{"install_path", directory},
+          {"executable", exe}, {"platform", "linux"}}}};
+  object(file, {{"library", QJsonArray{game}}});
+  const auto games = read();
+  ASSERT_EQ(games.size(), 1);
+  auto p = process();
+  EXPECT_EQ(identify({{p.pid, p}}, games).size(), 1);
+  p.executable = directory + "/sibling";
+  p.arguments = {p.executable};
+  EXPECT_TRUE(identify({{p.pid, p}}, games).isEmpty());
+  write(exe, "#!/bin/sh\nexec ./sibling\n");
+  EXPECT_TRUE(read().isEmpty());
+}
+
+TEST_F(LauncherLibraryTest, HeroicSteamNativeAndWinePayloadsExcludeLaunchInfrastructure) {
+  for (const auto &platform : QStringList{"linux", "windows"}) {
+    heroicSteam();
+    object(config + "/heroic/steam_store/installed.json", {{"installed", QJsonArray{
+        QJsonObject{{"appName", "12345"}, {"install_path", directory}, {"platform", platform}}}}});
+    const auto games = read();
+    ASSERT_EQ(games.size(), 1);
+    auto p = process();
+    p.steamId = 12345;
+    if (platform == "linux") {
+      p.executable = directory + "/hl2_linux";
+      p.arguments = {p.executable};
+    } else {
+      p.winePrefix = home + "/prefix";
+    }
+    ASSERT_EQ(identify({{p.pid, p}}, games).size(), 1);
+    for (const auto *name : {"heroic", "steam", "wine64", "proton", "pressure-vessel-wrap",
+                             "steam-runtime-launcher-service"}) {
+      auto helper = p;
+      helper.executable = directory + "/" + name;
+      helper.arguments = {helper.executable};
+      EXPECT_TRUE(identify({{helper.pid, helper}}, games).isEmpty()) << name;
+    }
+  }
 }
 
 TEST_F(LauncherLibraryTest, HeroicAndNativeItchMergeSameInstallDespiteDifferentTitles) {

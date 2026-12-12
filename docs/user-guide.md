@@ -159,12 +159,20 @@ without installation evidence may still need an exact Trophy rule.
 For itch.io, select its configuration directory containing `db/butler.db`
 (normally `~/.config/itch`). Trophy reads installed game records and their
 recorded Linux or Windows executables; browser games, scripts, shared runtimes
-and installer tasks are not inferred. Heroic 3's itch.io installations are also
-read from its local library cache.
+and installer tasks are not inferred. Heroic 3's itch.io installations, including
+native Linux ELF games, are also read from its local library cache. Script-based
+native launches need an exact Trophy rule for the actual game binary.
 On Linux, itch.io can store an empty host-filtered launch list for a Windows
 game. Trophy also checks that installed game's `.itch/receipt.json.gz` for
 recorded Windows executables, so games runnable through Proton/Wine can still
 be recognized. It does not launch or configure Proton/Wine.
+
+Heroic 3.0 beta 3's Humble Bundle DRM-free installations appear under **Heroic**,
+with **Heroic (Humble Bundle)** as their detection source. Trophy reads the current
+installed-game store and cached titles, accepting recorded Linux or Windows game
+executables inside the installation. Games without usable titles or executables
+can be added manually; Trophy does not scan folders or use Humble's account
+configuration as a fallback.
 
 The same physical installation reported by Steam and Heroic, or itch.io and
 Heroic, is grouped using its store ID and canonical installation directory, not
