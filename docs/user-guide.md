@@ -14,6 +14,46 @@ fails, Trophy reports that save failure without stopping a healthy DVR buffer.
 
 Recordings use **MKV**. To create a broadly compatible MP4, use share export.
 
+### Audio routing troubleshooter
+
+Open **Settings → Troubleshooters → Audio Routing Troubleshooter → Open Wizard**.
+Compare the saved audio mode, mic, system output and voice app with what
+PipeWire can find. Stop recording and Background Clips, then click **Start
+Test** and choose a moving window from an app that can play sound. Start the
+app and voice-chat audio before clicking **Check Audio**, then speak into the
+mic during the eight-second sample. The test shows which routes delivered
+signal, whether Trophy used the desktop mix as a fallback, and whether samples
+reached full scale. It measures levels only and saves no audio.
+
+### Capture and permissions troubleshooter
+
+Open **Settings → Troubleshooters → Capture and Permissions Troubleshooter →
+Open Wizard**. Check whether the ScreenCast portal responds, whether it
+advertises windows and monitors, and whether Trophy needs you to choose a
+source again. Click **Start Test**, pick a moving window, and keep it visible
+and moving for the short frame-delivery test. The temporary sharing session
+closes when the test finishes or is cancelled. It doesn't change a saved
+game approval or create one for the selected window.
+
+### Encoder health troubleshooter
+
+Open **Settings → Troubleshooters → Encoder Health Troubleshooter →
+Open Wizard**. Click **Start Test** and choose a moving window. Trophy uses
+the saved encoder settings to encode and decode a short sample in memory.
+Results show the encoder, captured, accepted and decoded frames, test queue
+skips, encoder drops, and encode-call timing. Test queue skips are reported
+separately because those frames never reach the encoder. This checks a short
+sample of the selected window; it does not predict long-session performance.
+No video file is saved.
+
+Like the DMA-BUF tester, each run opens and closes its own temporary sharing
+session. Only one test can run at a time; starting a normal recording or
+Background Clips cancels the diagnostic capture.
+
+The audio, capture, encoder, and DMA-BUF wizards show the instructions first,
+then the current test step. When the test finishes, its result and any
+automatic checks appear in one report. **Test Again** starts a new run.
+
 ### DMA-BUF troubleshooter
 
 Open **Settings → Troubleshooters → DMA-BUF Tester → Open Wizard**. Stop recording
@@ -41,8 +81,9 @@ long-session reliability or gameplay performance.
 
 ### Game library inspector
 
-Open **Settings → Troubleshooters → Game Library Inspector → Open Wizard** to
-read the internal catalogue Trophy builds from local launcher metadata. Every
+Open **Settings → Troubleshooters → Game Library Inspector → Open Wizard**,
+then click **Inspect Library** to read the internal catalogue Trophy builds
+from local launcher metadata. Every
 installed game the scan found (Steam, Heroic, Legendary, Nile, Lutris, Faugus
 and itch.io) appears in one flat list, in no particular launcher order, showing
 every field the library reader recorded: the title, the launcher source or
@@ -64,11 +105,10 @@ finishes. Nothing listed here is automatically approved for recording.
 
 Open **Settings → Troubleshooters → Storage and Output Tester → Open Wizard**.
 
-The wizard reads the current recording folder, its existence and write
-permissions, the free space on the volume holding it, and the configured storage
-limit together with recorded usage and the automatic-cleanup choice. These
-checks are passive: opening the wizard never changes a setting, deletes a
-recording or removes a protection or reservation.
+The wizard opens with instructions. **Check Only** reports the recording
+folder, permissions, free space, recorded usage, storage limit, and
+automatic-cleanup setting. **Run Write Test** shows those checks together
+with the write-test result. The folder checks are read-only.
 
 **Run Write Test** is the only action that touches the disk. It creates one
 uniquely named hidden folder in the recording directory, writes a small file to

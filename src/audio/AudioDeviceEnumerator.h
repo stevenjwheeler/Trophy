@@ -55,6 +55,7 @@ public:
   QList<AudioDeviceInfo> inputDevices() const { return m_inputDevices; }
   QList<AudioDeviceInfo> outputDevices() const { return m_outputDevices; }
   QVariantList audioApps() const { return m_audioApps; }
+  bool deviceScanComplete() const { return m_deviceScanComplete; }
 
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void refreshAudioApps();
@@ -73,6 +74,7 @@ private:
   QList<AudioDeviceInfo> m_inputDevices;
   QList<AudioDeviceInfo> m_outputDevices;
   QVariantList m_audioApps;
+  bool m_deviceScanComplete = false;
   AudioApplicationRegistry *m_applicationRegistry = nullptr;
 };
 

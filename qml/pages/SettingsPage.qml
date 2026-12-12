@@ -21,6 +21,7 @@ Page {
     property var libraryInspector: typeof gameLibraryInspector !== "undefined" ? gameLibraryInspector : null // qmllint disable unqualified
     property var dmaBufTester: typeof dmaBufTroubleshooter !== "undefined" ? dmaBufTroubleshooter : null // qmllint disable unqualified
     property var storageOutput: typeof storageOutputTroubleshooter !== "undefined" ? storageOutputTroubleshooter : null // qmllint disable unqualified
+    property var recordingDiagnostics: typeof app !== "undefined" ? app : null // qmllint disable unqualified
 
     // Voice choices update from the shared audio registry automatically.
     onVisibleChanged: {
@@ -1520,7 +1521,58 @@ Page {
                     Layout.row: 11
                     sectionTitle: qsTr("Troubleshooters")
                     iconSource: "qrc:/icons/wrench.svg"
-                    description: qsTr("Guided checks and read-only diagnostics for capture, compatibility, storage and the internal game library.")
+                    description: qsTr("Guided checks for audio routing, capture permissions, encoding, storage and the internal game library.")
+
+                    SettingRow {
+                        label: qsTr("Audio Routing Troubleshooter")
+                        help: qsTr("Check your saved devices and voice app, then see which sources feed the live recording or Background Clips.")
+                        TrophyButton {
+                            objectName: "openAudioRoutingTroubleshooter"
+                            text: qsTr("Open Wizard")
+                            enabled: root.recordingDiagnostics !== null && typeof root.recordingDiagnostics.audioRoutingChecks === "function"
+                            onClicked: audioRoutingDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
+
+                    SettingRow {
+                        label: qsTr("Capture and Permissions Troubleshooter")
+                        help: qsTr("Check the ScreenCast portal, advertised sources and whether Trophy needs a fresh selection.")
+                        TrophyButton {
+                            objectName: "openCapturePermissionTroubleshooter"
+                            text: qsTr("Open Wizard")
+                            enabled: root.recordingDiagnostics !== null && typeof root.recordingDiagnostics.capturePermissionChecks === "function"
+                            onClicked: capturePermissionDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
+
+                    SettingRow {
+                        label: qsTr("Encoder Health Troubleshooter")
+                        help: qsTr("Check available encoders and inspect live timing, throughput and drops.")
+                        TrophyButton {
+                            objectName: "openEncoderHealthTroubleshooter"
+                            text: qsTr("Open Wizard")
+                            enabled: root.recordingDiagnostics !== null && typeof root.recordingDiagnostics.encoderHealthChecks === "function"
+                            onClicked: encoderHealthDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
 
                     SettingRow {
                         label: qsTr("Storage and Output Tester")
@@ -1617,6 +1669,57 @@ Page {
     }
 
     // --- DIALOGS ---
+    RecordingTroubleshooterDialog {
+        id: audioRoutingDialog
+        objectName: "audioRoutingWizard"
+        title: qsTr("Audio Routing Troubleshooter")
+        testMode: "audio"
+        tester: root.dmaBufTester
+        diagnostics: root.recordingDiagnostics
+        steps: [
+            qsTr("Select a moving window from an app that can play sound."),
+            qsTr("Start app and voice-chat audio, then click Check Audio and speak into the microphone during the eight-second sample."),
+            qsTr("Review the signal results alongside your saved audio settings and detected devices.")
+        ]
+        notes: [qsTr("Trophy measures signal levels only. No audio, video, or sharing permission is saved.")]
+        readChecks: () => root.recordingDiagnostics.audioRoutingChecks()
+        refreshChecks: () => root.recordingDiagnostics.refreshAudioRoutingChecks()
+    }
+
+    RecordingTroubleshooterDialog {
+        id: capturePermissionDialog
+        objectName: "capturePermissionWizard"
+        title: qsTr("Capture and Permissions Troubleshooter")
+        testMode: "capture"
+        tester: root.dmaBufTester
+        diagnostics: root.recordingDiagnostics
+        steps: [
+            qsTr("Select a moving window in the sharing dialog."),
+            qsTr("Keep it visible and moving while Trophy checks whether video frames arrive."),
+            qsTr("Review frame delivery, portal capabilities, and capture permissions together.")
+        ]
+        notes: [qsTr("Sharing closes after the test. No video or capture permission is saved.")]
+        readChecks: () => root.recordingDiagnostics.capturePermissionChecks()
+        refreshChecks: () => root.recordingDiagnostics.refreshCapturePermissionChecks()
+    }
+
+    RecordingTroubleshooterDialog {
+        id: encoderHealthDialog
+        objectName: "encoderHealthWizard"
+        title: qsTr("Encoder Health Troubleshooter")
+        testMode: "encoder"
+        tester: root.dmaBufTester
+        diagnostics: root.recordingDiagnostics
+        steps: [
+            qsTr("Select a moving window in the sharing dialog."),
+            qsTr("Keep it moving while Trophy encodes and decodes a short sample using your saved settings."),
+            qsTr("Review the detected encoders, encoded and decoded frames, timing, and drops.")
+        ]
+        notes: [qsTr("The sample is discarded from memory. This short check does not predict long-session performance.")]
+        readChecks: () => root.recordingDiagnostics.encoderHealthChecks()
+        refreshChecks: () => root.recordingDiagnostics.refreshEncoderHealthChecks()
+    }
+
     DmaBufTestDialog {
         id: dmaBufTestDialog
         tester: root.dmaBufTester
