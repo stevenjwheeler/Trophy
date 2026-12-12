@@ -370,6 +370,9 @@ ApplicationWindow {
             { name: "Discord Rich Presence", section: "Discord Rich Presence", keywords: ["discord", "rich presence", "activity", "profile", "privacy", "game names", "idle"] },
             { name: "Customization", section: "Customization", keywords: ["theme", "appearance", "customization", "color", "accent", "default", "original", "navy", "dark", "charcoal", "amoled", "black", "rose", "blue", "purple", "teal", "orange", "cyan", "pink"] },
             { name: "Storage and Output Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "storage", "output", "disk", "space", "free space", "recording folder", "permissions", "writable", "write test", "limit", "cleanup", "finalize", "test"] },
+            { name: "Audio Routing Troubleshooter", section: "Troubleshooters", keywords: ["audio routing", "sound", "microphone", "voice chat", "pipewire", "muted", "silent", "desktop fallback"] },
+            { name: "Capture and Permissions Troubleshooter", section: "Troubleshooters", keywords: ["capture", "permissions", "wayland", "portal", "screen sharing", "window sharing", "picker"] },
+            { name: "Encoder Health Troubleshooter", section: "Troubleshooters", keywords: ["encoder", "encoding", "fps", "drops", "gpu", "nvenc", "vaapi", "x264", "timing"] },
             { name: "DMA-BUF Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "dma-buf", "dmabuf", "zero-copy", "single-plane", "multi-plane", "gpu", "capture", "test"] },
             { name: "Game Library Inspector", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "internal library", "game library", "library contents", "launcher", "steam", "heroic", "legendary", "nile", "lutris", "faugus", "itch", "detected games", "metadata", "diagnostics"] }
         ];

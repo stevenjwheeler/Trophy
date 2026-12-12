@@ -316,6 +316,7 @@ set(SETTINGS_SOURCES
 set(TROUBLESHOOTER_SOURCES
     src/troubleshooters/DmaBufTroubleshooter.cpp
     src/troubleshooters/GameLibraryInspector.cpp
+    src/troubleshooters/RecordingTroubleshooters.cpp
     src/troubleshooters/StorageOutputTroubleshooter.cpp
 )
 
@@ -496,6 +497,8 @@ qt_add_qml_module(${PROJECT_NAME}
         qml/controls/DmaBufTestDialog.qml
         qml/controls/GameLibraryInspectorDialog.qml
         qml/controls/StorageOutputTroubleshooterDialog.qml
+        qml/controls/RecordingTroubleshooterDialog.qml
+        qml/controls/TroubleshooterSteps.qml
         qml/controls/ReleaseNotesView.qml
         qml/controls/TrophyWindowButton.qml
     SOURCES

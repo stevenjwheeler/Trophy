@@ -25,6 +25,7 @@ AudioDeviceEnumerator::AudioDeviceEnumerator(QObject *parent)
 AudioDeviceEnumerator::~AudioDeviceEnumerator() = default;
 
 void AudioDeviceEnumerator::refresh() {
+  m_deviceScanComplete = false;
   m_inputDevices.clear();
   m_outputDevices.clear();
 
@@ -308,6 +309,7 @@ void AudioDeviceEnumerator::enumeratePipeWire() {
     return;
   }
 
+  m_deviceScanComplete = true;
   // Prepend "Default" entries
   AudioDeviceInfo defaultInput;
   defaultInput.id = "default";

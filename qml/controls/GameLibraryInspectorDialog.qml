@@ -8,8 +8,8 @@ import QtQuick.Layouts
 // Read-only dump of the internal launcher catalogue Trophy builds from local
 // metadata. One flat block per merged catalogue entry shows every field the
 // library reader recorded (sources, Steam/product ids, installation identity,
-// executable, directory, Wine prefix, flags), with no launcher grouping and no
-// summary screens. It never rescans, launches, edits or authorizes anything;
+// executable, directory, Wine prefix, flags), without launcher grouping.
+// It never rescans, launches, edits or authorizes anything;
 // values update live from the detection service through the
 // GameLibraryInspector backend, which owns the merge and row rules.
 TrophyDialog {
@@ -23,13 +23,17 @@ TrophyDialog {
                              parent ? parent.height - Theme.spacingLarge * 2 : 800)
     closePolicy: Popup.CloseOnEscape
 
+    property bool started: false
     readonly property bool scanning: inspector ? inspector.scanning : false
     readonly property bool ready: inspector ? inspector.ready : false
+    readonly property bool finished: started && ready && !scanning
     readonly property string summaryText: inspector
         ? (inspector.summaryText || "")
         : qsTr("Library data is unavailable in this build.")
     // One flat, virtualized list so a large Steam library stays responsive.
     readonly property var rows: inspector ? (inspector.rows || []) : []
+
+    onAboutToShow: started = false
 
     contentItem: ColumnLayout {
         id: body
@@ -45,9 +49,20 @@ TrophyDialog {
             Layout.fillWidth: true
         }
 
+        TroubleshooterSteps {
+            Layout.fillWidth: true
+            visible: !wizard.started && wizard.inspector !== null
+            steps: [
+                qsTr("Click Inspect Library to read Trophy’s current launcher catalogue."),
+                qsTr("If a scan is already running, wait for it to finish."),
+                qsTr("Review the game count, merged entries, and recorded metadata together.")
+            ]
+        }
+
         Label {
             objectName: "gameLibraryInspectorSummary"
             Layout.fillWidth: true
+            visible: wizard.started || wizard.inspector === null
             text: wizard.summaryText
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
@@ -60,121 +75,126 @@ TrophyDialog {
             objectName: "gameLibraryInspectorBusy"
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredHeight: running ? implicitHeight : 0
-            running: wizard.scanning
+            running: wizard.started && wizard.scanning
             visible: running
         }
 
-        ListView {
-            id: list
-            objectName: "gameLibraryInspectorList"
+        Frame {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            implicitHeight: contentHeight
-            clip: true
-            spacing: Theme.spacingMedium
-            model: wizard.rows
-            ScrollBar.vertical: TrophyScrollBar {}
-
-            // Kept inside the scroll region: on a short window the rows keep
-            // the available height instead of the note crowding them out.
-            footer: Label {
-                width: list.width
-                topPadding: Theme.spacingMedium
-                text: qsTr("Read-only dump of the merged internal catalogue. Entries with the same installation identity are merged into one game; every field Trophy recorded for it is shown. This data only describes discovery: it never authorizes recording, and Trophy never launches or modifies these entries.")
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                color: Theme.textMutedColor
-                font.pixelSize: Theme.fontSizeSmall
-                lineHeight: 1.2
+            implicitHeight: list.contentHeight + topPadding + bottomPadding
+            visible: wizard.finished
+            padding: Theme.spacingSmall
+            background: Rectangle {
+                radius: Theme.radiusSmall
+                color: Theme.withOpacity(Theme.textColor, 0.04)
+                border.color: Theme.borderColor
             }
+            contentItem: ListView {
+                id: list
+                objectName: "gameLibraryInspectorList"
+                clip: true
+                spacing: Theme.spacingMedium
+                model: wizard.finished ? wizard.rows : []
+                ScrollBar.vertical: TrophyScrollBar {}
 
-            delegate: ColumnLayout {
-                id: entry
-                required property var modelData
-                required property int index
-                width: ListView.view.width
-                spacing: Theme.spacingSmall
-
-                // Empty catalogue: say so instead of showing a blank pane.
-                Label {
-                    objectName: "gameLibraryInspectorEmpty"
-                    Layout.fillWidth: true
-                    visible: entry.modelData.kind === "empty"
-                    text: entry.modelData.kind === "empty"
-                        ? (entry.modelData.text || "") : ""
+                // Keep the note in the scroll region so it cannot crowd out the catalogue.
+                footer: Label {
+                    width: list.width
+                    topPadding: Theme.spacingMedium
+                    text: qsTr("Read-only dump of the merged internal catalogue. Entries with the same installation identity are merged into one game; every field Trophy recorded for it is shown. This data only describes discovery: it never authorizes recording, and Trophy never launches or modifies these entries.")
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     color: Theme.textMutedColor
                     font.pixelSize: Theme.fontSizeSmall
+                    lineHeight: 1.2
                 }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: entry.modelData.kind === "entry"
-                    spacing: Theme.spacingSmall / 2
+                delegate: ColumnLayout {
+                    id: entry
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    spacing: Theme.spacingSmall
 
-                    Rectangle {
+                    Label {
+                        objectName: "gameLibraryInspectorEmpty"
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        Layout.bottomMargin: Theme.spacingSmall
-                        visible: entry.index > 0
-                        color: Theme.borderColor
+                        visible: entry.modelData.kind === "empty"
+                        text: entry.modelData.kind === "empty"
+                            ? (entry.modelData.text || "") : ""
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        color: Theme.textMutedColor
+                        font.pixelSize: Theme.fontSizeSmall
                     }
 
-                    RowLayout {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: Theme.spacingSmall
+                        visible: entry.modelData.kind === "entry"
+                        spacing: Theme.spacingSmall / 2
 
-                        Label {
-                            objectName: "gameLibraryInspectorEntryName"
+                        Rectangle {
                             Layout.fillWidth: true
-                            text: entry.modelData.kind === "entry"
-                                ? (entry.modelData.title || "") : ""
-                            color: Theme.textColor
-                            font.pixelSize: Theme.fontSizeNormal
-                            font.weight: Font.Medium
-                            wrapMode: Text.WordWrap
+                            Layout.preferredHeight: 1
+                            Layout.bottomMargin: Theme.spacingSmall
+                            visible: entry.index > 0
+                            color: Theme.borderColor
                         }
-                        Label {
-                            objectName: "gameLibraryInspectorEntrySource"
-                            text: entry.modelData.kind === "entry"
-                                ? (entry.modelData.source || "") : ""
-                            color: Theme.textMutedColor
-                            font.pixelSize: Theme.fontSizeSmall
-                            elide: Text.ElideRight
-                        }
-                    }
 
-                    // Every recorded field, label on the left, raw value on the
-                    // right so paths and identities can be read through.
-                    Repeater {
-                        model: entry.modelData.kind === "entry"
-                            ? entry.modelData.fields : []
-                        delegate: RowLayout {
-                            id: fieldRow
-                            required property var modelData
+                        RowLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
 
                             Label {
-                                objectName: "gameLibraryInspectorFieldLabel"
-                                Layout.preferredWidth: 132
-                                Layout.alignment: Qt.AlignTop
-                                text: fieldRow.modelData.label || ""
-                                textFormat: Text.PlainText
-                                color: Theme.textMutedColor
-                                font.pixelSize: Theme.fontSizeSmall
+                                objectName: "gameLibraryInspectorEntryName"
+                                Layout.fillWidth: true
+                                text: entry.modelData.kind === "entry"
+                                    ? (entry.modelData.title || "") : ""
+                                color: Theme.textColor
+                                font.pixelSize: Theme.fontSizeNormal
+                                font.weight: Font.Medium
                                 wrapMode: Text.WordWrap
                             }
                             Label {
-                                objectName: "gameLibraryInspectorFieldValue"
-                                Layout.fillWidth: true
-                                text: fieldRow.modelData.value || ""
-                                textFormat: Text.PlainText
-                                color: Theme.textColor
+                                objectName: "gameLibraryInspectorEntrySource"
+                                text: entry.modelData.kind === "entry"
+                                    ? (entry.modelData.source || "") : ""
+                                color: Theme.textMutedColor
                                 font.pixelSize: Theme.fontSizeSmall
-                                wrapMode: Text.WrapAnywhere
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Repeater {
+                            model: entry.modelData.kind === "entry"
+                                ? entry.modelData.fields : []
+                            delegate: RowLayout {
+                                id: fieldRow
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: Theme.spacingSmall
+
+                                Label {
+                                    objectName: "gameLibraryInspectorFieldLabel"
+                                    Layout.preferredWidth: 132
+                                    Layout.alignment: Qt.AlignTop
+                                    text: fieldRow.modelData.label || ""
+                                    textFormat: Text.PlainText
+                                    color: Theme.textMutedColor
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    objectName: "gameLibraryInspectorFieldValue"
+                                    Layout.fillWidth: true
+                                    text: fieldRow.modelData.value || ""
+                                    textFormat: Text.PlainText
+                                    color: Theme.textColor
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    wrapMode: Text.WrapAnywhere
+                                }
                             }
                         }
                     }
@@ -191,6 +211,16 @@ TrophyDialog {
                 objectName: "closeGameLibraryInspector"
                 text: qsTr("Close")
                 onClicked: wizard.close()
+            }
+            TrophyButton {
+                objectName: "inspectGameLibrary"
+                visible: !wizard.started && wizard.inspector !== null
+                text: qsTr("Inspect Library")
+                baseColor: Theme.accentColor
+                onClicked: {
+                    wizard.started = true;
+                    list.positionViewAtBeginning();
+                }
             }
         }
     }
