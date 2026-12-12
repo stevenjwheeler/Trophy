@@ -149,6 +149,7 @@ protected:
     vinfo.codecId = venc.codecId();
     vinfo.extraData = venc.extraData();
     vinfo.pixelFormat = venc.encodedPixelFormat();
+    vinfo.color = venc.encodedColorInfo();
     vinfo.width = width;
     vinfo.height = height;
     vinfo.fps = 30;
@@ -413,6 +414,15 @@ TEST_F(ReplayClipperTest, SaveTailCanFreezeRequestEndBeforeAsynchronousRotationF
         << error.toStdString();
     EXPECT_GT(kept, 3.5);
     EXPECT_LE(kept, 4.05); // Inputs contain six seconds; the click tail was four.
+    AVFormatContext *input = nullptr;
+    ASSERT_GE(avformat_open_input(&input, output.toUtf8().constData(), nullptr, nullptr), 0);
+    ASSERT_GE(avformat_find_stream_info(input, nullptr), 0);
+    const auto *video = input->streams[0]->codecpar;
+    EXPECT_EQ(video->color_primaries, AVCOL_PRI_BT709);
+    EXPECT_EQ(video->color_trc, AVCOL_TRC_IEC61966_2_1);
+    EXPECT_EQ(video->color_space, AVCOL_SPC_BT470BG);
+    EXPECT_EQ(video->color_range, AVCOL_RANGE_MPEG);
+    avformat_close_input(&input);
     EXPECT_TRUE(QFileInfo::exists(first));
     EXPECT_TRUE(QFileInfo::exists(last));
   }

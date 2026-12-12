@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ShareExportEngine.h"
+#include "encoding/VideoColorInfo.h"
 #include "RecordingAnnotations.h"
 #include <QDir>
 #include <QFile>
@@ -401,7 +402,9 @@ public:
     if (!m_ctx || !m_configured || m_srcWidth != src->width ||
         m_srcHeight != src->height || m_srcFormat != src->format ||
         m_dstWidth != dst->width || m_dstHeight != dst->height ||
-        m_dstFormat != dst->format) {
+        m_dstFormat != dst->format ||
+        m_srcColor != VideoColorInfo::from(src) ||
+        m_dstColor != VideoColorInfo::from(dst)) {
       if (!configure(src, dst))
         return false;
     }
@@ -439,6 +442,22 @@ private:
       m_ctx = nullptr;
       return false;
     }
+    // Resizing YUV must retain its matrix and range, including full-range
+    // source files. Older swscale versions do not take these from AVFrame.
+    const auto srcColor = VideoColorInfo::from(src);
+    const auto dstColor = VideoColorInfo::from(dst);
+    if (sws_setColorspaceDetails(
+            m_ctx, sws_getCoefficients(srcColor.matrix),
+            srcColor.range == AVCOL_RANGE_JPEG,
+            sws_getCoefficients(dstColor.matrix),
+            dstColor.range == AVCOL_RANGE_JPEG,
+            0, 1 << 16, 1 << 16) < 0) {
+      sws_freeContext(m_ctx);
+      m_ctx = nullptr;
+      return false;
+    }
+    m_srcColor = srcColor;
+    m_dstColor = dstColor;
     m_srcWidth = src->width;
     m_srcHeight = src->height;
     m_srcFormat = src->format;
@@ -451,6 +470,7 @@ private:
 
   SwsContext *m_ctx = nullptr;
   bool m_configured = false;
+  VideoColorInfo m_srcColor, m_dstColor;
   int m_srcWidth = 0, m_srcHeight = 0, m_srcFormat = AV_PIX_FMT_NONE;
   int m_dstWidth = 0, m_dstHeight = 0, m_dstFormat = AV_PIX_FMT_NONE;
 };
@@ -500,6 +520,7 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
   // serialised against 10 s threaded, for identical output.
   decoder->thread_count = 0;
   ffcheck(avcodec_open2(decoder.get(), decoder->codec, nullptr), "Cannot start decoder");
+  const auto sourceColor = VideoColorInfo::from(decoder.get());
 
   int64_t originUs = 0;
   if (inVideo->start_time != AV_NOPTS_VALUE)
@@ -535,6 +556,9 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
     attempt->gop_size = int(fps) * 2;
     attempt->max_b_frames = 0;
     attempt->pix_fmt = candidate.vaapi ? AV_PIX_FMT_VAAPI : AV_PIX_FMT_YUV420P;
+    // Conversion mode changes size/codec, not primaries or transfer. Unlike
+    // recording's RGB input, these encoders receive already-converted YUV.
+    sourceColor.apply(attempt.get());
     attempt->bit_rate = int64_t(conversionBitrateKbps(target.width, target.height)) * 1000;
     if (candidate.preset)
       av_opt_set(attempt->priv_data, "preset", candidate.preset, 0);
@@ -678,6 +702,7 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
       scaled->format = useVaapi ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
       scaled->width = target.width;
       scaled->height = target.height;
+      sourceColor.apply(scaled.get());
       ffcheck(av_frame_get_buffer(scaled.get(), 32), "Cannot allocate export frame.");
     }
     const int64_t ptsUs = decoded->best_effort_timestamp == AV_NOPTS_VALUE
@@ -705,6 +730,7 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
           ffcheck(av_hwframe_transfer_data(hardware.get(), scaled.get(), 0),
                   "Cannot upload export frame.");
           hardware->pts = repeatMs;
+          sourceColor.apply(hardware.get());
           repeat = hardware.get();
         }
         ffcheck(avcodec_send_frame(videoEncoder.get(), repeat),
@@ -728,6 +754,7 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
     }
     ffcheck(av_frame_make_writable(scaled.get()), "Cannot write export frame.");
     check(scaler.scale(decoded, scaled.get()), "Cannot scale export frame");
+    sourceColor.apply(scaled.get());
     haveScaled = true;
     const int64_t ptsMs = av_rescale_q(ptsUs, kUs, videoEncoder->time_base);
     AVFrame *feed = scaled.get();
@@ -741,6 +768,7 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
       ffcheck(av_hwframe_transfer_data(hardware.get(), scaled.get(), 0),
               "Cannot upload export frame.");
       hardware->pts = ptsMs;
+      sourceColor.apply(hardware.get());
       feed = hardware.get();
     }
     ffcheck(avcodec_send_frame(videoEncoder.get(), feed), "Cannot encode export frame");

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ReplayExporter.h"
+#include "encoding/VideoColorInfo.h"
 #include <QSize>
 #include <QTemporaryDir>
 #include <algorithm>
@@ -63,10 +64,12 @@ bool normalize(const QString &source, const QString &path, QSize canvas) {
   decoder.context->thread_count = 1;
   decoder.context->err_recognition = AV_EF_EXPLODE;
   if (avcodec_open2(decoder.context, decoderCodec, nullptr) < 0) return false;
+  const auto sourceColor = VideoColorInfo::from(decoder.context);
   auto *enc = encoder.context;
   enc->width = canvas.width() & ~1;
   enc->height = canvas.height() & ~1;
   enc->pix_fmt = AV_PIX_FMT_YUV420P;
+  sourceColor.apply(enc);
   enc->time_base = {1, 90000};
   enc->framerate = video->avg_frame_rate.num > 0 ? video->avg_frame_rate : AVRational{30, 1};
   enc->sample_aspect_ratio = {1, 1};
@@ -102,6 +105,7 @@ bool normalize(const QString &source, const QString &path, QSize canvas) {
   scaled.frame->format = enc->pix_fmt;
   scaled.frame->width = enc->width;
   scaled.frame->height = enc->height;
+  sourceColor.apply(scaled.frame);
   if (av_frame_get_buffer(scaled.frame, 32) < 0) return false;
   const auto drainEncoder = [&] {
     int status;
@@ -130,10 +134,18 @@ bool normalize(const QString &source, const QString &path, QSize canvas) {
           AVPixelFormat(frame->format), width, height, enc->pix_fmt,
           SWS_BILINEAR, nullptr, nullptr, nullptr);
       if (!scaler.context) return false;
+      if (sws_setColorspaceDetails(
+              scaler.context, sws_getCoefficients(frame->colorspace),
+              frame->color_range == AVCOL_RANGE_JPEG,
+              sws_getCoefficients(sourceColor.matrix),
+              sourceColor.range == AVCOL_RANGE_JPEG,
+              0, 1 << 16, 1 << 16) < 0) return false;
       ptrdiff_t lines[4];
       for (int i = 0; i < 4; ++i) lines[i] = scaled.frame->linesize[i];
       if (av_image_fill_black(scaled.frame->data, lines, enc->pix_fmt,
-                              AVCOL_RANGE_MPEG, enc->width, enc->height) < 0) return false;
+                              sourceColor.range == AVCOL_RANGE_JPEG
+                                  ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG,
+                              enc->width, enc->height) < 0) return false;
       const int x = ((enc->width - width) / 2) & ~1;
       const int y = ((enc->height - height) / 2) & ~1;
       uint8_t *dest[4] = {

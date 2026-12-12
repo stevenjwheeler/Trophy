@@ -414,6 +414,8 @@ public:
   std::vector<uint8_t> extraData() const override { return {}; }
   int codecId() const override { return AV_CODEC_ID_H264; }
   int encodedPixelFormat() const override { return AV_PIX_FMT_YUV420P; }
+  VideoColorInfo encodedColorInfo() const override { return color; }
+  VideoColorInfo color;
 
   int frames() const { return m_frames.load(); }
 
@@ -429,6 +431,8 @@ public:
     return true;
   }
   int addStream(const StreamInfo &info) override {
+    if (info.type == StreamInfo::Type::Video)
+      videoColor = info.color;
     if (info.type == StreamInfo::Type::Audio)
       audioExtraData = info.extraData;
     return m_streams++;
@@ -437,6 +441,7 @@ public:
   bool writeSucceeds = true;
   bool finalizeSucceeds = true;
   std::vector<uint8_t> audioExtraData;
+  VideoColorInfo videoColor;
   bool writeHeader() override { return true; }
   bool writePacket(const EncodedPacket &packet) override {
     std::unique_lock<std::mutex> lock(m_mutex);
@@ -581,6 +586,20 @@ TEST(RecordingSessionTest, CaptureRateLimitPrecedesSoftwareQueueAndPreservesTime
     // instead of vanishing between "delivered" and "encoded".
     EXPECT_EQ(session.captureHealth().value("rateLimitedFrames").toULongLong(),
               fps == 0 ? 0u : 3u);
+  }
+}
+
+TEST(RecordingSessionTest, PassesEncoderColorToOutputWithoutChangingIt) {
+  for (const auto color : {VideoColorInfo{}, VideoColorInfo::sdrRecording()}) {
+    FakeCapture capture;
+    FakeVideoEncoder encoder;
+    encoder.color = color;
+    FakeMuxer muxer;
+    RecordingSession session("color.mkv", &capture, &encoder, &muxer,
+                             nullptr, true, 192, 0);
+    ASSERT_TRUE(session.start());
+    EXPECT_EQ(muxer.videoColor, color);
+    session.stop();
   }
 }
 

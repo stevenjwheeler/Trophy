@@ -565,6 +565,7 @@ void checkMedia(const QString &path, FormatChecks checks = {},
       if (isVideo) {
         ++videoFrames;
         EXPECT_EQ(frame->width, canvas.width());
+        EXPECT_EQ(VideoColorInfo::from(frame), VideoColorInfo::sdrRecording());
         EXPECT_EQ(frame->height, canvas.height());
         EXPECT_GT(frame->data[0][frame->height / 2 * frame->linesize[0] + frame->width / 2], 10);
         if (frame->best_effort_timestamp != AV_NOPTS_VALUE) {
