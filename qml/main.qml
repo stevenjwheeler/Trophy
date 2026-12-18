@@ -373,6 +373,7 @@ ApplicationWindow {
             { name: "Audio Routing Troubleshooter", section: "Troubleshooters", keywords: ["audio routing", "sound", "microphone", "voice chat", "pipewire", "muted", "silent", "desktop fallback"] },
             { name: "Capture and Permissions Troubleshooter", section: "Troubleshooters", keywords: ["capture", "permissions", "wayland", "portal", "screen sharing", "window sharing", "picker"] },
             { name: "Encoder Health Troubleshooter", section: "Troubleshooters", keywords: ["encoder", "encoding", "fps", "drops", "gpu", "nvenc", "vaapi", "x264", "timing"] },
+            { name: "Dropped Frames and A/V Sync", section: "Troubleshooters", keywords: ["stutter", "dropped frames", "sync", "drift", "flash", "beep"] },
             { name: "DMA-BUF Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "dma-buf", "dmabuf", "zero-copy", "single-plane", "multi-plane", "gpu", "capture", "test"] },
             { name: "Game Library Inspector", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "internal library", "game library", "library contents", "launcher", "steam", "heroic", "legendary", "nile", "lutris", "faugus", "itch", "detected games", "metadata", "diagnostics"] }
         ];

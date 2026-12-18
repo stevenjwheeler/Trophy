@@ -15,6 +15,13 @@ if(GBM_FOUND AND LIBDRM_FOUND)
 endif()
 gtest_discover_tests(test_DmaBufTroubleshooter PROPERTIES TIMEOUT 60)
 
+add_executable(test_CaptureTiming test_CaptureTiming.cpp)
+target_include_directories(test_CaptureTiming PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_definitions(test_CaptureTiming PRIVATE
+    TIMING_REFERENCE_FILE="${CMAKE_SOURCE_DIR}/resources/diagnostics/capture-timing.mp4")
+target_link_libraries(test_CaptureTiming PRIVATE ${PROJECT_NAME} GTest::gtest_main Qt6::Core)
+gtest_discover_tests(test_CaptureTiming PROPERTIES TIMEOUT 35)
+
 add_executable(test_GameLibraryInspector test_GameLibraryInspector.cpp)
 target_include_directories(test_GameLibraryInspector PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(test_GameLibraryInspector PRIVATE

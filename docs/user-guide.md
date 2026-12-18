@@ -54,6 +54,20 @@ The audio, capture, encoder, and DMA-BUF wizards show the instructions first,
 then the current test step. When the test finishes, its result and any
 automatic checks appear in one report. **Test Again** starts a new run.
 
+### Dropped frames and A/V sync
+
+Open **Settings → Troubleshooters → Dropped Frames and A/V Sync → Open Wizard**.
+Open the reference window, start a normal recording of **Trophy Timing Reference**,
+and play the 12-second pattern once the recording has started. The first audio
+track needs to include desktop playback. After stopping, reopen the wizard and
+choose the saved recording. Trophy reads the first 30 seconds without changing it.
+
+The report shows the longest gap between video timestamps, the longest interval
+without a visible picture change, and the audio offset at three flash-and-beep
+markers. A positive offset means audio is late. Missing or ambiguous markers
+leave the timing check unverified. This test includes playback and capture; it
+cannot locate a stall in a specific component or verify drift over a long session.
+
 ### DMA-BUF troubleshooter
 
 Open **Settings → Troubleshooters → DMA-BUF Tester → Open Wizard**. Stop recording

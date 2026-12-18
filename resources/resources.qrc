@@ -1,5 +1,6 @@
 <RCC version="1.0">
     <qresource prefix="/">
+        <file>diagnostics/capture-timing.mp4</file>
         <file>icons/trophy.svg</file>
         <file>icons/record.svg</file>
         <file>icons/stop.svg</file>

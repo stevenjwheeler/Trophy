@@ -315,6 +315,7 @@ set(SETTINGS_SOURCES
 
 set(TROUBLESHOOTER_SOURCES
     src/troubleshooters/DmaBufTroubleshooter.cpp
+    src/troubleshooters/CaptureTimingTest.cpp
     src/troubleshooters/GameLibraryInspector.cpp
     src/troubleshooters/RecordingTroubleshooters.cpp
     src/troubleshooters/StorageOutputTroubleshooter.cpp
@@ -408,6 +409,7 @@ set(LIBRARY_HEADERS
 
 set(TROUBLESHOOTER_HEADERS
     src/troubleshooters/DmaBufTroubleshooter.h
+    src/troubleshooters/CaptureTimingTest.h
     src/troubleshooters/GameLibraryInspector.h
     src/troubleshooters/StorageOutputTroubleshooter.h
 )
@@ -498,6 +500,7 @@ qt_add_qml_module(${PROJECT_NAME}
         qml/controls/GameLibraryInspectorDialog.qml
         qml/controls/StorageOutputTroubleshooterDialog.qml
         qml/controls/RecordingTroubleshooterDialog.qml
+        qml/controls/CaptureTimingDialog.qml
         qml/controls/TroubleshooterSteps.qml
         qml/controls/ReleaseNotesView.qml
         qml/controls/TrophyWindowButton.qml

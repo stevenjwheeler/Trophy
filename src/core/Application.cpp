@@ -25,6 +25,7 @@
 #include "GlobalShortcutManager.h"
 #include "HardwareInfo.h"
 #include "troubleshooters/DmaBufTroubleshooter.h"
+#include "troubleshooters/CaptureTimingTest.h"
 #include "troubleshooters/GameLibraryInspector.h"
 #include "troubleshooters/StorageOutputTroubleshooter.h"
 #include "InstallInfo.h"
@@ -138,6 +139,7 @@ Application::~Application() {
   m_engine.reset();
   m_gameLibraryInspector.reset();
   m_dmaBufTroubleshooter.reset();
+  m_captureTimingTest.reset();
   m_storageOutputTroubleshooter.reset();
   m_shareExporter.reset();
   m_deletionQueue.reset();
@@ -439,6 +441,7 @@ void Application::initializeServices() {
   m_audioApplicationRegistry->start();
   m_recordingEngine = std::make_shared<RecordingEngine>();
   m_dmaBufTroubleshooter = std::make_unique<DmaBufTroubleshooter>(this);
+  m_captureTimingTest = std::make_unique<CaptureTimingTest>(this);
   m_dmaBufTroubleshooter->setSettings(m_settingsManager.get());
   m_gameLibraryInspector = std::make_unique<GameLibraryInspector>(this);
   m_gameLibraryInspector->setDetectionService(m_gameDetector.get());
@@ -624,6 +627,7 @@ void Application::exposeServicesToQml() {
   context->setContextProperty("notificationService", m_notificationService.get());
   context->setContextProperty("hardwareInfo", m_hardwareInfo.get());
   context->setContextProperty("dmaBufTroubleshooter", m_dmaBufTroubleshooter.get());
+  context->setContextProperty("captureTimingTest", m_captureTimingTest.get());
   context->setContextProperty("gameLibraryInspector", m_gameLibraryInspector.get());
   context->setContextProperty("storageOutputTroubleshooter",
                               m_storageOutputTroubleshooter.get());

@@ -20,6 +20,7 @@ Page {
     property var libraryDetector: typeof gameDetector !== "undefined" ? gameDetector : null // qmllint disable unqualified
     property var libraryInspector: typeof gameLibraryInspector !== "undefined" ? gameLibraryInspector : null // qmllint disable unqualified
     property var dmaBufTester: typeof dmaBufTroubleshooter !== "undefined" ? dmaBufTroubleshooter : null // qmllint disable unqualified
+    property var timingTester: typeof captureTimingTest !== "undefined" ? captureTimingTest : null // qmllint disable unqualified
     property var storageOutput: typeof storageOutputTroubleshooter !== "undefined" ? storageOutputTroubleshooter : null // qmllint disable unqualified
     property var recordingDiagnostics: typeof app !== "undefined" ? app : null // qmllint disable unqualified
 
@@ -1521,7 +1522,7 @@ Page {
                     Layout.row: 11
                     sectionTitle: qsTr("Troubleshooters")
                     iconSource: "qrc:/icons/wrench.svg"
-                    description: qsTr("Guided checks for audio routing, capture permissions, encoding, storage and the internal game library.")
+                    description: qsTr("Guided checks for recording, playback, storage and the internal game library.")
 
                     SettingRow {
                         label: qsTr("Audio Routing Troubleshooter")
@@ -1565,6 +1566,23 @@ Page {
                             text: qsTr("Open Wizard")
                             enabled: root.recordingDiagnostics !== null && typeof root.recordingDiagnostics.encoderHealthChecks === "function"
                             onClicked: encoderHealthDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
+
+                    SettingRow {
+                        label: qsTr("Dropped Frames and A/V Sync")
+                        help: qsTr("Record a short test pattern, then check the saved file for stutter and audio timing.")
+                        TrophyButton {
+                            objectName: "openCaptureTimingTester"
+                            text: qsTr("Open Wizard")
+                            enabled: root.timingTester !== null
+                            onClicked: captureTimingDialog.open()
                         }
                     }
 
@@ -1723,6 +1741,11 @@ Page {
     DmaBufTestDialog {
         id: dmaBufTestDialog
         tester: root.dmaBufTester
+    }
+
+    CaptureTimingDialog {
+        id: captureTimingDialog
+        tester: root.timingTester
     }
 
     GameLibraryInspectorDialog {

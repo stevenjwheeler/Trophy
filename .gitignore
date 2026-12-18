@@ -46,6 +46,7 @@ ui_*.h
 # Ignore actual recordings made during testing
 recordings/
 *.mp4
+!/resources/diagnostics/capture-timing.mp4
 *.mkv
 *.log
 
