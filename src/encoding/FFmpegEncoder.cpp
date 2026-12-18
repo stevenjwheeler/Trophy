@@ -872,6 +872,10 @@ bool FFmpegEncoder::initializeCodec(const EncoderConfig &config) {
   // nominal rate for rate control and frame-count-based GOP configuration.
   const int nominalFps = config.fps > 0 ? config.fps : 60;
   m_codecCtx->framerate = {nominalFps, 1};
+  // Current capture requests SDR sRGB RGB. Matrix conversion does not change
+  // its primaries/transfer. Match NVENC's packed-RGB conversion, swscale and
+  // VA-API VPP rather than falsely labelling those pixels as BT.709 YUV.
+  VideoColorInfo::sdrRecording().apply(m_codecCtx);
   // Honor the per-pipeline keyframe interval (DVR segments use 1s for
   // tight clip cuts; recordings keep the 2s default). Was hardcoded.
   m_codecCtx->gop_size = nominalFps * std::max(1, config.keyframeInterval);
@@ -1261,6 +1265,15 @@ bool FFmpegEncoder::encodeFrames(const VideoFrame &input,
 
   bool success = false;
   if (finalFrame) {
+    auto submittedColor = encodedColorInfo();
+    if (m_codecName.contains("nvenc")) {
+      // The submitted CUDA surface is still full-range RGB. Its eventual
+      // encoded YUV matrix/range belong to the codec and container, not to
+      // these input pixels.
+      submittedColor.matrix = AVCOL_SPC_RGB;
+      submittedColor.range = AVCOL_RANGE_JPEG;
+    }
+    submittedColor.apply(finalFrame);
     if (source == FrameSource::Cpu)
       m_fallbackFrames++;
     finalFrame->pts = av_rescale_q(relativeMs, {1, 1000}, m_codecCtx->time_base);
@@ -1341,8 +1354,20 @@ bool FFmpegEncoder::convertSoftwareFrame(const VideoFrame &frame) {
     // headroom. Keep the existing bicubic YUV paths for x264 and VA-API.
     const int scaleFlags = m_codecName.contains("nvenc") ? SWS_BILINEAR : SWS_BICUBIC;
     m_swsCtx = sws_getContext(frame.width, frame.height, srcFmt,
-                             fit.width(), fit.height(), dstFmt,
-                             scaleFlags, nullptr, nullptr, nullptr);
+                              fit.width(), fit.height(), dstFmt,
+                              scaleFlags, nullptr, nullptr, nullptr);
+    if (m_swsCtx) {
+      const auto *srcDesc = av_pix_fmt_desc_get(srcFmt);
+      const bool rgbInput = srcDesc->flags & AV_PIX_FMT_FLAG_RGB;
+      const bool rgbOutput = desc->flags & AV_PIX_FMT_FLAG_RGB;
+      const int *coefficients = sws_getCoefficients(SWS_CS_ITU601);
+      if (sws_setColorspaceDetails(m_swsCtx, coefficients, rgbInput,
+                                  coefficients, rgbOutput,
+                                  0, 1 << 16, 1 << 16) < 0) {
+        sws_freeContext(m_swsCtx);
+        m_swsCtx = nullptr;
+      }
+    }
   }
   if (!m_swsCtx)
     return false;
@@ -1369,6 +1394,10 @@ bool FFmpegEncoder::convertSoftwareFrame(const VideoFrame &frame) {
   const int srcStrides[4] = {int(frame.stride), 0, 0, 0};
   return sws_scale(m_swsCtx, src, srcStrides, 0, frame.height,
                    dst, m_frame->linesize) == fit.height();
+}
+
+VideoColorInfo FFmpegEncoder::encodedColorInfo() const {
+  return m_codecCtx ? VideoColorInfo::from(m_codecCtx) : VideoColorInfo{};
 }
 
 int FFmpegEncoder::flush(std::vector<EncodedPacket> &packets) {

@@ -65,7 +65,32 @@ protected:
   static std::unique_lock<std::mutex> lockIo(FFmpegMuxer &muxer) {
     return std::unique_lock<std::mutex>(muxer.m_muxerMutex);
   }
+  static const AVCodecParameters *parameters(FFmpegMuxer &muxer) {
+    return muxer.m_formatCtx->streams[0]->codecpar;
+  }
 };
+
+TEST_F(MuxerTest, CarriesActualColorCharacteristicsWithoutInventingDefaults) {
+  for (const auto color : {VideoColorInfo{}, VideoColorInfo::sdrRecording(),
+       VideoColorInfo{AVCOL_PRI_BT709, AVCOL_TRC_BT709,
+                      AVCOL_SPC_BT709, AVCOL_RANGE_JPEG}}) {
+    FFmpegMuxer muxer;
+    ASSERT_TRUE(muxer.initialize(tempDir.filePath("color.mkv")));
+    StreamInfo stream;
+    stream.type = StreamInfo::Type::Video;
+    stream.codecId = AV_CODEC_ID_H264;
+    stream.width = stream.height = 64;
+    stream.fps = 30;
+    stream.color = color;
+    ASSERT_EQ(muxer.addStream(stream), 0);
+    const auto *par = parameters(muxer);
+    EXPECT_EQ(par->color_primaries, color.primaries);
+    EXPECT_EQ(par->color_trc, color.transfer);
+    EXPECT_EQ(par->color_space, color.matrix);
+    EXPECT_EQ(par->color_range, color.range);
+    EXPECT_EQ(par->chroma_location, AVCHROMA_LOC_UNSPECIFIED);
+  }
+}
 
 TEST_F(MuxerTest, ByteTelemetryDoesNotWaitForNativeIoLock) {
   FFmpegMuxer muxer;
@@ -167,6 +192,7 @@ TEST_F(MuxerTest, MkvRoundTripWithVideoAndAudio) {
   vinfo.codecId = venc.codecId();
   vinfo.extraData = venc.extraData();
   vinfo.pixelFormat = venc.encodedPixelFormat();
+  vinfo.color = venc.encodedColorInfo();
   vinfo.width = W;
   vinfo.height = H;
   vinfo.fps = FPS;
@@ -257,6 +283,10 @@ TEST_F(MuxerTest, MkvRoundTripWithVideoAndAudio) {
       sawVideo = true;
       EXPECT_EQ(ctx->streams[i]->codecpar->width, W);
       EXPECT_EQ(ctx->streams[i]->codecpar->height, H);
+      EXPECT_EQ(ctx->streams[i]->codecpar->color_primaries, AVCOL_PRI_BT709);
+      EXPECT_EQ(ctx->streams[i]->codecpar->color_trc, AVCOL_TRC_IEC61966_2_1);
+      EXPECT_EQ(ctx->streams[i]->codecpar->color_space, AVCOL_SPC_BT470BG);
+      EXPECT_EQ(ctx->streams[i]->codecpar->color_range, AVCOL_RANGE_MPEG);
     }
     if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
       sawAudio = true;

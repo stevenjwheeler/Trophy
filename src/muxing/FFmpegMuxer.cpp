@@ -108,20 +108,10 @@ int FFmpegMuxer::addStream(const StreamInfo &info) {
             codecpar->format = AV_PIX_FMT_NONE;
         }
 
-        // Also provide default color/imaging metadata which demuxers
-        // sometimes require to determine pixel format correctly.
-    #ifdef AVCOL_PRI_BT709
-        codecpar->color_primaries = AVCOL_PRI_BT709;
-    #endif
-    #ifdef AVCOL_TRC_BT709
-        codecpar->color_trc = AVCOL_TRC_BT709;
-    #endif
-    #ifdef AVCOL_SPC_BT709
-        codecpar->colorspace = AVCOL_SPC_BT709;
-    #endif
-    #ifdef AVCHROMA_LOC_CENTER
-        codecpar->chroma_location = AV_CHROMA_LOC_CENTER;
-    #endif
+        // Carry the encoder's actual output description. These values are
+        // enums, not macros; #ifdef silently omitted the former defaults.
+        // Do not invent a matrix, transfer or chroma siting at mux time.
+        info.color.applyToParameters(codecpar);
 
         codecpar->bit_rate = static_cast<int64_t>(info.bitrate) * 1000;
         stream->time_base = {1, 1000};

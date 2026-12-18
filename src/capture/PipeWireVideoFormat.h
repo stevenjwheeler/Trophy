@@ -43,6 +43,10 @@ inline const spa_pod *buildPipeWireVideoFormat(
                       SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
                       SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
                       SPA_FORMAT_VIDEO_format, SPA_POD_Id(SPA_VIDEO_FORMAT_BGRx),
+                      SPA_FORMAT_VIDEO_colorRange, SPA_POD_Id(SPA_VIDEO_COLOR_RANGE_0_255),
+                      SPA_FORMAT_VIDEO_colorMatrix, SPA_POD_Id(SPA_VIDEO_COLOR_MATRIX_RGB),
+                      SPA_FORMAT_VIDEO_transferFunction, SPA_POD_Id(SPA_VIDEO_TRANSFER_SRGB),
+                      SPA_FORMAT_VIDEO_colorPrimaries, SPA_POD_Id(SPA_VIDEO_COLOR_PRIMARIES_BT709),
                       0);
   if (!modifiers.empty()) {
     spa_pod_frame choice;
@@ -62,6 +66,23 @@ inline const spa_pod *buildPipeWireVideoFormat(
 
 inline bool pipeWireVideoHasModifier(const spa_pod *format) {
   return format && spa_pod_find_prop(format, nullptr, SPA_FORMAT_VIDEO_modifier);
+}
+
+// Legacy producers can omit colour fields; their 8-bit desktop RGB follows
+// the existing sRGB convention. Never silently relabel explicit HDR, wide
+// gamut, linear-light or limited-range RGB as that SDR contract.
+inline bool pipeWireVideoIsSdrRgb(const spa_video_info_raw &info) {
+  // BGRx is the only advertised pixel layout. Do not interpret an unexpected
+  // 10-bit/float/YUV layout as 8-bit sRGB merely because its tags are absent.
+  return info.format == SPA_VIDEO_FORMAT_BGRx &&
+         (info.color_range == SPA_VIDEO_COLOR_RANGE_UNKNOWN ||
+          info.color_range == SPA_VIDEO_COLOR_RANGE_0_255) &&
+         (info.color_matrix == SPA_VIDEO_COLOR_MATRIX_UNKNOWN ||
+          info.color_matrix == SPA_VIDEO_COLOR_MATRIX_RGB) &&
+         (info.transfer_function == SPA_VIDEO_TRANSFER_UNKNOWN ||
+          info.transfer_function == SPA_VIDEO_TRANSFER_SRGB) &&
+         (info.color_primaries == SPA_VIDEO_COLOR_PRIMARIES_UNKNOWN ||
+          info.color_primaries == SPA_VIDEO_COLOR_PRIMARIES_BT709);
 }
 
 inline uint32_t pipeWireVideoBufferTypes(const spa_pod *format, bool dmaBufEnabled) {

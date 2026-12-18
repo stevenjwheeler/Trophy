@@ -356,6 +356,10 @@ TEST_F(ShareExportTest, InspectAndMixProducesFastStartCompatibleMp4) {
   EXPECT_EQ(ctx->streams[0]->codecpar->codec_id, AV_CODEC_ID_MPEG4);
   EXPECT_EQ(ctx->streams[0]->codecpar->width, 320);
   EXPECT_EQ(ctx->streams[0]->codecpar->height, 180);
+  // This older/untagged MPEG-4 fixture has no known primaries or transfer.
+  // Export must not apply recording's sRGB policy to arbitrary input files.
+  EXPECT_EQ(ctx->streams[0]->codecpar->color_primaries, AVCOL_PRI_UNSPECIFIED);
+  EXPECT_EQ(ctx->streams[0]->codecpar->color_trc, AVCOL_TRC_UNSPECIFIED);
   EXPECT_EQ(ctx->streams[0]->nb_frames, 60); // 2s at 30fps, copied 1:1.
   // The mix is AAC: MP3-in-MP4 is legal but Apple's players do not reliably
   // handle mp4a/MPEG-1, which would defeat a compatibility export.
@@ -409,6 +413,8 @@ TEST_F(ShareExportTest, ConvertModeProducesH264AndAac) {
   EXPECT_EQ(ctx->streams[0]->codecpar->codec_id, AV_CODEC_ID_H264);
   EXPECT_EQ(ctx->streams[0]->codecpar->width, 320);
   EXPECT_EQ(ctx->streams[0]->codecpar->height, 180);
+  EXPECT_EQ(ctx->streams[0]->codecpar->color_primaries, AVCOL_PRI_UNSPECIFIED);
+  EXPECT_EQ(ctx->streams[0]->codecpar->color_trc, AVCOL_TRC_UNSPECIFIED);
   EXPECT_EQ(ctx->streams[1]->codecpar->codec_id, AV_CODEC_ID_AAC);
   EXPECT_EQ(ctx->streams[1]->codecpar->ch_layout.nb_channels, 2);
   avformat_close_input(&ctx);
@@ -421,6 +427,70 @@ TEST_F(ShareExportTest, ConvertModeProducesH264AndAac) {
   EXPECT_GT(tone(pcm, 440), 0.02);
   EXPECT_GT(tone(pcm, 880), 0.02);
   EXPECT_TRUE(QFile::exists(source));
+}
+
+TEST_F(ShareExportTest, ColorCharacteristicsSurviveCopyAndConversion) {
+  for (bool full709 : {false, true}) {
+    const QString tagged = directory.filePath(full709 ? "full709.mkv" : "srgb601.mkv");
+    const QString matrix = full709 ? "bt709" : "bt470bg";
+    const QString transfer = full709 ? "bt709" : "iec61966-2-1";
+    const QString range = full709 ? "pc" : "tv";
+    QProcess fixture;
+    fixture.start("ffmpeg", {"-y", "-v", "error", "-f", "lavfi", "-i",
+        "color=c=red:size=320x180:rate=30:duration=0.4",
+        "-vf", "scale=in_range=tv:out_range=" + range + ":out_color_matrix=" + matrix +
+            ",setparams=range=" + range + ":color_primaries=bt709:color_trc=" +
+            transfer + ":colorspace=" + matrix,
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10",
+        "-color_range", range, "-colorspace", matrix,
+        "-color_primaries", "bt709", "-color_trc", transfer, tagged});
+    ASSERT_TRUE(fixture.waitForFinished(30000));
+    ASSERT_EQ(fixture.exitCode(), 0) << fixture.readAllStandardError().toStdString();
+    const auto checkColor = [&](const QString &path) {
+      AVFormatContext *input = nullptr;
+      ASSERT_EQ(avformat_open_input(&input, QFile::encodeName(path).constData(),
+                                   nullptr, nullptr), 0);
+      struct Close {
+        AVFormatContext **input;
+        ~Close() { avformat_close_input(input); }
+      } close{&input};
+      ASSERT_GE(avformat_find_stream_info(input, nullptr), 0);
+      const auto *par = input->streams[0]->codecpar;
+      EXPECT_EQ(par->color_primaries, AVCOL_PRI_BT709);
+      EXPECT_EQ(par->color_trc, full709 ? AVCOL_TRC_BT709 : AVCOL_TRC_IEC61966_2_1);
+      EXPECT_EQ(par->color_space, full709 ? AVCOL_SPC_BT709 : AVCOL_SPC_BT470BG);
+      EXPECT_EQ(par->color_range, full709 ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG);
+    };
+    checkColor(tagged); // Verify the fixture before asserting preservation.
+    QProcess decodedSource;
+    decodedSource.start("ffmpeg", {"-v", "error", "-i", tagged, "-frames:v", "1",
+                                 "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"});
+    ASSERT_TRUE(decodedSource.waitForFinished(30000));
+    ASSERT_EQ(decodedSource.exitCode(), 0);
+    const auto sourcePixels = decodedSource.readAllStandardOutput();
+    ASSERT_EQ(sourcePixels.size(), 320 * 180 * 3 / 2);
+    for (auto mode : {ShareExportOptions::Mode::Copy, ShareExportOptions::Mode::Convert}) {
+      ShareExportOptions options;
+      options.mode = mode;
+      const auto result = ShareExportEngine::run(
+          tagged, directory.path(), options, cancel, progress);
+      ASSERT_TRUE(result.error.isEmpty()) << result.error.toStdString();
+      checkColor(result.path);
+      QProcess decodedOutput;
+      decodedOutput.start("ffmpeg", {"-v", "error", "-i", result.path,
+          "-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"});
+      ASSERT_TRUE(decodedOutput.waitForFinished(30000));
+      ASSERT_EQ(decodedOutput.exitCode(), 0);
+      const auto outputPixels = decodedOutput.readAllStandardOutput();
+      ASSERT_EQ(outputPixels.size(), sourcePixels.size());
+      // Central solid patches avoid chroma-edge/scaler/kernel differences.
+      for (const int offset : {90 * 320 + 160, 320 * 180 + 45 * 160 + 80,
+                               320 * 180 * 5 / 4 + 45 * 160 + 80})
+        EXPECT_NEAR(uint8_t(outputPixels[offset]), uint8_t(sourcePixels[offset]), 4);
+      if (mode == ShareExportOptions::Mode::Copy)
+        EXPECT_EQ(videoDigest(tagged), videoDigest(result.path));
+    }
+  }
 }
 
 TEST_F(ShareExportTest, ConvertModeScalesToRequestedHeight) {

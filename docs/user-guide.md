@@ -14,6 +14,23 @@ fails, Trophy reports that save failure without stopping a healthy DVR buffer.
 
 Recordings use **MKV**. To create a broadly compatible MP4, use share export.
 
+### Recording colour
+
+Trophy requests standard SDR sRGB desktop RGB and records BT.709/sRGB
+primaries, the sRGB transfer characteristic, and limited-range BT.601-family
+YUV. A `bt470bg` matrix label is expected: it describes RGB-to-YUV conversion,
+not the display gamut, and is not a claim that the recording is HDR.
+
+These characteristics are carried in the encoded video and recording container.
+Clips and MP4 copies retain them; MP4 conversion preserves the source colour
+description rather than assuming that every older file is sRGB.
+
+Older capture producers may omit colour metadata; Trophy retains its legacy
+sRGB/full-range RGB assumption for those streams. Explicitly incompatible
+colour metadata is rejected rather than silently relabelled. This does not add
+HDR recording or HDR-to-SDR tone mapping. An HDR desktop may already convert
+capture to SDR, depending on the compositor.
+
 ### Audio routing troubleshooter
 
 Open **Settings → Troubleshooters → Audio Routing Troubleshooter → Open Wizard**.

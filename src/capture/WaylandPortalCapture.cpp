@@ -484,6 +484,7 @@ bool WaylandPortalCapture::initialize(const CaptureConfig &config) {
   m_resolutionHeight.store(0);
   m_useDmaBuf = config.useDmaBuf;
   m_dmaBufNegotiated = false;
+  m_colourFormatRejected = false;
   m_offeredModifiers.clear();
   m_buffersResultLogged = false;
 #ifdef HAVE_EGL
@@ -1117,6 +1118,7 @@ void WaylandPortalCapture::applySourceMetadata(const QString &name,
 
 bool WaylandPortalCapture::startPipeWireStream(uint32_t nodeId) {
   ++m_nativeGeneration;
+  m_colourFormatRejected.store(false);
   m_nativeEventsEnabled.store(true);
   pw_init(nullptr, nullptr);
 
@@ -1260,9 +1262,7 @@ bool WaylandPortalCapture::startPipeWireStream(uint32_t nodeId) {
   } else {
     // DMA-BUF disabled by user – always use shared memory
     const spa_pod *params[1];
-    spa_video_info_raw info =
-        SPA_VIDEO_INFO_RAW_INIT(.format = SPA_VIDEO_FORMAT_BGRx);
-    params[0] = spa_format_video_raw_build(&b, SPA_PARAM_EnumFormat, &info);
+    params[0] = buildPipeWireVideoFormat(&b);
 
     int res = pw_stream_connect(m_pw_stream, PW_DIRECTION_INPUT, nodeId,
                                 (pw_stream_flags)(PW_STREAM_FLAG_AUTOCONNECT |
@@ -1326,7 +1326,8 @@ void WaylandPortalCapture::stopPipeWireStream() {
 
 void WaylandPortalCapture::postNativeReady(quint64 generation) {
   QMetaObject::invokeMethod(this, [this, generation] {
-    if (m_nativeEventsEnabled.load() && generation == m_nativeGeneration.load() &&
+    if (m_nativeEventsEnabled.load() && !m_colourFormatRejected.load() &&
+        generation == m_nativeGeneration.load() &&
         !m_retiring.load())
       emit ready();
   }, Qt::QueuedConnection);
@@ -1503,6 +1504,18 @@ void WaylandPortalCapture::on_stream_param_changed(
     const auto *modifier = spa_pod_find_prop(param, nullptr, SPA_FORMAT_VIDEO_modifier);
     if (modifier && (modifier->flags & SPA_POD_PROP_FLAG_DONT_FIXATE))
       return;
+    if (!pipeWireVideoIsSdrRgb(info)) {
+      self->m_colourFormatRejected.store(true);
+      self->postNativeError(
+          QStringLiteral("Capture supplied unsupported colour characteristics; "
+                         "Trophy currently requires SDR sRGB RGB."),
+          generation);
+      return;
+    }
+    qDebug() << "Wayland Portal: SDR RGB colour characteristics (primaries/transfer/matrix/range):"
+             << info.color_primaries << info.transfer_function
+             << info.color_matrix << info.color_range
+             << "(unspecified fields use the legacy sRGB/full-range convention)";
     self->m_dmaBufNegotiated = self->m_useDmaBuf && pipeWireVideoHasModifier(param);
 
     // Store the actual negotiated modifier for use per-frame.
@@ -1592,7 +1605,8 @@ void WaylandPortalCapture::on_stream_process(void *data) {
 
 bool WaylandPortalCapture::processBuffer(pw_buffer *b) {
   auto *self = this;
-  if (!b || !self->m_nativeEventsEnabled.load())
+  if (!b || !self->m_nativeEventsEnabled.load() ||
+      self->m_colourFormatRejected.load())
     return false;
   spa_buffer *buf = b->buffer;
   if (!buf || !buf->datas || buf->n_datas == 0 || !buf->datas[0].chunk ||

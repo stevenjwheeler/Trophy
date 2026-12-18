@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "encoding/VideoColorInfo.h"
 #include <QMap>
 #include <QObject>
 #include <QString>
@@ -36,6 +37,7 @@ struct StreamInfo {
   int width = 0;
   int height = 0;
   int fps = 0;
+  VideoColorInfo color;
 
   // Audio-specific
   int sampleRate = 0;

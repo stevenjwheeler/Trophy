@@ -26,7 +26,9 @@
 #include <gtest/gtest.h>
 
 #include "capture/WaylandPortalCapture.h"
+#include "capture/PipeWireVideoFormat.h"
 #include "PipeWireLeaseFixture.h"
+#include "PipeWireColorFixture.h"
 #include "PortalRestoreTokens.h"
 #include <libdrm/drm_fourcc.h>
 
@@ -385,6 +387,12 @@ protected:
   static void nativeError(WaylandPortalCapture &capture) {
     WaylandPortalCapture::on_stream_state_changed(&capture,
         PW_STREAM_STATE_STREAMING, PW_STREAM_STATE_ERROR, "retired native error");
+  }
+  static void format(WaylandPortalCapture &capture, const spa_pod *value) {
+    WaylandPortalCapture::on_stream_param_changed(&capture, SPA_PARAM_Format, value);
+  }
+  static void queueReady(WaylandPortalCapture &capture, quint64 generation) {
+    capture.postNativeReady(generation);
   }
   static void coreError(WaylandPortalCapture &capture, uint32_t id, int error) {
     WaylandPortalCapture::on_core_error(&capture, id, 0, error, "injected disconnect");
@@ -770,6 +778,42 @@ TEST_F(WaylandPortalCaptureTest, StopAndNewAttemptDiscardPendingClosedNodeCheck)
 
 TEST_F(WaylandPortalCaptureTest, PortalClosureAloneNeverStartsDestructionAttestation) {
   nodeClosureRace(3);
+}
+
+TEST_F(WaylandPortalCaptureTest, ExplicitHdrFormatFailsWithoutPublishingSdrReady) {
+  for (auto transfer : {TrophyTest::spaTransferPq, TrophyTest::spaTransferHlg}) {
+    WaylandPortalCapture capture;
+    simulateCapturing(capture, 7);
+    enableNative(capture, 7);
+    QSignalSpy errors(&capture, &IVideoCaptureSource::captureError);
+    QSignalSpy ready(&capture, &IVideoCaptureSource::ready);
+    uint8_t storage[512];
+    auto builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
+    spa_video_info_raw info{};
+    info.format = SPA_VIDEO_FORMAT_BGRx;
+    info.size = SPA_RECTANGLE(320, 180);
+    info.transfer_function = transfer;
+    const auto *value = spa_format_video_raw_build(&builder, SPA_PARAM_Format, &info);
+    // A valid earlier format may already have queued ready(). Rejection must
+    // fence it immediately, not only once its own queued error is processed.
+    queueReady(capture, 7);
+    format(capture, value);
+    ASSERT_TRUE(waitUntil([&] { return errors.size() == 1; }));
+    EXPECT_TRUE(errors[0][0].toString().contains("colour characteristics"));
+    EXPECT_EQ(ready.size(), 0);
+    EXPECT_FALSE(capture.isCapturing());
+    EXPECT_TRUE(retiring(capture));
+    capture.stopCapture();
+    CaptureConfig config;
+    config.useDmaBuf = false;
+    ASSERT_TRUE(capture.initialize(config));
+    simulateCapturing(capture, 12);
+    enableNative(capture, 12);
+    queueReady(capture, 12);
+    ASSERT_TRUE(waitUntil([&] { return ready.size() == 1; }));
+    EXPECT_EQ(errors.size(), 1);
+    capture.stopCapture();
+  }
 }
 
 TEST_F(WaylandPortalCaptureTest, NativeCoreAndStreamLossRetireOnceButObjectErrorsDoNot) {

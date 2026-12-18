@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 #include <spa/pod/filter.h>
 #include "capture/PipeWireVideoFormat.h"
+#include "PipeWireColorFixture.h"
 
 using namespace TrophyBackend;
 
@@ -63,6 +64,63 @@ TEST(PipeWireVideoFormatTest, DrmXrgbUsesBgrxAndProducerFixation) {
   EXPECT_EQ(static_cast<uint64_t>(values[1]), modifiers[0]);
   EXPECT_EQ(values[2], 0);
   EXPECT_EQ(pipeWireVideoBufferTypes(format, true), 1u << SPA_DATA_DmaBuf);
+}
+
+TEST(PipeWireVideoFormatTest, BothTransportsRequestFullRangeSrgbWithBt709Primaries) {
+  for (bool dma : {false, true}) {
+    uint8_t storage[4096];
+    auto builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
+    const auto *format = buildPipeWireVideoFormat(
+        &builder, dma ? std::vector<uint64_t>{0} : std::vector<uint64_t>{});
+    spa_video_info_raw info{};
+    ASSERT_GE(spa_format_video_raw_parse(format, &info), 0);
+    EXPECT_EQ(info.color_primaries, SPA_VIDEO_COLOR_PRIMARIES_BT709);
+    EXPECT_EQ(info.transfer_function, SPA_VIDEO_TRANSFER_SRGB);
+    EXPECT_EQ(info.color_matrix, SPA_VIDEO_COLOR_MATRIX_RGB);
+    EXPECT_EQ(info.color_range, SPA_VIDEO_COLOR_RANGE_0_255);
+    EXPECT_TRUE(pipeWireVideoIsSdrRgb(info));
+  }
+}
+
+TEST(PipeWireVideoFormatTest, LegacyUntaggedRgbStillMatchesWithoutAcceptingExplicitHdr) {
+  uint8_t storage[4096];
+  auto builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
+  const auto *consumer = buildPipeWireVideoFormat(&builder);
+  const auto *legacy = static_cast<const spa_pod *>(spa_pod_builder_add_object(
+      &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_Format,
+      SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+      SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
+      SPA_FORMAT_VIDEO_format, SPA_POD_Id(SPA_VIDEO_FORMAT_BGRx)));
+  uint8_t filtered[4096];
+  auto filterBuilder = SPA_POD_BUILDER_INIT(filtered, sizeof(filtered));
+  spa_pod *result = nullptr;
+  ASSERT_EQ(spa_pod_filter(&filterBuilder, &result, legacy, consumer), 0);
+  spa_video_info_raw info{};
+  ASSERT_GE(spa_format_video_raw_parse(legacy, &info), 0);
+  EXPECT_TRUE(pipeWireVideoIsSdrRgb(info));
+  for (auto transfer : {TrophyTest::spaTransferPq,
+                        TrophyTest::spaTransferHlg,
+                        SPA_VIDEO_TRANSFER_GAMMA10}) {
+    info.transfer_function = transfer;
+    EXPECT_FALSE(pipeWireVideoIsSdrRgb(info));
+  }
+  info = {};
+  info.format = SPA_VIDEO_FORMAT_BGRx;
+  info.color_primaries = SPA_VIDEO_COLOR_PRIMARIES_BT2020;
+  EXPECT_FALSE(pipeWireVideoIsSdrRgb(info));
+  info = {};
+  info.format = SPA_VIDEO_FORMAT_BGRx;
+  info.color_range = SPA_VIDEO_COLOR_RANGE_16_235;
+  EXPECT_FALSE(pipeWireVideoIsSdrRgb(info));
+  info = {};
+  info.format = SPA_VIDEO_FORMAT_BGRx;
+  info.color_matrix = SPA_VIDEO_COLOR_MATRIX_BT709;
+  EXPECT_FALSE(pipeWireVideoIsSdrRgb(info));
+  info = {};
+  info.format = SPA_VIDEO_FORMAT_BGRx;
+  EXPECT_TRUE(pipeWireVideoIsSdrRgb(info));
+  info.format = SPA_VIDEO_FORMAT_NV12;
+  EXPECT_FALSE(pipeWireVideoIsSdrRgb(info));
 }
 
 TEST(PipeWireVideoFormatTest, NoEglCapabilitiesMeansSharedMemoryOnly) {
