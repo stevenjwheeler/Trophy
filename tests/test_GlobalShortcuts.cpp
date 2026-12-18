@@ -105,6 +105,7 @@ TEST_F(GlobalShortcutTest, DisabledManagerSwallowsActivations) {
   QSignalSpy toggleSpy(&mgr,
                        &GlobalShortcutManager::toggleRecordingRequested);
   QSignalSpy clipSpy(&mgr, &GlobalShortcutManager::saveClipRequested);
+  QSignalSpy secondClipSpy(&mgr, &GlobalShortcutManager::saveSecondClipRequested);
 
   QSignalSpy enabledSpy(&mgr, &GlobalShortcutManager::enabledChanged);
   mgr.setEnabled(false);
@@ -115,19 +116,24 @@ TEST_F(GlobalShortcutTest, DisabledManagerSwallowsActivations) {
 
   mgr.simulateActivation("toggle-recording");
   mgr.simulateActivation("save-clip");
+  mgr.simulateActivation("save-second-clip");
   EXPECT_EQ(toggleSpy.count(), 0);
   EXPECT_EQ(clipSpy.count(), 0);
+  EXPECT_EQ(secondClipSpy.count(), 0);
 
   mgr.setEnabled(true);
   mgr.simulateActivation("toggle-recording");
   mgr.simulateActivation("save-clip");
   EXPECT_EQ(toggleSpy.count(), 1);
   EXPECT_EQ(clipSpy.count(), 1);
+  mgr.simulateActivation("save-second-clip");
+  EXPECT_EQ(secondClipSpy.count(), 1);
+  EXPECT_EQ(clipSpy.count(), 1);
 }
 
 TEST_F(GlobalShortcutTest, CatalogueUsesOneSharedClipBookmarkKey) {
   const auto defs = GlobalShortcutManager::shortcutDefinitions();
-  ASSERT_EQ(defs.size(), 2);
+  ASSERT_EQ(defs.size(), 3);
   EXPECT_EQ(defs[0].id, "toggle-recording");
   EXPECT_EQ(defs[0].options.value("preferred_trigger").toString(), "F9");
   EXPECT_FALSE(
@@ -135,6 +141,8 @@ TEST_F(GlobalShortcutTest, CatalogueUsesOneSharedClipBookmarkKey) {
   EXPECT_EQ(defs[1].id, "save-clip");
   EXPECT_EQ(defs[1].options.value("preferred_trigger").toString(), "F10");
   EXPECT_TRUE(defs[1].options.value("description").toString().contains("bookmark"));
+  EXPECT_EQ(defs[2].id, "save-second-clip");
+  EXPECT_FALSE(defs[2].options.contains("preferred_trigger"));
 }
 
 TEST_F(GlobalShortcutTest, RetiredStandaloneBookmarkIdIsIgnored) {

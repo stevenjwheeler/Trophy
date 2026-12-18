@@ -9,6 +9,7 @@
 #include "encoding/IEncoder.h"
 #include "muxing/IMuxer.h"
 #include "library/RecordingAnnotations.h"
+#include "settings/SettingsManager.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -89,6 +90,12 @@ protected:
     const auto marks = RecordingAnnotations::bookmarks(path);
     ASSERT_EQ(marks.size(), 1);
     EXPECT_EQ(marks[0].toMap()["positionMs"].toLongLong(), 0);
+    app.m_settingsManager = std::make_unique<SettingsManager>();
+    app.m_settingsManager->setSecondClipEnabled(true);
+    manager.m_output->m_position.store(1000);
+    app.requestSecondReplay();
+    EXPECT_EQ(RecordingAnnotations::bookmarks(path).size(), 1);
+    app.m_settingsManager.reset();
     manager.m_state = RecordingManager::RecordingState::Idle;
     app.requestReplay();
     EXPECT_EQ(RecordingAnnotations::bookmarks(path).size(), 1);

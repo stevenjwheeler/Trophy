@@ -256,14 +256,19 @@ QList<PortalShortcut> GlobalShortcutManager::shortcutDefinitions() {
   clip.options["description"] = QCoreApplication::translate(
       "GlobalShortcutManager", "Save a replay clip, or bookmark the current recording");
   clip.options["preferred_trigger"] = QStringLiteral("F10");
-  return {toggle, clip};
+  PortalShortcut secondClip;
+  secondClip.id = QString::fromLatin1(kSaveSecondClipId);
+  secondClip.options["description"] = QCoreApplication::translate(
+      "GlobalShortcutManager", "Save a replay clip at the second length");
+  return {toggle, clip, secondClip};
 }
 
 QVariantMap
 GlobalShortcutManager::boundMap(const QList<PortalShortcut> &shortcuts) {
   QVariantMap bound;
   for (const PortalShortcut &s : shortcuts) {
-    if (s.id == QLatin1String(kToggleRecordingId) || s.id == QLatin1String(kSaveClipId))
+    if (s.id == QLatin1String(kToggleRecordingId) || s.id == QLatin1String(kSaveClipId) ||
+        s.id == QLatin1String(kSaveSecondClipId))
       bound.insert(s.id, s.options.value("trigger_description").toString());
   }
   return bound;
@@ -457,6 +462,8 @@ void GlobalShortcutManager::simulateActivation(const QString &id) {
     emit toggleRecordingRequested();
   } else if (id == QLatin1String(kSaveClipId)) {
     emit saveClipRequested();
+  } else if (id == QLatin1String(kSaveSecondClipId)) {
+    emit saveSecondClipRequested();
   }
 }
 

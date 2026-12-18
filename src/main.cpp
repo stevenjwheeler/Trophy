@@ -121,6 +121,7 @@ int main(int argc, char *argv[]) {
        "Toggle recording on the running instance, then exit."},
       {"save-clip",
        "Save a DVR clip, or bookmark the current full recording, then exit."},
+       {"save-second-clip", "Save a DVR clip at the optional second length, then exit."},
       {"add-bookmark", "Bookmark the current full recording on the running instance, then exit."},
       {"show-window", "Show the running instance's window, then exit."},
       {"updated-from",
@@ -139,8 +140,8 @@ int main(int argc, char *argv[]) {
   // Single-shot remote commands for native compositor keybinds: if an
   // instance is already listening, forward and exit. Otherwise fall
   // through and start normally (the command is dropped).
-  const QStringList remoteCommands = {"toggle-record", "save-clip", "add-bookmark",
-                                      "show-window"};
+  const QStringList remoteCommands = {"toggle-record", "save-clip", "save-second-clip",
+                                      "add-bookmark", "show-window"};
   for (const QString &cmd : remoteCommands) {
     if (parser.isSet(cmd)) {
       if (TrophyBackend::ControlServer::sendCommand(cmd)) {

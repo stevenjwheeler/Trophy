@@ -508,13 +508,17 @@ TEST_F(GlobalShortcutPortalTest, RealCreateBindRemapAndActivation) {
   const auto counts = qdbus_cast<QVariantMap>(reply.arguments().first());
   EXPECT_EQ(counts.value("create").toInt(), 1);
   EXPECT_EQ(counts.value("bind").toInt(), 1);
-  EXPECT_EQ(counts.value("definitions").toInt(), 2);
+  EXPECT_EQ(counts.value("definitions").toInt(), 3);
   control("Activate", {QVariant::fromValue(QDBusObjectPath("/fake/retry"))});
   ASSERT_TRUE(waitUntil([&] { return toggle.count() == 1; }));
+  auto remapped = shortcuts("Ctrl+F8");
+  remapped.append({"save-second-clip", {{"trigger_description", "Ctrl+F7"}}});
   control("Remap", {QVariant::fromValue(QDBusObjectPath("/fake/retry")),
-                     QVariant::fromValue(shortcuts("Ctrl+F8"))});
+                     QVariant::fromValue(remapped)});
   ASSERT_TRUE(waitUntil([&] { return changed.count() == 2; }));
   EXPECT_EQ(manager.boundShortcuts().value("toggle-recording").toString(), "Ctrl+F8");
+  EXPECT_EQ(manager.boundShortcuts().value("save-clip").toString(), "F7");
+  EXPECT_EQ(manager.boundShortcuts().value("save-second-clip").toString(), "Ctrl+F7");
 }
 
 TEST_F(GlobalShortcutPortalTest, BindTimeoutThenRetryRejectsOldResponseAndSessionSignals) {

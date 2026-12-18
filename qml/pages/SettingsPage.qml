@@ -22,6 +22,7 @@ Page {
     property var dmaBufTester: typeof dmaBufTroubleshooter !== "undefined" ? dmaBufTroubleshooter : null // qmllint disable unqualified
     property var storageOutput: typeof storageOutputTroubleshooter !== "undefined" ? storageOutputTroubleshooter : null // qmllint disable unqualified
     property var recordingDiagnostics: typeof app !== "undefined" ? app : null // qmllint disable unqualified
+    property var shortcutController: typeof globalShortcuts !== "undefined" ? globalShortcuts : null // qmllint disable unqualified
 
     // Voice choices update from the shared audio registry automatically.
     onVisibleChanged: {
@@ -633,7 +634,7 @@ Page {
                     Layout.row: 2
                     sectionTitle: qsTr("Background Clips")
                     iconSource: "qrc:/icons/scissors.svg"
-                    description: qsTr("Quiet background buffering for instant clips. Changes take effect within a minute.")
+                    description: qsTr("Quiet background buffering for instant clips. Longer clips need time to fill the buffer.")
 
                     SettingRow {
                         label: qsTr("Background Clips")
@@ -650,8 +651,8 @@ Page {
                     }
 
                     SettingStack {
-                        label: qsTr("Clip Buffer Duration")
-                        help: qsTr("How many seconds of recent video are kept for instant clipping.")
+                        label: qsTr("Clip Length")
+                        help: qsTr("How much recent gameplay the Clip / Bookmark shortcut saves when Background Clips is running.")
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -678,6 +679,47 @@ Page {
 
                             ValuePill {
                                 pillText: clipBufferSlider.value.toFixed(0) + " s"
+                            }
+                        }
+                    }
+
+                    SettingStack {
+                        label: qsTr("Second Clip Length")
+                        help: qsTr("Use an optional second shortcut for a different length, such as the last two minutes. Both lengths share one replay buffer. Set the key in Keyboard Shortcuts.")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingMedium
+
+                            TrophySwitch {
+                                Accessible.name: qsTr("Enable second clip length")
+                                checked: root.preferences ? root.preferences.secondClipEnabled === true : false
+                                onToggled: {
+                                    if (root.preferences)
+                                        root.preferences.secondClipEnabled = checked;
+                                }
+                            }
+                            TrophySlider {
+                                id: secondClipSlider
+                                Accessible.name: qsTr("Second clip length in seconds")
+                                Layout.fillWidth: true
+                                enabled: root.preferences ? root.preferences.secondClipEnabled === true : false
+                                opacity: enabled ? 1 : 0.5
+                                from: 5
+                                to: 120
+                                stepSize: 5
+                                value: (root.preferences && root.preferences.secondClipSeconds) || 120
+                                onMoved: {
+                                    if (!pressed && root.preferences)
+                                        root.preferences.secondClipSeconds = value;
+                                }
+                                onPressedChanged: {
+                                    if (!pressed && enabled && root.preferences)
+                                        root.preferences.secondClipSeconds = value;
+                                }
+                            }
+                            ValuePill {
+                                pillText: secondClipSlider.value.toFixed(0) + " s"
                             }
                         }
                     }
@@ -1342,7 +1384,7 @@ Page {
                               ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError)
                               : ((globalShortcuts && globalShortcuts.bound)
                                  ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.")
-                                 : qsTr("Two keys that work from anywhere: recording toggle and clip/bookmark. The system asks for approval when you turn this on."))
+                                 : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
 
                         TrophySwitch {
                             Layout.alignment: Qt.AlignVCenter
@@ -1371,6 +1413,15 @@ Page {
 
                         ValuePill {
                             pillText: (globalShortcuts && globalShortcuts.boundShortcuts["save-clip"]) || qsTr("Not bound")
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Second clip (global)")
+                        help: qsTr("Enable Second Clip Length in Background Clips. Assign a key with Configure, if your desktop supports it, or bind trophy --save-second-clip in your compositor. This key only saves replays.")
+
+                        ValuePill {
+                            pillText: (root.shortcutController && root.shortcutController.boundShortcuts["save-second-clip"]) || qsTr("Not bound")
                         }
                     }
 

@@ -37,6 +37,7 @@ public slots:
   void stopDvr();
   void setPaused(bool paused);
   void saveReplay();
+  void saveReplay(int seconds);
 signals:
   void captureSelectionFinished();
   void captureAuthorizationChanged();
@@ -81,6 +82,7 @@ private:
     QString error() const override;
     void setAudioHistory(quint64 generation, const QJsonObject &history) override;
     Snapshot snapshot(int seconds) const;
+    void setRetentionSeconds(int seconds);
     QVariantMap health() const;
     void clear();
     static bool persist(const std::shared_ptr<Block> &block);
@@ -97,6 +99,7 @@ private:
     QString m_error;
   };
   void start(const QString &game, bool fresh);
+  void updateBufferRetention();
   void pollSave();
   struct SaveResult {
     bool ok = false;
