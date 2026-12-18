@@ -74,7 +74,7 @@ repository are not published.
 The page includes a canonical URL, Open Graph/social-card metadata, and truthful
 `SoftwareApplication` JSON-LD. No review scores, ratings, or download counts are
 invented; structured data does not guarantee a rich search result. The sitemap
-lists the landing page and the three documentation URLs, not their section anchors.
+lists the homepage, the documentation landing page, and the three guides.
 
 ## Maintaining the page
 
@@ -84,8 +84,7 @@ lists the landing page and the three documentation URLs, not their section ancho
   packages. The output is gitignored: the Pages workflow renders it before
   uploading, and also runs for `docs/**` pushes, so editing a guide republishes
   the site without touching `website/`. Run the script yourself to preview at
-  `http://localhost:8080/docs/getting-started.html`. `/docs/` is a redirect stub
-  to the first guide, because a static host cannot issue a server redirect.
+  `http://localhost:8080/docs/`. The landing page links to all three guides.
 - Page order, titles and summaries live in `PAGES` in `build_docs.py`. Relative
   links between guides are rewritten to the generated pages; links that leave
   `docs/` (`../packaging/`, `../reporters/`, `../README.md`) point at GitHub.

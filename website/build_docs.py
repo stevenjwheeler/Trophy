@@ -35,19 +35,19 @@ PAGES = (
         "source": "docs/getting-started.md",
         "slug": "getting-started",
         "title": "Getting started",
-        "summary": "Install Trophy, check what your system has to provide, and get a first capture.",
+        "summary": "Install Trophy, check desktop compatibility, and make your first recording.",
     },
     {
         "source": "docs/user-guide.md",
         "slug": "user-guide",
         "title": "User guide",
-        "summary": "Recordings, clips, audio, bookmarks, exports, storage and appearance.",
+        "summary": "Record games, save replays, manage audio, and share your best clips.",
     },
     {
         "source": "docs/development.md",
         "slug": "development",
         "title": "Building and contributing",
-        "summary": "Dependencies, building, the test suites, packaging and diagnostics.",
+        "summary": "Build Trophy from source, run the tests, and package a build.",
         "includes": ({"source": "packaging/README.md", "heading": "Packaging and diagnostics"},),
     },
 )
@@ -69,33 +69,24 @@ MARKDOWN_CONFIG = {
     "codehilite": {"guess_lang": False, "css_class": "highlight"},
 }
 
-SITE_NAV = (
-    ("Features", "../#features"),
-    ("Compare", "../#compare"),
-    ("Docs", "./"),
-    ("Download", "../#download"),
-)
-
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · Trophy documentation</title>
-<meta name="description" content="{summary_attr}">
-<link rel="canonical" href="{site}/docs/{slug}.html">
-<meta property="og:title" content="{title} · Trophy documentation">
-<meta property="og:description" content="{summary_attr}">
-<meta property="og:type" content="article">
+<meta name="theme-color" content="#111218">
+<title>{title}</title>
+<meta name="description" content="{summary}">
+<link rel="canonical" href="{url}">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{summary}">
+<meta property="og:type" content="{kind}">
+<link rel="icon" href="../assets/trophy.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../styles.css">
 </head>
 <body class="docs-page">
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="beta-banner">
-  <p><strong>Trophy is now in beta!</strong> Expect frequent updates as we fix bugs and improve compatibility.</p>
-  <p>Found an issue? <a href="https://github.com/stevenjwheeler/Trophy/issues">Please report it on GitHub</a> and help make Trophy better.</p>
-</div>
-<header class="site-header wrap">
+<header class="site-header landing-header wrap">
   <a class="brand" href="../" aria-label="Trophy home"><img src="../assets/trophy.svg" width="34" height="34" alt="">Trophy<span class="brand-tag">GAME RECORDING AND CLIPPING FOR LINUX</span></a>
   <nav aria-label="Main navigation">
     <a href="../#features">Features</a>
@@ -105,6 +96,14 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   </nav>
 </header>
 
+{main}
+
+<footer class="site-footer wrap"><div><a class="brand" href="../"><img src="../assets/trophy.svg" width="28" height="28" alt="">Trophy</a><p>Game recording and clipping for Linux</p></div><nav aria-label="Footer navigation"><a href="https://github.com/stevenjwheeler/Trophy">Source</a><a href="https://github.com/stevenjwheeler/Trophy/issues">Issues</a><a href="https://github.com/stevenjwheeler/Trophy/blob/main/LICENSE.md">GPL-3.0</a></nav></footer>
+</body>
+</html>
+"""
+
+GUIDE_TEMPLATE = """\
 <main id="main" class="wrap docs-layout">
   <aside class="docs-aside">
     <details class="docs-nav-mobile">
@@ -127,34 +126,25 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     {pager}
   </article>
 </main>
-
-<footer class="site-footer wrap"><div><a class="brand" href="../"><img src="../assets/trophy.svg" width="28" height="28" alt="">Trophy</a><p>Game recording and clipping for Linux</p></div><nav aria-label="Footer navigation"><a href="https://github.com/stevenjwheeler/Trophy">Source</a><a href="https://github.com/stevenjwheeler/Trophy/issues">Issues</a><a href="./">Documentation</a><a href="https://github.com/stevenjwheeler/Trophy/blob/main/LICENSE.md">GPL-3.0</a></nav></footer>
-</body>
-</html>
 """
 
-# /docs/ has no page of its own: a static host cannot redirect, so this stub
-# sends visitors to the first guide and keeps the canonical URL there.
-REDIRECT_TEMPLATE = """<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Getting started · Trophy documentation</title>
-<link rel="canonical" href="{site}/docs/{slug}.html">
-<meta http-equiv="refresh" content="0; url={slug}.html">
-<link rel="stylesheet" href="../styles.css">
-</head>
-<body class="docs-page">
-<main id="main" class="wrap docs-redirect">
-  <p class="eyebrow">DOCUMENTATION</p>
+INDEX_TITLE = "Trophy documentation"
+INDEX_SUMMARY = "Guides for installing, using, and building Trophy."
+INDEX_TEMPLATE = """\
+<main id="main" class="wrap docs-index">
   <h1>{title}</h1>
-  <p>Continue to <a href="{slug}.html">{title}</a>.</p>
+  <p class="doc-summary">{summary}</p>
+  <ul class="docs-guides" aria-label="Guides">
+    {guides}
+  </ul>
 </main>
-</body>
-</html>
 """
 
+GUIDE_CARD_TEMPLATE = """\
+<li><a href="{slug}.html">
+      <h2>{title}<span aria-hidden="true">→</span></h2>
+      <p>{summary}</p>
+    </a></li>"""
 
 
 def slug_target(target: str, source: str, current_slug: str) -> str:
@@ -307,25 +297,41 @@ def main() -> int:
 
     for index, page in enumerate(PAGES):
         content, _ = rendered[page["slug"]]
-        document = PAGE_TEMPLATE.format(
+        guide = GUIDE_TEMPLATE.format(
             title=html.escape(page["title"]),
             summary=html.escape(page["summary"]),
-            summary_attr=html.escape(page["summary"], quote=True),
-            slug=page["slug"],
             source=page["source"],
-            site=SITE,
             blob=REPO_BLOB,
             nav_current=nav_html(page, toc_by_slug),
             content=content,
             pager=pager_html(index),
         )
+        document = PAGE_TEMPLATE.format(
+            title=f'{html.escape(page["title"])} · Trophy documentation',
+            summary=html.escape(page["summary"]),
+            url=f'{SITE}/docs/{page["slug"]}.html',
+            kind="article",
+            main=guide,
+        )
         (OUT / f"{page['slug']}.html").write_text(document, encoding="utf-8")
 
-    first = PAGES[0]
-    redirect = REDIRECT_TEMPLATE.format(
-        site=SITE, slug=first["slug"], title=html.escape(first["title"])
+    guides = "\n    ".join(
+        GUIDE_CARD_TEMPLATE.format(
+            slug=page["slug"],
+            title=html.escape(page["title"]),
+            summary=html.escape(page["summary"]),
+        )
+        for page in PAGES
     )
-    (OUT / "index.html").write_text(redirect, encoding="utf-8")
+    index = INDEX_TEMPLATE.format(title=INDEX_TITLE, summary=INDEX_SUMMARY, guides=guides)
+    document = PAGE_TEMPLATE.format(
+        title=INDEX_TITLE,
+        summary=INDEX_SUMMARY,
+        url=f"{SITE}/docs/",
+        kind="website",
+        main=index,
+    )
+    (OUT / "index.html").write_text(document, encoding="utf-8")
 
     for page in PAGES:
         target = OUT / f"{page['slug']}.html"
