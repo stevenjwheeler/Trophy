@@ -332,6 +332,13 @@ TEST_F(StorageOutputTroubleshooterTest,
 
   auto *list = dialog->findChild<QQuickItem *>("storageOutputList");
   ASSERT_NE(list, nullptr);
+  EXPECT_FALSE(list->isVisible());
+  auto *checkOnly = dialog->findChild<QObject *>("refreshStorageOutput");
+  ASSERT_NE(checkOnly, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(checkOnly, "clicked"));
+  EXPECT_FALSE(tester.busy());
+  QTest::qWait(100);
+  EXPECT_TRUE(list->isVisible());
   QStringList itemNames;
   QStringList itemTexts;
   collectItems(list, &itemNames, &itemTexts);
@@ -353,6 +360,8 @@ TEST_F(StorageOutputTroubleshooterTest,
             QStringLiteral("passed"));
   EXPECT_FALSE(tester.busy());
   EXPECT_TRUE(run->property("enabled").toBool());
+  EXPECT_TRUE(list->isVisible());
+  EXPECT_EQ(run->property("text").toString(), QStringLiteral("Test Again"));
   EXPECT_TRUE(warnings.isEmpty()) << warnings.join('\n').toStdString();
   ASSERT_TRUE(QMetaObject::invokeMethod(dialog.get(), "close"));
 }
@@ -383,6 +392,9 @@ TEST_F(StorageOutputTroubleshooterTest,
   ASSERT_NE(title, nullptr);
   ASSERT_NE(actions, nullptr);
   ASSERT_NE(list, nullptr);
+  auto *checkOnly = dialog->findChild<QObject *>("refreshStorageOutput");
+  ASSERT_NE(checkOnly, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(checkOnly, "clicked"));
   EXPECT_EQ(title->property("font").value<QFont>().pixelSize(), 20);
   EXPECT_GE(dialog->property("padding").toDouble(), 16);
 

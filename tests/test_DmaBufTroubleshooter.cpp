@@ -74,6 +74,19 @@ class TroubleshooterUiApp : public QObject {
 public:
   bool no() const { return false; }
   Q_INVOKABLE bool isEncoderAvailable(const QString &) const { return true; }
+  Q_INVOKABLE QVariantList capturePermissionChecks() const {
+    return {QVariantMap{{"title", "ScreenCast portal"}, {"statusText", "Passed"},
+                        {"detail", "ScreenCast version responded."}}};
+  }
+  Q_INVOKABLE void refreshCapturePermissionChecks() { pending = true; }
+  Q_INVOKABLE bool recordingChecksPending(const QString &) const { return pending; }
+  void completeChecks() {
+    pending = false;
+    emit recordingChecksChanged();
+  }
+  bool pending = false;
+signals:
+  void recordingChecksChanged();
 };
 
 namespace {
@@ -196,7 +209,7 @@ protected:
   }
   DmaBufTestEvidence probeFrames(const VideoFrame &frame) {
     DmaBufTroubleshooter::Run run;
-    for (int i = 0; i < 90; ++i) run.frames.push_back(frame);
+    for (int i = 0; i < 90; ++i) run.frames.emplace_back(frame);
     bool complete = false;
     DmaBufTroubleshooter::probe(run, [&] { complete = true; });
     EXPECT_TRUE(complete);
@@ -207,7 +220,7 @@ protected:
     DmaBufTroubleshooter::Run run;
     run.evidence.shmFrames = sawSharedMemory ? 1 : 0;
     for (const auto &frame : frames) {
-      run.frames.push_back(frame);
+      run.frames.emplace_back(frame);
       if (frame.isDmaBuf) ++run.evidence.dmaFrames;
     }
     bool complete = false;
@@ -237,6 +250,15 @@ protected:
   void setReport(const QVariantMap &report) {
     tester.m_result = report;
     emit tester.changed();
+  }
+  QVariantMap encoderResult(const DmaBufTestEvidence &evidence, qint64 queueDrops) {
+    tester.m_mode = "encoder";
+    tester.m_run = std::make_unique<DmaBufTroubleshooter::Run>();
+    tester.m_run->evidence = evidence;
+    tester.m_run->queueDrops = queueDrops;
+    const auto report = tester.guidedResult();
+    tester.m_run.reset();
+    return report;
   }
 };
 
@@ -285,6 +307,92 @@ TEST_F(DmaBufTroubleshooterTest, PortalFailureRetiresAndRetryWorks) {
   EXPECT_TRUE(tester.busy());
   tester.cancel(); settle();
 }
+TEST_F(DmaBufTroubleshooterTest, GuidedCaptureNeedsDeliveredFramesAndNeverRetainsPixels) {
+  tester.startGuided("capture");
+  EXPECT_TRUE(capture->config.windowOnly);
+  EXPECT_FALSE(capture->config.persistPermission);
+  EXPECT_TRUE(capture->config.waylandRestoreToken.isEmpty());
+  expire(); settle();
+  EXPECT_EQ(tester.result()["status"].toString(), "inconclusive");
+
+  tester.startGuided("capture");
+  VideoFrame borrowed{};
+  borrowed.data = reinterpret_cast<const uint8_t *>(uintptr_t(1)); // Must not read pixels.
+  borrowed.stride = 1280;
+  borrowed.height = 240;
+  for (int i = 0; i < 3; ++i) capture->callback(borrowed);
+  EXPECT_TRUE(queueEmpty());
+  expire(); settle();
+  EXPECT_EQ(tester.result()["status"].toString(), "passed");
+  EXPECT_EQ(tester.result()["details"].toString(), "Frames delivered: 3");
+}
+TEST_F(DmaBufTroubleshooterTest, GuidedAudioWaitsForUserAndSharesTheExclusiveCapture) {
+  SettingsManager settings;
+  tester.setSettings(&settings);
+  tester.checkAudio(); // Cannot start without an authorized test capture.
+  EXPECT_FALSE(tester.busy());
+  tester.startGuided("audio");
+  ASSERT_TRUE(tester.audioReady());
+  EXPECT_TRUE(capture->config.windowOnly);
+  auto *original = capture;
+  tester.start();
+  EXPECT_EQ(capture, original);
+  tester.setAvailable(false);
+  settle();
+  EXPECT_FALSE(tester.audioReady());
+  EXPECT_EQ(tester.result()["status"].toString(), "cancelled");
+}
+TEST_F(DmaBufTroubleshooterTest, GuidedEncoderVerifiesSoftwareWithBorrowedSharedMemoryFrames) {
+  if (!EncoderFactory::isAvailable(IEncoder::EncoderType::Software_x264))
+    GTEST_SKIP() << "x264 unavailable";
+  SettingsManager settings;
+  settings.setEncoder("x264");
+  settings.setVideoResolution("320x240");
+  settings.setFps(30);
+  settings.setUseDmaBuf(false);
+  tester.setSettings(&settings);
+  tester.startGuided("encoder");
+  ASSERT_TRUE(tester.busy());
+  EXPECT_TRUE(capture->config.windowOnly);
+  EXPECT_FALSE(capture->config.useDmaBuf);
+  EXPECT_FALSE(capture->config.persistPermission);
+  std::vector<uint8_t> pixels(320 * 240 * 4, 96);
+  VideoFrame frame{};
+  frame.data = pixels.data();
+  frame.width = 320;
+  frame.height = 240;
+  frame.stride = 320 * 4;
+  frame.pixelFormat = AV_PIX_FMT_BGR0;
+  for (int i = 0; i < 6; ++i) {
+    frame.timestamp = i * 34000;
+    capture->callback(frame);
+    QTest::qWait(100);
+  }
+  expire(); settle();
+  const auto result = tester.result();
+  EXPECT_EQ(result.value("status").toString(), "passed") << result.value("summary").toString().toStdString();
+  EXPECT_TRUE(result.value("details").toString().contains("6 / 6 / 6"))
+      << result.value("details").toString().toStdString();
+}
+TEST_F(DmaBufTroubleshooterTest, GuidedEncoderDistinguishesTestQueueSkipsFromEncoderFailures) {
+  DmaBufTestEvidence evidence;
+  evidence.dmaFrames = 374;
+  evidence.accepted = evidence.decoded = 360;
+  const auto result = encoderResult(evidence, 4);
+  EXPECT_EQ(result.value("status").toString(), "passed");
+  EXPECT_TRUE(result.value("details").toString().contains("Skipped by the test queue: 4"));
+  EXPECT_TRUE(result.value("details").toString().contains("Encoder drops: 0"));
+
+  --evidence.decoded;
+  EXPECT_EQ(encoderResult(evidence, 4).value("status").toString(), "failed");
+  ++evidence.decoded;
+  ++evidence.dropped;
+  EXPECT_EQ(encoderResult(evidence, 4).value("status").toString(), "failed");
+
+  evidence.dropped = 0;
+  evidence.accepted = evidence.decoded = 2;
+  EXPECT_EQ(encoderResult(evidence, 4).value("status").toString(), "inconclusive");
+}
 TEST_F(DmaBufTroubleshooterTest, OldWorkerCompletionCannotStopRetry) {
   tester.start();
   const auto old = generation();
@@ -302,14 +410,20 @@ TEST_F(DmaBufTroubleshooterTest, DestructionSettlesOwnedWorker) {
 
 TEST_F(DmaBufTroubleshooterTest, FailedImportsNeverFlushAnUnusedEncoder) {
   if (!avcodec_find_encoder_by_name("libx264")) GTEST_SKIP() << "libx264 unavailable";
+  QTemporaryFile buffer;
+  ASSERT_TRUE(buffer.open());
+  ASSERT_TRUE(buffer.resize(32768));
   for (bool sawSharedMemory : {false, true}) {
     SCOPED_TRACE(sawSharedMemory);
     VideoFrame rejected{};
     rejected.width = rejected.height = 64;
     rejected.pixelFormat = AV_PIX_FMT_BGR0;
     rejected.isDmaBuf = true;
-    // Deliberately unretainable input: the real encoder rejects it before
-    // codec submission, just as a failed hardware import does.
+    // Retainable in the test queue, but the software encoder rejects the
+    // multi-plane layout before codec submission.
+    rejected.dmaBufPlanes.count = 2;
+    rejected.dmaBufPlanes.planes[0] = {buffer.handle(), 256, 0, 32768};
+    rejected.dmaBufPlanes.planes[1] = {buffer.handle(), 256, 16384, 32768};
     ProbeCalls calls;
     const auto evidence = probeControlled({rejected, rejected}, sawSharedMemory, calls);
     EXPECT_EQ(calls.inputs, 2);
@@ -521,6 +635,36 @@ TEST_F(DmaBufTroubleshooterTest, SettingsSectionNavigationOpensWizardAndTracksCa
   EXPECT_TRUE(tester.busy());
   ASSERT_TRUE(QMetaObject::invokeMethod(wizard, "close"));
   settle();
+  auto *guidedOpen = page->findChild<QObject *>("openCapturePermissionTroubleshooter");
+  auto *guidedWizard = page->findChild<QObject *>("capturePermissionWizard");
+  ASSERT_NE(guidedOpen, nullptr);
+  ASSERT_NE(guidedWizard, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(guidedOpen, "clicked"));
+  QTest::qWait(250);
+  auto *guidedStart = guidedWizard->findChild<QObject *>("startGuidedTest");
+  ASSERT_NE(guidedStart, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(guidedStart, "clicked"));
+  EXPECT_TRUE(tester.busy());
+  EXPECT_EQ(tester.testMode(), "capture");
+  auto *resultPanel = guidedWizard->findChild<QObject *>("troubleshooterResultPanel");
+  ASSERT_NE(resultPanel, nullptr);
+  EXPECT_FALSE(resultPanel->property("visible").toBool());
+  VideoFrame frame{};
+  for (int i = 0; i < 3; ++i)
+    capture->callback(frame);
+  expire();
+  settle();
+  EXPECT_FALSE(resultPanel->property("visible").toBool());
+  app.completeChecks();
+  EXPECT_TRUE(resultPanel->property("visible").toBool());
+  EXPECT_EQ(tester.result()["status"].toString(), "passed");
+  EXPECT_EQ(guidedWizard->property("checks").toList().size(), 1);
+  EXPECT_EQ(guidedStart->property("text").toString(), QStringLiteral("Test Again"));
+  ASSERT_TRUE(QMetaObject::invokeMethod(guidedStart, "clicked"));
+  EXPECT_FALSE(resultPanel->property("visible").toBool());
+  ASSERT_TRUE(QMetaObject::invokeMethod(guidedWizard, "close"));
+  settle();
+  EXPECT_EQ(tester.result()["status"].toString(), "cancelled");
   EXPECT_TRUE(warnings.isEmpty()) << warnings.join('\n').toStdString();
 }
 TEST_F(DmaBufTroubleshooterTest, SectionChevronStaysAtFarEdgeWithOrWithoutDescription) {

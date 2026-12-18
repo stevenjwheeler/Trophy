@@ -285,6 +285,11 @@ TEST(GameLibraryInspectorUiTest, ShowsEveryFieldWithoutLauncherGrouping) {
 
   auto *list = dialog->findChild<QObject *>("gameLibraryInspectorList");
   ASSERT_NE(list, nullptr);
+  EXPECT_EQ(list->property("count").toInt(), 0);
+  auto *inspect = dialog->findChild<QObject *>("inspectGameLibrary");
+  ASSERT_NE(inspect, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(inspect, "clicked"));
+  QTest::qWait(100);
   EXPECT_EQ(list->property("count").toInt(), 2);
   EXPECT_EQ(collectTexts(list, "gameLibraryInspectorEntryName"),
             QStringList({"Deadlock", "Nucleares"}));
@@ -349,6 +354,10 @@ TEST(GameLibraryInspectorUiTest, ReportsScanStateAndIsReadOnly) {
   EXPECT_EQ(summary->property("text").toString(), QStringLiteral("Scanning launcher metadata…"));
   auto *busy = dialog->findChild<QObject *>("gameLibraryInspectorBusy");
   ASSERT_NE(busy, nullptr);
+  EXPECT_FALSE(busy->property("running").toBool());
+  auto *inspect = dialog->findChild<QObject *>("inspectGameLibrary");
+  ASSERT_NE(inspect, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(inspect, "clicked"));
   EXPECT_TRUE(busy->property("running").toBool());
 
   inspector.setScanning(false);
@@ -361,12 +370,12 @@ TEST(GameLibraryInspectorUiTest, ReportsScanStateAndIsReadOnly) {
             QStringLiteral(
                 "2 games in the internal library catalogue (3 metadata entries merged)"));
 
-  // The wizard is read-only: exactly one action button, and it only closes.
+  // Inspection only reveals the existing catalogue and never starts a scan.
   auto *actions = dialog->findChild<QObject *>("gameLibraryInspectorActions");
   ASSERT_NE(actions, nullptr);
   QStringList buttons;
   for (const auto *child : actions->findChildren<QObject *>())
-    if (child->inherits("QQuickAbstractButton"))
+    if (child->inherits("QQuickAbstractButton") && child->property("visible").toBool())
       buttons << child->property("text").toString();
   EXPECT_EQ(buttons, QStringList({"Close"}));
   EXPECT_EQ(dialog->findChild<QObject *>("rescanGameLibrariesButton"), nullptr);
@@ -416,6 +425,9 @@ TEST(GameLibraryInspectorUiTest, FitsAndScrollsOnSmallWindows) {
   ASSERT_NE(title, nullptr);
   ASSERT_NE(close, nullptr);
   ASSERT_NE(list, nullptr);
+  auto *inspect = dialog->findChild<QObject *>("inspectGameLibrary");
+  ASSERT_NE(inspect, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(inspect, "clicked"));
   for (const auto &size : {QSize(800, 800), QSize(520, 360)}) {
     window.resize(size);
     QTest::qWait(300);
@@ -520,6 +532,9 @@ TEST(GameLibraryInspectorUiTest, SettingsSectionOpensInspector) {
   ASSERT_NE(wizard, nullptr);
   EXPECT_TRUE(wizard->property("visible").toBool());
   EXPECT_EQ(wizard->property("inspector").value<QObject *>(), &inspector);
+  auto *inspect = wizard->findChild<QObject *>("inspectGameLibrary");
+  ASSERT_NE(inspect, nullptr);
+  ASSERT_TRUE(QMetaObject::invokeMethod(inspect, "clicked"));
   auto *summary = wizard->findChild<QObject *>("gameLibraryInspectorSummary");
   ASSERT_NE(summary, nullptr);
   EXPECT_EQ(summary->property("text").toString(),

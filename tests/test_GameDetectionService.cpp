@@ -16,6 +16,9 @@
 #include <QSettings>
 #include <QScopeGuard>
 #include <QSaveFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <functional>
 #include <cerrno>
 #include <gtest/gtest.h>
@@ -355,6 +358,87 @@ TEST_F(GameDetectionServiceTest, SharedItchInstallationAliasesProduceOneUnapprov
   other.installation = {other.productId, other.directory, ""};
   publishCatalogue(service, {first, alias, other});
   EXPECT_EQ(model->matchingGameCount(), 2);
+}
+
+TEST_F(GameDetectionServiceTest, HumbleAliasesGroupUnderHeroicWithoutGrantingApproval) {
+  GameDetectionService service;
+  LauncherGame game{0, "humble-group Game", "/humble-group", "/humble-group/game",
+                    {}, false, {"Heroic (Humble Bundle)"}};
+  game.productId = "humble:product";
+  game.installation = {game.productId, game.directory, ""};
+  auto alias = game;
+  alias.executable = "/humble-group/alias";
+  publishCatalogue(service, {game, alias});
+  auto *model = qobject_cast<GameListFilterModel *>(service.gamesModel());
+  ASSERT_NE(model, nullptr);
+  model->setFilterText("humble-group");
+  ASSERT_EQ(model->matchingGameCount(), 1);
+  EXPECT_EQ(model->index(0, 0).data(GameListModel::SectionRole).toString(), "Heroic");
+  EXPECT_FALSE(model->index(0, 0).data(GameListModel::HasTokenRole).toBool());
+  EXPECT_FALSE(service.whitelist().contains("exe:/humble-group/game"));
+  const auto p = process(434343, game.executable);
+  apply(service, {{p.pid, p}});
+  EXPECT_EQ(service.currentGameSource(), "Heroic (Humble Bundle)");
+  publishCatalogue(service, {});
+  apply(service, {});
+  // Playing leaves a recent-game row independently of the installed catalogue.
+  setRecentGames(service, {});
+  EXPECT_EQ(model->matchingGameCount(), 0);
+}
+
+TEST_F(GameDetectionServiceTest, HumbleMetadataWatchesRefreshInventoryAcrossInstallAndUninstall) {
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  const auto config = root.path() + "/config";
+  const auto heroic = config + "/heroic";
+  const auto directory = root.path() + "/game";
+  ASSERT_TRUE(QDir().mkpath(heroic));
+  ASSERT_TRUE(QDir().mkpath(directory));
+  writeFile(heroic + "/config.json", "{}");
+  const auto executable = directory + "/native";
+  writeFile(executable, "\x7f""ELFfixture");
+  const auto discover = [&] {
+    return LauncherLibrary::discover(root.path(), config, root.path() + "/data");
+  };
+  GameDetectionService service;
+  auto *model = qobject_cast<GameListFilterModel *>(service.gamesModel());
+  ASSERT_NE(model, nullptr);
+  model->setFilterText("humble-watch");
+  readyLibraries(service, discover().watchPaths);
+  ASSERT_TRUE(QDir().mkpath(heroic + "/humble_bundle_installed"));
+  ASSERT_TRUE(QDir().mkpath(heroic + "/store_cache"));
+  const auto installed = heroic + "/humble_bundle_installed/config.json";
+  const auto library = heroic + "/store_cache/humble_bundle_library.json";
+  writeFile(installed, QJsonDocument(QJsonObject{{"installed", QJsonArray{
+      QJsonObject{{"app_name", "product"}, {"install_path", directory},
+          {"platform", "linux"}, {"executable", executable}}}}}).toJson());
+  const auto cache = [](const QString &title) {
+    return QJsonDocument(QJsonObject{{"games", QJsonArray{
+        QJsonObject{{"app_name", "product"}, {"title", title}}}}}).toJson();
+  };
+  writeFile(library, cache("humble-watch Game"));
+  ASSERT_TRUE(waitFor([&] { return service.librariesScanning(); }));
+  auto result = discover();
+  publishCatalogue(service, result.games);
+  ASSERT_EQ(model->matchingGameCount(), 1);
+  EXPECT_EQ(model->index(0, 0).data(GameListModel::SectionRole).toString(), "Heroic");
+  readyLibraries(service, result.watchPaths);
+  // Heroic/electron-store replaces JSON files atomically.
+  QSaveFile replacement(library);
+  ASSERT_TRUE(replacement.open(QIODevice::WriteOnly));
+  const auto contents = cache("humble-watch Renamed");
+  ASSERT_EQ(replacement.write(contents), contents.size());
+  ASSERT_TRUE(replacement.commit());
+  ASSERT_TRUE(waitFor([&] { return service.librariesScanning(); }));
+  result = discover();
+  publishCatalogue(service, result.games);
+  EXPECT_EQ(model->index(0, 0).data(GameListModel::DisplayRole).toString(), "humble-watch Renamed");
+  readyLibraries(service, result.watchPaths);
+  ASSERT_TRUE(QFile::remove(installed));
+  ASSERT_TRUE(waitFor([&] { return service.librariesScanning(); }));
+  publishCatalogue(service, discover().games);
+  EXPECT_EQ(model->matchingGameCount(), 0);
+  service.stop();
 }
 
 TEST_F(GameDetectionServiceTest, InstallerAndAccessibilityHelpersAreReadOnlyDefaultExclusions) {

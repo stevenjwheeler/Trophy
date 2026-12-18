@@ -139,6 +139,13 @@ public:
   Q_INVOKABLE bool restartTrophy();
   Q_INVOKABLE void openUpdateDialog();
   Q_INVOKABLE QVariantMap captureHealth() const;
+  Q_INVOKABLE QVariantList audioRoutingChecks() const;
+  Q_INVOKABLE QVariantList capturePermissionChecks() const;
+  Q_INVOKABLE QVariantList encoderHealthChecks() const;
+  Q_INVOKABLE bool recordingChecksPending(const QString &mode) const;
+  Q_INVOKABLE void refreshAudioRoutingChecks();
+  Q_INVOKABLE void refreshCapturePermissionChecks();
+  Q_INVOKABLE void refreshEncoderHealthChecks();
   // Track mute that follows the active pipeline (the dashboard meters).
   // The recording and the DVR own different mixers; muting only one
   // would silently do nothing half the time, so both are always set and
@@ -171,6 +178,7 @@ public:
   }
 
 signals:
+  void recordingChecksChanged();
   void captureAvailabilityChanged();
   void recordingAvailabilityChanged();
   void recordingStateChanged();
@@ -187,6 +195,10 @@ private:
   bool m_captureAvailable = false;
   bool m_captureAvailabilityPending = false;
   quint64 m_captureAvailabilityGeneration = 0;
+  QVariantMap m_audioDeviceCheck, m_screenCastCheck;
+  QStringList m_encoderCheck;
+  bool m_audioDeviceCheckPending = false, m_screenCastCheckPending = false;
+  bool m_encoderCheckPending = false, m_encoderCheckComplete = false;
   void initializeServices();
   void registerQmlTypes();
   void exposeServicesToQml();

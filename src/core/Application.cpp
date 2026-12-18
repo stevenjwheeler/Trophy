@@ -439,6 +439,7 @@ void Application::initializeServices() {
   m_audioApplicationRegistry->start();
   m_recordingEngine = std::make_shared<RecordingEngine>();
   m_dmaBufTroubleshooter = std::make_unique<DmaBufTroubleshooter>(this);
+  m_dmaBufTroubleshooter->setSettings(m_settingsManager.get());
   m_gameLibraryInspector = std::make_unique<GameLibraryInspector>(this);
   m_gameLibraryInspector->setDetectionService(m_gameDetector.get());
   connect(m_recordingEngine.get(), &RecordingEngine::stateChanged, this, [this] {

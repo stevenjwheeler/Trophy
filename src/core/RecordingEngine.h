@@ -18,6 +18,7 @@ class EnginePacketMuxer;
 class RecordingSession;
 class IEncoder;
 class IMuxer;
+class DmaBufTroubleshooter;
 
 // One demand-driven recording producer. Outputs are opaque encoded-packet
 // consumers; no pipeline or native-resource handles cross this boundary.
@@ -44,6 +45,8 @@ public:
   bool captureResumeRequired() const;
   QString currentGame() const;
   QVariantMap captureHealth() const;
+  QString lastCaptureIssue() const { return m_lastCaptureIssue; }
+  QString lastEncoderIssue() const { return m_lastEncoderIssue; }
   uint capturedSteamAppId() const;
   std::shared_ptr<CaptureLifecycle::Authorization> captureAuthorization() const;
   void setCaptureAuthorization(std::shared_ptr<CaptureLifecycle::Authorization> authorization);
@@ -69,6 +72,7 @@ signals:
   void restoreAuthNeeded(quint64 output, const QString &game, const QString &identity);
 private:
   friend class EnginePacketMuxer;
+  friend class DmaBufTroubleshooter;
   friend struct RecordingEngineTestAccess;
   friend class ApplicationAuthorizePromptTest;
   struct Shared;
@@ -122,6 +126,8 @@ private:
   static AudioRouting planAudioRouting(const AudioPreparation &input);
   static AudioRouting configureAudio(AudioMixer *mixer, const AudioPreparation &input);
   std::unique_ptr<IEncoder> createEncoder();
+  static EncoderConfig encoderConfiguration(const SettingsManager &settings,
+                                            const QSize &nativeSize, bool &usesNativeSize);
   bool startCapture(bool windowOnly, const QString &restoreToken);
   void beginAudioPreparation();
   void completePipelineAndStart();
@@ -145,6 +151,7 @@ private:
   std::function<bool()> m_pipelineBuilder;
   std::function<std::unique_ptr<IMuxer>()> m_muxerFactory;
   QString m_captureGameName, m_pendingCaptureError;
+  QString m_lastCaptureIssue, m_lastEncoderIssue;
   QElapsedTimer m_captureEndGrace;
   int m_captureEndGraceMs = 5000, m_recoveryDelayMs = 1500;
   bool m_captureRecoveryPending = false;
