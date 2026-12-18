@@ -13,6 +13,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <algorithm>
 #include <cmath>
 #include <QStandardPaths>
 
@@ -91,6 +92,8 @@ void SettingsManager::load() {
   m_useVBR = video["useVBR"].toBool(true);
   m_useDmaBuf = video["useDmaBuf"].toBool(true);
   m_clipBufferSeconds = video["clipBufferSeconds"].toInt(30);
+  m_secondClipEnabled = video["secondClipEnabled"].toBool(false);
+  m_secondClipSeconds = std::clamp(video["secondClipSeconds"].toInt(120), 5, 120);
 
   // Load audio settings
   QJsonObject audio = root["audio"].toObject();
@@ -198,6 +201,8 @@ void SettingsManager::load() {
   emit useVBRChanged();
   emit useDmaBufChanged();
   emit clipBufferSecondsChanged();
+  emit secondClipEnabledChanged();
+  emit secondClipSecondsChanged();
   emit autoResolutionChanged();
   emit audioModeChanged();
   emit gameAudioDeviceChanged();
@@ -258,6 +263,8 @@ void SettingsManager::save() {
   video["useVBR"] = m_useVBR;
   video["useDmaBuf"] = m_useDmaBuf;
   video["clipBufferSeconds"] = m_clipBufferSeconds;
+  video["secondClipEnabled"] = m_secondClipEnabled;
+  video["secondClipSeconds"] = m_secondClipSeconds;
   root["video"] = video;
 
   // Audio settings
@@ -356,6 +363,8 @@ void SettingsManager::resetToDefaults() {
   emit useVBRChanged();
   emit useDmaBufChanged();
   emit clipBufferSecondsChanged();
+  emit secondClipEnabledChanged();
+  emit secondClipSecondsChanged();
   emit autoResolutionChanged();
 
   emit audioModeChanged();
@@ -403,6 +412,8 @@ void SettingsManager::loadDefaults() {
   m_useVBR = true;
   m_useDmaBuf = true;
   m_clipBufferSeconds = 30;
+  m_secondClipEnabled = false;
+  m_secondClipSeconds = 120;
 
   // Audio
   m_audioMode = "game";
@@ -824,6 +835,25 @@ void SettingsManager::setClipBufferSeconds(int seconds) {
     save();
     emit clipBufferSecondsChanged();
   }
+}
+
+void SettingsManager::setSecondClipEnabled(bool enabled) {
+  if (m_secondClipEnabled == enabled) return;
+  m_secondClipEnabled = enabled;
+  save();
+  emit secondClipEnabledChanged();
+}
+
+void SettingsManager::setSecondClipSeconds(int seconds) {
+  seconds = std::clamp(seconds, 5, 120);
+  if (m_secondClipSeconds == seconds) return;
+  m_secondClipSeconds = seconds;
+  save();
+  emit secondClipSecondsChanged();
+}
+
+int SettingsManager::replayRetentionSeconds() const {
+  return std::max(m_clipBufferSeconds, m_secondClipEnabled ? m_secondClipSeconds : 1);
 }
 
 QString SettingsManager::getRestoreToken(const QString &key) const {

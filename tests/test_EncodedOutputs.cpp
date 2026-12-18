@@ -168,6 +168,9 @@ protected:
     ASSERT_TRUE(replay.m_buffer->end());
     replay.m_buffer->setAudioHistory(stream.generation, history);
   }
+  QVariantMap currentBufferHealth(ReplayManager &replay) const {
+    return replay.m_buffer->health();
+  }
   std::shared_ptr<RecordingFileOutput> recordingOutput(RecordingManager &manager) {
     return manager.m_output;
   }
@@ -336,6 +339,36 @@ TEST_F(EncodedOutputsTest, ReplayPublishesHistoryBeforeSavedNotification) {
   ASSERT_EQ(saved.size(), 1);
   EXPECT_TRUE(annotatedAtSignal);
   EXPECT_EQ(countFrames(saved[0][0].toString()), int(packets.size()));
+}
+
+TEST_F(EncodedOutputsTest, TwoLengthsSaveDistinctDecodableClipsFromOneBuffer) {
+  SettingsManager settings;
+  settings.setRecordingsPath(directory.path());
+  settings.setClipBufferSeconds(5);
+  ReplayManager replay;
+  replay.setSettingsManager(&settings);
+  encode(160, 96, 480);
+  seedReplay(replay);
+  settings.setSecondClipSeconds(15);
+  settings.setSecondClipEnabled(true);
+  EXPECT_EQ(currentBufferHealth(replay).value("bufferTargetSeconds").toInt(), 15);
+
+  QSignalSpy saved(&replay, &ReplayManager::replaySaved);
+  replay.saveReplay();
+  ASSERT_TRUE(saved.wait(5000));
+  replay.saveReplay(settings.secondClipSeconds());
+  ASSERT_TRUE(saved.wait(5000));
+  ASSERT_EQ(saved.size(), 2);
+  const auto shortPath = saved[0][0].toString();
+  const auto longPath = saved[1][0].toString();
+  EXPECT_NE(shortPath, longPath);
+  EXPECT_NEAR(saved[0][1].toDouble(), 5.0, 1.05);
+  EXPECT_NEAR(saved[1][1].toDouble(), 15.0, 1.05);
+  EXPECT_GT(countFrames(shortPath), 0);
+  EXPECT_GT(countFrames(longPath), countFrames(shortPath));
+
+  settings.setSecondClipEnabled(false);
+  EXPECT_EQ(currentBufferHealth(replay).value("bufferTargetSeconds").toInt(), 5);
 }
 TEST_F(EncodedOutputsTest, StorageFullRefusesReplayWithoutDeletingBufferedPackets) {
   SettingsManager settings;

@@ -268,6 +268,8 @@ private:
   // A launcher/boot window was captured and disappeared before anything was
   // recorded: wait for the window that replaces it and try again.
   void resumeReplayAfterRecording();
+  void requestSecondReplay();
+  void saveBufferedReplay(int seconds);
   // Automatic full recording and DVR wait for owned audio after payload
   // readiness. Silent games retain the bounded desktop-audio fallback.
   QTimer *m_audioWaitTimer = nullptr;

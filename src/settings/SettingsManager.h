@@ -39,6 +39,8 @@ class SettingsManager : public QObject {
   Q_PROPERTY(bool useDmaBuf READ useDmaBuf WRITE setUseDmaBuf NOTIFY
                  useDmaBufChanged)
   Q_PROPERTY(int clipBufferSeconds READ clipBufferSeconds WRITE setClipBufferSeconds NOTIFY clipBufferSecondsChanged)
+  Q_PROPERTY(bool secondClipEnabled READ secondClipEnabled WRITE setSecondClipEnabled NOTIFY secondClipEnabledChanged)
+  Q_PROPERTY(int secondClipSeconds READ secondClipSeconds WRITE setSecondClipSeconds NOTIFY secondClipSecondsChanged)
   Q_PROPERTY(QString resolution READ resolution NOTIFY videoResolutionChanged)
   Q_PROPERTY(int autoResolutionWidth READ autoResolutionWidth NOTIFY autoResolutionChanged)
   Q_PROPERTY(int autoResolutionHeight READ autoResolutionHeight NOTIFY autoResolutionChanged)
@@ -169,6 +171,11 @@ public:
 
   int clipBufferSeconds() const { return m_clipBufferSeconds; }
   void setClipBufferSeconds(int seconds);
+  bool secondClipEnabled() const { return m_secondClipEnabled; }
+  void setSecondClipEnabled(bool enabled);
+  int secondClipSeconds() const { return m_secondClipSeconds; }
+  void setSecondClipSeconds(int seconds);
+  int replayRetentionSeconds() const;
 
   QString resolution() const { return m_videoResolution; }
 
@@ -311,6 +318,8 @@ signals:
   void useVBRChanged();
   void useDmaBufChanged();
   void clipBufferSecondsChanged();
+  void secondClipEnabledChanged();
+  void secondClipSecondsChanged();
   void autoResolutionChanged();
 
   // Audio
@@ -372,6 +381,8 @@ private:
   bool m_useVBR = true;
   bool m_useDmaBuf = true;
   int m_clipBufferSeconds = 30;
+  bool m_secondClipEnabled = false;
+  int m_secondClipSeconds = 120;
   int m_autoResolutionWidth = 0;
   int m_autoResolutionHeight = 0;
 

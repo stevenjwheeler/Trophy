@@ -197,6 +197,11 @@ QVariantMap ReplayManager::Buffer::health() const {
   return {{"bufferTargetSeconds", m_seconds}, {"bufferSeconds", std::min(double(m_seconds), retained)},
           {"retainedVideoSeconds", retained}, {"retainedSegments", int(m_blocks.size())}};
 }
+void ReplayManager::Buffer::setRetentionSeconds(int seconds) {
+  std::lock_guard lock(m_mutex);
+  m_seconds = std::max(1, seconds);
+  // Retire cached files on the next writer pass, not on the owner thread.
+}
 ReplayManager::ReplayManager(QObject *parent)
     : ReplayManager(std::make_shared<RecordingEngine>(), parent) {}
 ReplayManager::ReplayManager(std::shared_ptr<RecordingEngine> engine, QObject *parent)
@@ -253,8 +258,22 @@ ReplayManager::~ReplayManager() {
   if (m_save.valid()) m_save.get();
 }
 void ReplayManager::setSettingsManager(SettingsManager *settings) {
+  if (m_settings) {
+    disconnect(m_settings, &SettingsManager::clipBufferSecondsChanged, this, &ReplayManager::updateBufferRetention);
+    disconnect(m_settings, &SettingsManager::secondClipEnabledChanged, this, &ReplayManager::updateBufferRetention);
+    disconnect(m_settings, &SettingsManager::secondClipSecondsChanged, this, &ReplayManager::updateBufferRetention);
+  }
   m_settings = settings;
   m_engine->setSettingsManager(settings);
+  if (settings) {
+    connect(settings, &SettingsManager::clipBufferSecondsChanged, this, &ReplayManager::updateBufferRetention);
+    connect(settings, &SettingsManager::secondClipEnabledChanged, this, &ReplayManager::updateBufferRetention);
+    connect(settings, &SettingsManager::secondClipSecondsChanged, this, &ReplayManager::updateBufferRetention);
+    updateBufferRetention();
+  }
+}
+void ReplayManager::updateBufferRetention() {
+  if (m_buffer && m_settings) m_buffer->setRetentionSeconds(m_settings->replayRetentionSeconds());
 }
 void ReplayManager::startDvr(const QString &game) { start(game, false); }
 void ReplayManager::start(const QString &game, bool fresh) {
@@ -267,7 +286,7 @@ void ReplayManager::start(const QString &game, bool fresh) {
     }
     return;
   }
-  auto buffer = std::make_shared<Buffer>(m_settings->replayCachePath(), m_settings->clipBufferSeconds());
+  auto buffer = std::make_shared<Buffer>(m_settings->replayCachePath(), m_settings->replayRetentionSeconds());
   const auto id = m_engine->attach(buffer, game, fresh);
   if (!id) return;
   m_id = id;
@@ -303,9 +322,12 @@ QVariantMap ReplayManager::captureHealth() const {
   return result;
 }
 void ReplayManager::saveReplay() {
+  saveReplay(m_settings ? m_settings->clipBufferSeconds() : 1);
+}
+void ReplayManager::saveReplay(int seconds) {
   if (m_save.valid()) return;
   if (!m_buffer || !m_settings) { emit replayFailed(QStringLiteral("Nothing buffered yet.")); return; }
-  const auto snapshot = m_buffer->snapshot(m_settings->clipBufferSeconds());
+  const auto snapshot = m_buffer->snapshot(seconds);
   if (snapshot.pieces.isEmpty()) { emit replayFailed(QStringLiteral("Nothing buffered yet.")); return; }
   if (m_storage) {
     m_storage->refresh();

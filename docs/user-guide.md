@@ -8,6 +8,13 @@ Use **Record** or your recording-toggle shortcut to start a full recording, then
 
 With DVR enabled and ready, the clip shortcut saves recent gameplay from the replay buffer. **During a full recording, that same shortcut creates a bookmark instead**, even if DVR is disabled. Replay length and recording quality are configurable in Settings.
 
+In **Settings → Background Clips**, turn on **Second Clip Length** for an optional
+second replay shortcut (120 seconds by default). Assign it in **Keyboard Shortcuts**
+or bind `trophy --save-second-clip` through your desktop. The two shortcuts share
+one buffer, sized for the longer enabled length. After enabling it or increasing
+a length, wait for enough gameplay to accumulate; clips can only include what
+has been buffered. The second shortcut does nothing during a full recording.
+
 Saving a DVR clip keeps the current capture, encoder and audio running. The save
 may briefly wait for a keyframe and segment finalization. If preparing the clip
 fails, Trophy reports that save failure without stopping a healthy DVR buffer.
