@@ -71,10 +71,9 @@ MARKDOWN_CONFIG = {
 
 SITE_NAV = (
     ("Features", "../#features"),
-    ("Shortcuts", "../#shortcuts"),
-    ("Themes", "../#themes"),
-    ("Compatibility", "../#desktop"),
+    ("Compare", "../#compare"),
     ("Docs", "./"),
+    ("Download", "../#download"),
 )
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
@@ -100,11 +99,9 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   <a class="brand" href="../" aria-label="Trophy home"><img src="../assets/trophy.svg" width="34" height="34" alt="">Trophy<span class="brand-tag">GAME RECORDING AND CLIPPING FOR LINUX</span></a>
   <nav aria-label="Main navigation">
     <a href="../#features">Features</a>
-    <a href="../#shortcuts">Shortcuts</a>
-    <a href="../#themes">Themes</a>
-    <a href="../#desktop">Compatibility</a>
+    <a href="../#compare">Compare</a>
     <a href="./" aria-current="true">Docs</a>
-    <a class="nav-source" href="https://github.com/stevenjwheeler/Trophy">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="nav-source" href="../#download">Download</a>
   </nav>
 </header>
 

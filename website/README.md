@@ -1,8 +1,8 @@
 # Trophy website
 
 A dependency-free, static GitHub Pages site. `index.html`, `styles.css`,
-`headline.js`, `screenshots.js`, `downloads.js`, `assets/`, `robots.txt`, `sitemap.xml`, and `CNAME`
-make up the site. Small scripts randomize the headline, enlarge screenshots, and show AppImage launch help;
+`screenshots.js`, `downloads.js`, `assets/`, `robots.txt`, `sitemap.xml`, and `CNAME`
+make up the site. Small scripts enlarge screenshots and show AppImage launch help;
 the page and original-image links also work without JavaScript. No third-party
 fonts, analytics, package manager, or build step is needed. Local asset URLs are
 relative for previews; SEO URLs use the intended production domain, `gettrophy.app`.
@@ -97,15 +97,13 @@ lists the landing page and the three documentation URLs, not their section ancho
   `assets/social-preview.svg`, which references `dashboard-grid.png`. To refresh
   it, run `rsvg-convert social-preview.svg -o social-preview.png` from
   `website/assets/` (librsvg is a maintainer-only tool, not a hosting dependency).
-- The hero shuffles nine phrases at two seconds per phrase using `headline.js`.
-  Each round uses every phrase once, with no immediate repeat at round boundaries.
-  CSS reserves space for the longest phrase and provides a sequential fallback
-  without JavaScript; keep its delays and keyframe percentages in sync if adding
-  phrases. Reduced motion shows a static headline, and assistive technology gets
-  one complete, non-changing heading. Rotation timers stop in hidden tabs.
-- AppImage buttons directly download the release asset; the secondary hero button
-  goes to the native-package/archive/source options. Checked-in links use the
-  verified v0.9.6 assets as a local/no-build baseline. Pages replaces these with
+- Keep the comparison scoped to Linux. Recheck [Vice's documentation](https://github.com/splitshotz/Vice#features),
+  [Echo for Linux](https://echoclip.link/linux), [Echo's features](https://echoclip.link/features)
+  and [source](https://github.com/Resister0/echoclip/tree/main/prototype-native/src),
+  and [MoonClip's documentation](https://github.com/SourisCG/MoonClip/tree/main/docs).
+  Use “Not documented” when support cannot be established.
+- AppImage buttons directly download the release asset. Checked-in links use
+  the verified v0.12.3 assets as a local/no-build baseline. Pages replaces these with
   latest-release URLs on each deployment. Keep `data-release-asset` markers and
   the workflow's expected link count in sync when changing download links. The
   `data-release-version` and `data-release-notes` markers are updated alongside them.
