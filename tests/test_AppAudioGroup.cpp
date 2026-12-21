@@ -660,6 +660,32 @@ TEST(AppAudioGroupTest, LookupUsesOwningClientForMissingGameIdentity) {
   }));
 }
 
+TEST(AppAudioGroupTest, VoiceLookupPrefersDirectBinaryOverVerifiedOwner) {
+  if (qEnvironmentVariable("TROPHY_PRIVATE_PIPEWIRE_TEST") != "1")
+    GTEST_SKIP() << "Requires the private PipeWire launcher";
+  int argc = 1;
+  char name[] = "voice-lookup-test";
+  char *argv[] = {name, nullptr};
+  QCoreApplication application(argc, argv);
+  const auto binary = QFileInfo(application.applicationFilePath()).fileName();
+  const auto executable = binary.toUtf8();
+  PlaybackClient voice;
+  auto *stream = voice.add(0.1f, "voice-owner-fixture");
+  const spa_dict_item items[] = {{PW_KEY_APP_PROCESS_BINARY, ""},
+                                 {PW_KEY_APP_PROCESS_ID, ""}};
+  const spa_dict props = SPA_DICT_INIT_ARRAY(items);
+  voice.update(stream, props);
+  const auto target = privateCaptureNode("voice-owner-fixture");
+  ASSERT_NE(target, PW_ID_ANY);
+  ASSERT_TRUE(waitFor([&] {
+    return PipeWireAudioSource::findNodeByBinary(binary) == target;
+  }));
+  voice.add(0.1f, "voice-direct-fixture", executable.constData());
+  const auto direct = privateCaptureNode("voice-direct-fixture");
+  ASSERT_NE(direct, PW_ID_ANY);
+  EXPECT_EQ(PipeWireAudioSource::findNodeByBinary(binary), direct);
+}
+
 TEST(AppAudioGroupTest, LookupFollowsChangedIdentityAndEnumeratesOnce) {
   if (qEnvironmentVariable("TROPHY_PRIVATE_PIPEWIRE_TEST") != "1")
     GTEST_SKIP() << "Requires the private PipeWire launcher";

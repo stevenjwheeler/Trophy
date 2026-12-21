@@ -17,6 +17,7 @@
 #include <spa/buffer/buffer.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
+#include <unistd.h>
 #include <future>
 #include <memory>
 #include <limits>
@@ -144,6 +145,9 @@ public:
                    const detail::ApplicationAudioIdentity &identity) {
     g.m_nodes[id] = identity;
   }
+  static void owner(AppAudioGroup &g, bool verified, bool current = true) {
+    g.m_clients[5] = {{}, {}, {}, g.m_expectedBinary, "42", false, current, verified};
+  }
   static void link(AppAudioGroup &g, uint32_t id, uint32_t source) {
     g.m_incoming[id] = {source, 20};
   }
@@ -199,6 +203,55 @@ TEST(ApplicationAudioRouteTest, StrictBinaryDoesNotMatchDisplayNamesOrSubstrings
   EXPECT_FALSE(detail::matchesAudioBinary("Chromium", "Discord"));
   EXPECT_FALSE(detail::matchesAudioBinary("", "Discord"));
   EXPECT_FALSE(detail::matchesAudioBinary("", ""));
+}
+
+TEST(ApplicationAudioLookupTest, VoiceOwnerRequiresMatchingPeerPidAndExecutable) {
+  const auto pid = QString::number(getpid());
+  const auto binary = QFileInfo(QFileInfo("/proc/self/exe").symLinkTarget()).fileName();
+  ASSERT_FALSE(binary.isEmpty());
+  EXPECT_TRUE(detail::verifiedVoiceClient(binary, binary, pid, pid));
+  EXPECT_FALSE(detail::verifiedVoiceClient(binary, "other", pid, pid));
+  EXPECT_FALSE(detail::verifiedVoiceClient("other", "other", pid, pid));
+  EXPECT_FALSE(detail::verifiedVoiceClient(binary, binary, "", ""));
+  EXPECT_FALSE(detail::verifiedVoiceClient(binary, binary, pid, ""));
+  EXPECT_FALSE(detail::verifiedVoiceClient(binary, binary, "0", pid));
+}
+
+TEST(ApplicationAudioRouteTest, VoiceFallbackRequiresCurrentOwnerAndPinnedStream) {
+  auto group = AppAudioGroupTestPeer::group();
+  detail::ApplicationAudioIdentity stream{"5", "Playback", "100", {}, {}, true, true};
+  AppAudioGroupTestPeer::link(*group, 50, 10);
+  const auto accepted = [&] {
+    AppAudioGroupTestPeer::node(*group, 10, stream);
+    AppAudioGroupTestPeer::refresh(*group);
+    return group->acceptsAudio();
+  };
+  EXPECT_FALSE(accepted());
+  AppAudioGroupTestPeer::owner(*group, true);
+  EXPECT_TRUE(accepted());
+  stream.pid = "99";
+  EXPECT_FALSE(accepted());
+  stream.pid.clear();
+  stream.binary = "chromium";
+  EXPECT_FALSE(accepted());
+  stream.binary.clear();
+  stream.serial = "101";
+  EXPECT_FALSE(accepted());
+  stream.serial = "100";
+  stream.client = "6";
+  EXPECT_FALSE(accepted());
+  stream.client = "5";
+  AppAudioGroupTestPeer::owner(*group, true, false);
+  EXPECT_FALSE(accepted());
+  AppAudioGroupTestPeer::owner(*group, false);
+  EXPECT_FALSE(accepted());
+  AppAudioGroupTestPeer::owner(*group, true);
+  EXPECT_TRUE(accepted());
+  auto sibling = stream;
+  sibling.serial = "101";
+  AppAudioGroupTestPeer::node(*group, 11, sibling);
+  AppAudioGroupTestPeer::link(*group, 51, 11);
+  EXPECT_FALSE(accepted());
 }
 
 TEST(ApplicationAudioRouteTest, ChecksActualLinksAndRejectsUnrelatedChromium) {
