@@ -418,21 +418,3 @@ jobs:
         run: |
           python3 packaging/draft_release.py --repo "$GITHUB_REPOSITORY" \
             --version-file VERSION --sha "$GITHUB_SHA" --assets release-input
-
-  comment-pr:
-    needs: verify-packages
-    if: github.event_name == 'pull_request' && needs.verify-packages.result == 'success'
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
-    steps:
-      - name: Post build link
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const url = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
-            github.rest.issues.createComment({
-              owner, repo, issue_number: context.issue.number,
-              body: `### Build ready\n\n[Download verified packages](${url})`
-            });
