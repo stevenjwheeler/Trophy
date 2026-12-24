@@ -1,0 +1,34 @@
+name: Comment on successful PR build
+
+on:
+  workflow_run:
+    workflows: ["Trophy CI"]
+    types: [completed]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  comment-pr:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post build link
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prs = context.payload.workflow_run.pull_requests;
+            if (!prs || prs.length === 0) {
+              return;
+            }
+
+            const { owner, repo } = context.repo;
+            const runUrl = context.payload.workflow_run.html_url;
+            for (const pr of prs) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: `### Build ready\n\n[Download verified packages](${runUrl})`
+              });
+            }
