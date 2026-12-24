@@ -60,6 +60,7 @@ TEST_F(ControlServerTest, CommandsRouteToSignals) {
 
   QSignalSpy toggleSpy(&server, &ControlServer::toggleRecordingRequested);
   QSignalSpy clipSpy(&server, &ControlServer::saveClipRequested);
+  QSignalSpy secondClipSpy(&server, &ControlServer::saveSecondClipRequested);
   QSignalSpy showSpy(&server, &ControlServer::showWindowRequested);
   QSignalSpy bookmarkSpy(&server, &ControlServer::bookmarkRequested);
 
@@ -67,13 +68,14 @@ TEST_F(ControlServerTest, CommandsRouteToSignals) {
     QLocalSocket client;
     client.connectToServer(sockPath);
     ASSERT_TRUE(client.waitForConnected(2000));
-    client.write("toggle-record\nsave-clip\nshow-window\nadd-bookmark\n");
+    client.write("toggle-record\nsave-clip\nsave-second-clip\nshow-window\nadd-bookmark\n");
     ASSERT_TRUE(client.waitForBytesWritten(2000));
     client.disconnectFromServer();
   }
 
   ASSERT_TRUE(waitFor([&] { return toggleSpy.count() == 1; }));
   EXPECT_EQ(clipSpy.count(), 1);
+  EXPECT_EQ(secondClipSpy.count(), 1);
   EXPECT_EQ(showSpy.count(), 1);
   EXPECT_EQ(bookmarkSpy.count(), 1);
 }

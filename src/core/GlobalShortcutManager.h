@@ -53,7 +53,8 @@ inline const QDBusArgument &operator>>(const QDBusArgument &arg,
 /**
  * @brief System-wide hotkeys via the GlobalShortcuts portal.
  *
- * Registers toggle-recording (F9) and save-clip/bookmark (F10); the portal shows
+ * Registers toggle-recording (F9), save-clip/bookmark (F10) and an unassigned
+ * second replay action; the portal shows
  * a system dialog on first bind where the user can remap them. Works
  * from inside games. When no portal/backend exists the manager reports
  * unavailable; recording/clip actions remain accessible from the UI and
@@ -76,6 +77,7 @@ class GlobalShortcutManager : public QObject {
 public:
   static constexpr const char *kToggleRecordingId = "toggle-recording";
   static constexpr const char *kSaveClipId = "save-clip";
+  static constexpr const char *kSaveSecondClipId = "save-second-clip";
 
   explicit GlobalShortcutManager(QObject *parent = nullptr);
 
@@ -124,6 +126,7 @@ signals:
   void lastErrorChanged();
   void toggleRecordingRequested();
   void saveClipRequested();
+  void saveSecondClipRequested();
 
 private slots:
   void onSessionResponse(unsigned int response, const QVariantMap &results,

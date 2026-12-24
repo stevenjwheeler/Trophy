@@ -55,6 +55,7 @@ public:
   std::vector<uint8_t> extraData() const override;
   int codecId() const override;
   int encodedPixelFormat() const override;
+  VideoColorInfo encodedColorInfo() const override;
 
   // Zero-copy telemetry: input frames encoded via the DMA-BUF hwmap path
   // vs. the CPU fallback, and inputs that produced no frame at all.

@@ -470,6 +470,7 @@ TEST(DmaBufCudaImportTest, NvencEglImportEncodesDmaBuf) {
     }
     av_packet_unref(ap);
     while (avcodec_receive_frame(dctx, fr) == 0) {
+      EXPECT_EQ(VideoColorInfo::from(fr), VideoColorInfo::sdrRecording());
       double sum = 0;
       long n = 0;
       for (int y = 0; y < fr->height; y += 8)
@@ -648,6 +649,7 @@ static void checkGpuResize(bool vaapi, bool requireMultiPlane = false) {
   auto receive = [&] {
     int ret;
     while ((ret = avcodec_receive_frame(decoder.ctx, decoder.frame)) == 0) {
+      EXPECT_EQ(VideoColorInfo::from(decoder.frame), VideoColorInfo::sdrRecording());
       ASSERT_LT(decoded, submitted);
       SCOPED_TRACE("frame " + std::to_string(decoded));
       ASSERT_EQ(decoder.frame->width, 640);
@@ -981,6 +983,7 @@ TEST(DmaBufCudaImportTest, ReusedRegistrationReadsFreshPixels) {
   std::vector<std::array<uint8_t, 4>> quadrants;
   auto drain = [&] {
     while (avcodec_receive_frame(decoder.ctx, decoder.frame) == 0) {
+      EXPECT_EQ(VideoColorInfo::from(decoder.frame), VideoColorInfo::sdrRecording());
       const auto &f = *decoder.frame;
       auto luma = [&](int x, int y) {
         return f.data[0][y * f.linesize[0] + x];

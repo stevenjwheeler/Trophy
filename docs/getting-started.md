@@ -168,7 +168,7 @@ waits for its game payload before automatic capture. Use Games to block
 applications, define standalone games, or select among concurrent instances.
 
 Supported local metadata sources include **Steam**, **Heroic** (Epic, GOG,
-Amazon, Steam and itch.io), **Legendary** (Epic), **Nile** (Amazon), **Lutris**,
+Amazon, Steam, itch.io and Humble Bundle), **Legendary** (Epic), **Nile** (Amazon), **Lutris**,
 **Faugus** and the native **itch.io** app. Games without a
 usable metadata match can be added manually through **Games → Add Game**; see
 [Adding a standalone game](#adding-a-standalone-game).
@@ -219,6 +219,7 @@ so an exited/reused process cannot silently become the wrong definition.
 | --- | --- |
 | Recording toggle | Start or stop a full recording |
 | Clip / Bookmark | Bookmark an active full recording; otherwise save a DVR clip when ready |
+| Second Clip (optional) | Save a replay at the second length (120 seconds by default); ignored during a full recording |
 
 Trophy registers its global shortcuts through the **xdg-desktop-portal
 GlobalShortcuts** interface. On desktops with a compatible backend this is the recommended
@@ -226,8 +227,11 @@ path: the desktop owns the key grab, so the keys work while you are in-game,
 and Trophy never installs a global keyboard hook.
 
 - The first time you enable **Settings → Keyboard Shortcuts**, your desktop asks
-  you to approve the two actions. It suggests `F9` (recording toggle) and `F10`
+  you to approve the actions. It suggests `F9` (recording toggle) and `F10`
   (clip/bookmark); **your assigned keys are authoritative**.
+- **Second Clip** has no suggested key. Enable **Second Clip Length** in
+  **Settings → Background Clips**, then choose a key in your desktop's shortcut
+  editor. The second clip uses the same replay buffer.
 - **Configure** opens your desktop's own shortcut editor (KDE System Settings or
   the GNOME shortcut editor) when its GlobalShortcuts portal supports version 2
   or newer. Version 1 still supports binding and using shortcuts, but not opening
@@ -247,6 +251,7 @@ commands with your desktop's native shortcut system instead:
 ```bash
 trophy --toggle-record
 trophy --save-clip
+trophy --save-second-clip
 ```
 
 These examples assume a native install with `trophy` on `PATH`. With an AppImage, substitute its absolute, stable path, followed by the same argument.

@@ -52,6 +52,7 @@ public:
       const int ret = avcodec_send_frame(encoder.m_codecCtx, encoder.m_frame);
       if (ret == AVERROR(EAGAIN)) return i;
       if (ret < 0) return -1;
+      ++encoder.m_frameCount; // Match submitFrame's accepted-input accounting.
     }
     return -1;
   }
@@ -154,6 +155,47 @@ TEST(EncoderDmaBufTest, UnsupportedMultiPlanePathsNeverUsePlaneZeroOrCpuPointer)
     EXPECT_TRUE(packets.empty());
     EXPECT_EQ(fallbacks, 1);
     EXPECT_EQ(encoder.multiPlaneVppFrames(), 0);
+  }
+}
+
+TEST(EncoderFlushTest, NoAcceptedInputMustNotSendEndOfStream) {
+  if (!avcodec_find_encoder_by_name("libx264")) GTEST_SKIP() << "libx264 unavailable";
+  for (bool rejectedDmaBuf : {false, true}) {
+    SCOPED_TRACE(rejectedDmaBuf);
+    FFmpegEncoder encoder(IEncoder::EncoderType::Software_x264, "libx264");
+    EncoderConfig config;
+    config.width = config.height = 64;
+    config.preset = "ultrafast";
+    ASSERT_TRUE(encoder.initialize(config));
+    std::vector<EncodedPacket> packets;
+    VideoFrame frame{};
+    frame.width = frame.height = 64;
+    frame.pixelFormat = AV_PIX_FMT_BGRA;
+    int fallbackRequests = 0;
+    if (rejectedDmaBuf) {
+      frame.isDmaBuf = true;
+      frame.dmaBufPlanes.count = 2; // Unsupported by software: no codec input.
+      frame.requestCpuFallback = [&] { ++fallbackRequests; };
+      EXPECT_FALSE(encoder.encodeFrames(frame, packets));
+      EXPECT_EQ(fallbackRequests, 1);
+      EXPECT_EQ(encoder.droppedFrames(), 1);
+    }
+    EXPECT_EQ(encoder.acceptedFrames(), 0);
+    EXPECT_EQ(encoder.flush(packets), 0);
+    EXPECT_EQ(encoder.flush(packets), 0);
+    EXPECT_TRUE(packets.empty());
+
+    // A real codec detects an unwanted EOF without emulating a driver:
+    // on the old code this valid first input is rejected with AVERROR_EOF.
+    std::vector<uint8_t> pixels(64 * 64 * 4, 128);
+    frame.isDmaBuf = false;
+    frame.dmaBufPlanes = {};
+    frame.data = pixels.data();
+    frame.stride = 256;
+    encoder.encodeFrames(frame, packets);
+    EXPECT_EQ(encoder.acceptedFrames(), 1);
+    EXPECT_GE(encoder.flush(packets), 0);
+    EXPECT_EQ(packets.size(), 1u);
   }
 }
 
@@ -340,6 +382,99 @@ TEST(EncoderScalingTest, NvencCpuStagingUsesBilinearAndYuvStagingKeepsBicubicWit
     EXPECT_EQ(FFmpegEncoderTestAccess::scaler(encoder), scaler);
   }
 }
+
+class EncoderColorTest : public testing::TestWithParam<
+    std::tuple<IEncoder::EncoderType, const char *>> {};
+
+TEST_P(EncoderColorTest, SdrBitstreamCharacteristicsMatchDecodedColorPatches) {
+  const auto [type, name] = GetParam();
+  FFmpegEncoder encoder(type, name);
+  EncoderConfig config;
+  config.width = 384; config.height = 128; config.fps = 30;
+  config.bitrate = 6000; config.preset = "ultrafast";
+  if (!encoder.initialize(config)) GTEST_SKIP() << name << " unavailable";
+  const auto expected = VideoColorInfo::sdrRecording();
+  EXPECT_EQ(encoder.encodedColorInfo(), expected);
+  const std::array<std::array<uint8_t, 3>, 6> rgb{{
+      {0, 0, 0}, {255, 255, 255}, {255, 0, 0},
+      {0, 255, 0}, {0, 0, 255}, {128, 128, 128}}};
+  const std::array<std::array<int, 3>, 6> yuv601{{
+      {16, 128, 128}, {235, 128, 128}, {81, 90, 240},
+      {145, 54, 34}, {41, 240, 110}, {126, 128, 128}}};
+  std::vector<uint8_t> pixels(config.width * config.height * 4);
+  for (int y = 0; y < config.height; ++y)
+    for (int x = 0; x < config.width; ++x) {
+      auto *p = &pixels[(y * config.width + x) * 4];
+      const auto &c = rgb[x / 64];
+      p[0] = c[2]; p[1] = c[1]; p[2] = c[0]; p[3] = 255;
+    }
+  VideoFrame input{};
+  input.width = config.width; input.height = config.height;
+  input.stride = config.width * 4; input.data = pixels.data();
+  input.pixelFormat = AV_PIX_FMT_BGRA;
+  std::vector<EncodedPacket> packets;
+  for (int i = 0; i < 12; ++i) {
+    input.timestamp = int64_t(i) * 33333;
+    encoder.encodeFrames(input, packets);
+  }
+  ASSERT_GE(encoder.flush(packets), 0);
+  EXPECT_EQ(encoder.acceptedFrames(), 12);
+  EXPECT_EQ(encoder.droppedFrames(), 0);
+  EXPECT_EQ(encoder.rejectedFrames(), 0);
+
+  ResizeDecoder decoder;
+  const auto *codec = avcodec_find_decoder(AVCodecID(encoder.codecId()));
+  ASSERT_NE(codec, nullptr);
+  decoder.context = avcodec_alloc_context3(codec);
+  ASSERT_NE(decoder.context, nullptr);
+  const auto extra = encoder.extraData();
+  decoder.context->extradata = static_cast<uint8_t *>(
+      av_mallocz(extra.size() + AV_INPUT_BUFFER_PADDING_SIZE));
+  ASSERT_NE(decoder.context->extradata, nullptr);
+  memcpy(decoder.context->extradata, extra.data(), extra.size());
+  decoder.context->extradata_size = int(extra.size());
+  // No colour properties are supplied to this decoder: all assertions below
+  // must come from the encoded bitstream, not a copied encoder context.
+  ASSERT_EQ(avcodec_open2(decoder.context, codec, nullptr), 0);
+  int count = 0;
+  const auto receive = [&] {
+    int ret;
+    while ((ret = avcodec_receive_frame(decoder.context, decoder.frame)) == 0) {
+      EXPECT_EQ(VideoColorInfo::from(decoder.frame), expected);
+      ASSERT_EQ(decoder.frame->format, AV_PIX_FMT_YUV420P);
+      for (int patch = 0; patch < 6; ++patch)
+        for (int plane = 0; plane < 3; ++plane) {
+          const int x = (patch * 64 + 32) >> (plane ? 1 : 0);
+          const int y = 32 >> (plane ? 1 : 0);
+          EXPECT_NEAR(decoder.frame->data[plane][y * decoder.frame->linesize[plane] + x],
+                      yuv601[patch][plane], 5)
+              << name << " patch " << patch << " plane " << plane;
+        }
+      ++count;
+      av_frame_unref(decoder.frame);
+    }
+    EXPECT_TRUE(ret == AVERROR(EAGAIN) || ret == AVERROR_EOF);
+  };
+  for (const auto &packet : packets) {
+    ASSERT_EQ(av_new_packet(decoder.packet, int(packet.data.size())), 0);
+    memcpy(decoder.packet->data, packet.data.data(), packet.data.size());
+    ASSERT_EQ(avcodec_send_packet(decoder.context, decoder.packet), 0);
+    av_packet_unref(decoder.packet);
+    receive();
+  }
+  ASSERT_EQ(avcodec_send_packet(decoder.context, nullptr), 0);
+  receive();
+  EXPECT_EQ(count, 12);
+}
+
+INSTANTIATE_TEST_SUITE_P(Backends, EncoderColorTest, testing::Values(
+    std::make_tuple(IEncoder::EncoderType::Software_x264, "libx264"),
+    std::make_tuple(IEncoder::EncoderType::NVENC_H264, "h264_nvenc"),
+    std::make_tuple(IEncoder::EncoderType::NVENC_HEVC, "hevc_nvenc"),
+    std::make_tuple(IEncoder::EncoderType::NVENC_AV1, "av1_nvenc"),
+    std::make_tuple(IEncoder::EncoderType::VAAPI_H264, "h264_vaapi"),
+    std::make_tuple(IEncoder::EncoderType::VAAPI_HEVC, "hevc_vaapi"),
+    std::make_tuple(IEncoder::EncoderType::VAAPI_AV1, "av1_vaapi")));
 
 TEST_P(EncoderResizeTest, DecodedFramesFitFixedCanvasWithoutStalePixels) {
   const auto [type, codec] = GetParam();

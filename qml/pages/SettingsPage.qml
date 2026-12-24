@@ -21,6 +21,8 @@ Page {
     property var libraryInspector: typeof gameLibraryInspector !== "undefined" ? gameLibraryInspector : null // qmllint disable unqualified
     property var dmaBufTester: typeof dmaBufTroubleshooter !== "undefined" ? dmaBufTroubleshooter : null // qmllint disable unqualified
     property var storageOutput: typeof storageOutputTroubleshooter !== "undefined" ? storageOutputTroubleshooter : null // qmllint disable unqualified
+    property var recordingDiagnostics: typeof app !== "undefined" ? app : null // qmllint disable unqualified
+    property var shortcutController: typeof globalShortcuts !== "undefined" ? globalShortcuts : null // qmllint disable unqualified
 
     // Voice choices update from the shared audio registry automatically.
     onVisibleChanged: {
@@ -632,7 +634,7 @@ Page {
                     Layout.row: 2
                     sectionTitle: qsTr("Background Clips")
                     iconSource: "qrc:/icons/scissors.svg"
-                    description: qsTr("Quiet background buffering for instant clips. Changes take effect within a minute.")
+                    description: qsTr("Quiet background buffering for instant clips. Longer clips need time to fill the buffer.")
 
                     SettingRow {
                         label: qsTr("Background Clips")
@@ -649,8 +651,8 @@ Page {
                     }
 
                     SettingStack {
-                        label: qsTr("Clip Buffer Duration")
-                        help: qsTr("How many seconds of recent video are kept for instant clipping.")
+                        label: qsTr("Clip Length")
+                        help: qsTr("How much recent gameplay the Clip / Bookmark shortcut saves when Background Clips is running.")
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -677,6 +679,47 @@ Page {
 
                             ValuePill {
                                 pillText: clipBufferSlider.value.toFixed(0) + " s"
+                            }
+                        }
+                    }
+
+                    SettingStack {
+                        label: qsTr("Second Clip Length")
+                        help: qsTr("Use an optional second shortcut for a different length, such as the last two minutes. Both lengths share one replay buffer. Set the key in Keyboard Shortcuts.")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingMedium
+
+                            TrophySwitch {
+                                Accessible.name: qsTr("Enable second clip length")
+                                checked: root.preferences ? root.preferences.secondClipEnabled === true : false
+                                onToggled: {
+                                    if (root.preferences)
+                                        root.preferences.secondClipEnabled = checked;
+                                }
+                            }
+                            TrophySlider {
+                                id: secondClipSlider
+                                Accessible.name: qsTr("Second clip length in seconds")
+                                Layout.fillWidth: true
+                                enabled: root.preferences ? root.preferences.secondClipEnabled === true : false
+                                opacity: enabled ? 1 : 0.5
+                                from: 5
+                                to: 120
+                                stepSize: 5
+                                value: (root.preferences && root.preferences.secondClipSeconds) || 120
+                                onMoved: {
+                                    if (!pressed && root.preferences)
+                                        root.preferences.secondClipSeconds = value;
+                                }
+                                onPressedChanged: {
+                                    if (!pressed && enabled && root.preferences)
+                                        root.preferences.secondClipSeconds = value;
+                                }
+                            }
+                            ValuePill {
+                                pillText: secondClipSlider.value.toFixed(0) + " s"
                             }
                         }
                     }
@@ -1341,7 +1384,7 @@ Page {
                               ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError)
                               : ((globalShortcuts && globalShortcuts.bound)
                                  ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.")
-                                 : qsTr("Two keys that work from anywhere: recording toggle and clip/bookmark. The system asks for approval when you turn this on."))
+                                 : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
 
                         TrophySwitch {
                             Layout.alignment: Qt.AlignVCenter
@@ -1370,6 +1413,15 @@ Page {
 
                         ValuePill {
                             pillText: (globalShortcuts && globalShortcuts.boundShortcuts["save-clip"]) || qsTr("Not bound")
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Second clip (global)")
+                        help: qsTr("Enable Second Clip Length in Background Clips. Assign a key with Configure, if your desktop supports it, or bind trophy --save-second-clip in your compositor. This key only saves replays.")
+
+                        ValuePill {
+                            pillText: (root.shortcutController && root.shortcutController.boundShortcuts["save-second-clip"]) || qsTr("Not bound")
                         }
                     }
 
@@ -1520,7 +1572,58 @@ Page {
                     Layout.row: 11
                     sectionTitle: qsTr("Troubleshooters")
                     iconSource: "qrc:/icons/wrench.svg"
-                    description: qsTr("Guided checks and read-only diagnostics for capture, compatibility, storage and the internal game library.")
+                    description: qsTr("Guided checks for audio routing, capture permissions, encoding, storage and the internal game library.")
+
+                    SettingRow {
+                        label: qsTr("Audio Routing Troubleshooter")
+                        help: qsTr("Check your saved devices and voice app, then see which sources feed the live recording or Background Clips.")
+                        TrophyButton {
+                            objectName: "openAudioRoutingTroubleshooter"
+                            text: qsTr("Open Wizard")
+                            enabled: root.recordingDiagnostics !== null && typeof root.recordingDiagnostics.audioRoutingChecks === "function"
+                            onClicked: audioRoutingDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
+
+                    SettingRow {
+                        label: qsTr("Capture and Permissions Troubleshooter")
+                        help: qsTr("Check the ScreenCast portal, advertised sources and whether Trophy needs a fresh selection.")
+                        TrophyButton {
+                            objectName: "openCapturePermissionTroubleshooter"
+                            text: qsTr("Open Wizard")
+                            enabled: root.recordingDiagnostics !== null && typeof root.recordingDiagnostics.capturePermissionChecks === "function"
+                            onClicked: capturePermissionDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
+
+                    SettingRow {
+                        label: qsTr("Encoder Health Troubleshooter")
+                        help: qsTr("Check available encoders and inspect live timing, throughput and drops.")
+                        TrophyButton {
+                            objectName: "openEncoderHealthTroubleshooter"
+                            text: qsTr("Open Wizard")
+                            enabled: root.recordingDiagnostics !== null && typeof root.recordingDiagnostics.encoderHealthChecks === "function"
+                            onClicked: encoderHealthDialog.open()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
 
                     SettingRow {
                         label: qsTr("Storage and Output Tester")
@@ -1617,6 +1720,57 @@ Page {
     }
 
     // --- DIALOGS ---
+    RecordingTroubleshooterDialog {
+        id: audioRoutingDialog
+        objectName: "audioRoutingWizard"
+        title: qsTr("Audio Routing Troubleshooter")
+        testMode: "audio"
+        tester: root.dmaBufTester
+        diagnostics: root.recordingDiagnostics
+        steps: [
+            qsTr("Select a moving window from an app that can play sound."),
+            qsTr("Start app and voice-chat audio, then click Check Audio and speak into the microphone during the eight-second sample."),
+            qsTr("Review the signal results alongside your saved audio settings and detected devices.")
+        ]
+        notes: [qsTr("Trophy measures signal levels only. No audio, video, or sharing permission is saved.")]
+        readChecks: () => root.recordingDiagnostics.audioRoutingChecks()
+        refreshChecks: () => root.recordingDiagnostics.refreshAudioRoutingChecks()
+    }
+
+    RecordingTroubleshooterDialog {
+        id: capturePermissionDialog
+        objectName: "capturePermissionWizard"
+        title: qsTr("Capture and Permissions Troubleshooter")
+        testMode: "capture"
+        tester: root.dmaBufTester
+        diagnostics: root.recordingDiagnostics
+        steps: [
+            qsTr("Select a moving window in the sharing dialog."),
+            qsTr("Keep it visible and moving while Trophy checks whether video frames arrive."),
+            qsTr("Review frame delivery, portal capabilities, and capture permissions together.")
+        ]
+        notes: [qsTr("Sharing closes after the test. No video or capture permission is saved.")]
+        readChecks: () => root.recordingDiagnostics.capturePermissionChecks()
+        refreshChecks: () => root.recordingDiagnostics.refreshCapturePermissionChecks()
+    }
+
+    RecordingTroubleshooterDialog {
+        id: encoderHealthDialog
+        objectName: "encoderHealthWizard"
+        title: qsTr("Encoder Health Troubleshooter")
+        testMode: "encoder"
+        tester: root.dmaBufTester
+        diagnostics: root.recordingDiagnostics
+        steps: [
+            qsTr("Select a moving window in the sharing dialog."),
+            qsTr("Keep it moving while Trophy encodes and decodes a short sample using your saved settings."),
+            qsTr("Review the detected encoders, encoded and decoded frames, timing, and drops.")
+        ]
+        notes: [qsTr("The sample is discarded from memory. This short check does not predict long-session performance.")]
+        readChecks: () => root.recordingDiagnostics.encoderHealthChecks()
+        refreshChecks: () => root.recordingDiagnostics.refreshEncoderHealthChecks()
+    }
+
     DmaBufTestDialog {
         id: dmaBufTestDialog
         tester: root.dmaBufTester

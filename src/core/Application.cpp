@@ -439,6 +439,7 @@ void Application::initializeServices() {
   m_audioApplicationRegistry->start();
   m_recordingEngine = std::make_shared<RecordingEngine>();
   m_dmaBufTroubleshooter = std::make_unique<DmaBufTroubleshooter>(this);
+  m_dmaBufTroubleshooter->setSettings(m_settingsManager.get());
   m_gameLibraryInspector = std::make_unique<GameLibraryInspector>(this);
   m_gameLibraryInspector->setDetectionService(m_gameDetector.get());
   connect(m_recordingEngine.get(), &RecordingEngine::stateChanged, this, [this] {
@@ -500,6 +501,8 @@ void Application::initializeServices() {
           this, [this]() { requestToggleRecording(); });
   connect(m_controlServer.get(), &ControlServer::saveClipRequested, this,
           [this]() { requestReplay(); });
+  connect(m_controlServer.get(), &ControlServer::saveSecondClipRequested, this,
+          &Application::requestSecondReplay);
   connect(m_controlServer.get(), &ControlServer::bookmarkRequested, this,
           &Application::requestBookmark);
   connect(m_controlServer.get(), &ControlServer::showWindowRequested, this,
@@ -1064,6 +1067,8 @@ void Application::connectSignals() {
           [this]() { requestToggleRecording(); });
   connect(m_shortcutManager.get(), &GlobalShortcutManager::saveClipRequested,
           this, [this]() { requestReplay(); });
+  connect(m_shortcutManager.get(), &GlobalShortcutManager::saveSecondClipRequested,
+          this, &Application::requestSecondReplay);
 
   // --- Clips ---
   connect(m_replayManager.get(), &ReplayManager::replayStateChanged, this,
@@ -1073,8 +1078,7 @@ void Application::connectSignals() {
             if (!m_settingsManager->notifyClips())
               return;
             const QString game = m_replayManager->currentGame();
-            const int secs =
-                std::max(1, m_settingsManager->clipBufferSeconds());
+            const int secs = m_settingsManager->replayRetentionSeconds();
             // Queued: waits out "Recording Saved"'s full display window,
             // then appears stacked alongside (never replacing it).
             m_notificationService->showQueuedNotification(
@@ -1941,6 +1945,18 @@ void Application::requestReplay() {
     requestBookmark();
     return;
   }
+  if (m_settingsManager)
+    saveBufferedReplay(std::max(1, m_settingsManager->clipBufferSeconds()));
+}
+
+void Application::requestSecondReplay() {
+  if (!m_settingsManager || !m_settingsManager->secondClipEnabled() ||
+      (m_recordingManager && m_recordingManager->isRecording()))
+    return;
+  saveBufferedReplay(m_settingsManager->secondClipSeconds());
+}
+
+void Application::saveBufferedReplay(int seconds) {
   if (!m_replayManager || !m_settingsManager) {
     return;
   }
@@ -1970,11 +1986,10 @@ void Application::requestReplay() {
         "dialog-warning", 3000, 2);
     return;
   }
-  const int secs = std::max(1, m_settingsManager->clipBufferSeconds());
   m_notificationService->showNotification(
-      "Saving Clip", QString("Saving the last %1 seconds…").arg(secs),
+      "Saving Clip", QString("Saving up to the last %1 seconds…").arg(seconds),
       "trophy", 3000, 2);
-  m_replayManager->saveReplay();
+  m_replayManager->saveReplay(seconds);
 }
 
 void Application::setTrackMuted(int trackIndex, bool muted) {

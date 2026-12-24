@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "VideoColorInfo.h"
 #include <QObject>
 #include <QString>
 #include <cstdint>
@@ -147,6 +148,9 @@ public:
    * @brief Get the encoder's output pixel format for container metadata
    */
   virtual int encodedPixelFormat() const = 0;
+
+  // Unknown for legacy/test encoders; never invent container colour defaults.
+  virtual VideoColorInfo encodedColorInfo() const { return {}; }
 
 signals:
   void encodingError(const QString &error);

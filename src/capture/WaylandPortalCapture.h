@@ -162,6 +162,9 @@ private:
   std::atomic_bool m_retiring{false};
   std::mutex m_retirementMutex;
   std::atomic_bool m_nativeEventsEnabled{false};
+  // A rejected colour renegotiation is terminal for this generation. Fence
+  // buffers and queued ready notifications before owner-thread error delivery.
+  std::atomic_bool m_colourFormatRejected{false};
   std::atomic<quint64> m_nativeGeneration{0};
   // Private daemon-free teardown seam, configured only before retirement.
   std::function<void()> m_nativeStopOverride;

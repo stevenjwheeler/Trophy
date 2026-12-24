@@ -47,28 +47,35 @@ std::unique_ptr<IEncoder> RecordingEngine::createEncoder() {
   if (!m_captureSource || !m_settings) return {};
   auto encoder = EncoderFactory::create(m_settings->encoder());
   if (!encoder) return {};
-  EncoderConfig config;
-  const auto resolution = m_settings->videoResolution().toLower().split('x');
-  QSize canvas;
-  if (resolution.size() == 2) {
-    canvas = QSize(resolution[0].toInt(), resolution[1].toInt());
-  } else {
-    canvas = m_captureSource->nativeResolution();
+  const auto canvas = m_captureSource->nativeResolution();
+  bool usesNativeSize;
+  const auto config = encoderConfiguration(*m_settings, canvas, usesNativeSize);
+  if (usesNativeSize) {
     m_settings->setAutoResolutionWidth(canvas.width());
     m_settings->setAutoResolutionHeight(canvas.height());
   }
+  if (config.width <= 0 || config.height <= 0 || !encoder->initialize(config)) return {};
+  return encoder;
+}
+
+EncoderConfig RecordingEngine::encoderConfiguration(const SettingsManager &settings,
+                                                     const QSize &nativeSize,
+                                                     bool &usesNativeSize) {
+  EncoderConfig config;
+  const auto resolution = settings.videoResolution().toLower().split('x');
+  usesNativeSize = resolution.size() != 2;
+  const QSize canvas = usesNativeSize
+      ? nativeSize : QSize(resolution[0].toInt(), resolution[1].toInt());
   config.width = canvas.width() & ~1;
   config.height = canvas.height() & ~1;
-  if (config.width <= 0 || config.height <= 0) return {};
-  config.fps = m_settings->fps();
-  config.bitrate = m_settings->videoBitrate();
-  config.maxBitrate = m_settings->maxVideoBitrate();
-  config.useVBR = m_settings->useVBR();
-  config.preset = m_settings->encoderPreset();
+  config.fps = settings.fps();
+  config.bitrate = settings.videoBitrate();
+  config.maxBitrate = settings.maxVideoBitrate();
+  config.useVBR = settings.useVBR();
+  config.preset = settings.encoderPreset();
   config.keyframeInterval = 1;
   config.inputPixelFormat = AV_PIX_FMT_BGRA;
-  if (!encoder->initialize(config)) return {};
-  return encoder;
+  return config;
 }
 
 RecordingEngine::AudioPreparation RecordingEngine::snapshotAudio(
@@ -293,7 +300,8 @@ void RecordingEngine::startRecording(const QString &gameName, bool recoveryAttem
   bool isManual = gameName.isEmpty();
 
   if (!m_captureSource) {
-    emit nativeError("Failed to create capture source");
+    m_lastCaptureIssue = tr("Failed to create capture source");
+    emit nativeError(m_lastCaptureIssue);
     m_streamLabel.clear();
     setState(RecordingState::Idle);
     return;
@@ -320,6 +328,7 @@ void RecordingEngine::startRecording(const QString &gameName, bool recoveryAttem
             if (m_state != RecordingState::Initializing)
               return;
             Q_UNUSED(oldToken)
+            m_lastCaptureIssue = tr("The portal rejected the saved capture approval.");
             if (recoveryAttempt) {
               stopFailedCaptureRecovery();
               return;
@@ -345,7 +354,8 @@ void RecordingEngine::startRecording(const QString &gameName, bool recoveryAttem
   }
 
   if (!startCapture(!isManual, restoreToken)) {
-    emit nativeError("Failed to initialize or start capture source");
+    m_lastCaptureIssue = tr("Failed to initialize or start capture source");
+    emit nativeError(m_lastCaptureIssue);
     stopRecording();
     return;
   }
@@ -358,6 +368,7 @@ void RecordingEngine::finishPipelineAndStart() {
   if (m_state != RecordingState::Initializing) {
     return;
   }
+  m_lastCaptureIssue.clear();
   m_recoveryCaptureAttempt = false; // A window was restored; later loss is a new handoff.
   if (m_explicitCaptureSelectionAttempt) {
     m_explicitCaptureSelectionAttempt = false;
@@ -745,7 +756,12 @@ bool RecordingEngine::buildPipeline() {
   // and the activity feed never depend on the filename.
   stampTrophyTags(outputMetadata, QStringLiteral("recording"));
   m_videoEncoder = createEncoder();
-  if (!m_videoEncoder) return false;
+  if (!m_videoEncoder) {
+    m_lastEncoderIssue = tr("Could not initialize the encoder for the saved selection: %1.")
+                             .arg(m_settings->encoder());
+    return false;
+  }
+  m_lastEncoderIssue.clear();
   m_muxer = m_muxerFactory ? m_muxerFactory() : nullptr;
   if (!m_muxer) return false;
   const auto routing = configureAudio(m_audioMixer, m_preparedAudio);
@@ -941,6 +957,7 @@ void RecordingEngine::onCaptureError(const QString &error) {
   // failures still use onEncodingError and cannot be hidden by this guard.
   if (m_state == RecordingState::Stopping || m_state == RecordingState::Idle)
     return;
+  m_lastCaptureIssue = error;
   if (m_captureSource)
     qDebug() << "Capture error classification:"
              << static_cast<int>(m_captureSource->lastErrorKind()) << error;

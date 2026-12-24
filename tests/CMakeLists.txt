@@ -9,7 +9,7 @@ target_compile_definitions(test_DmaBufTroubleshooter PRIVATE
     DMABUF_DIALOG_FILE="${CMAKE_SOURCE_DIR}/qml/controls/DmaBufTestDialog.qml"
     SETTINGS_QML_FILE="${CMAKE_SOURCE_DIR}/qml/pages/SettingsPage.qml")
 target_link_libraries(test_DmaBufTroubleshooter PRIVATE ${PROJECT_NAME}
-    GTest::GTest Qt6::Quick Qt6::Qml Qt6::Test PkgConfig::AVUTIL)
+    GTest::GTest Qt6::Quick Qt6::Qml Qt6::Test PkgConfig::AVUTIL PkgConfig::AVCODEC)
 if(GBM_FOUND AND LIBDRM_FOUND)
     target_link_libraries(test_DmaBufTroubleshooter PRIVATE PkgConfig::GBM PkgConfig::LIBDRM)
 endif()
@@ -499,6 +499,20 @@ gtest_discover_tests(test_RecordingManager)
 
 add_executable(test_WaylandPortalCapture test_WaylandPortalCapture.cpp)
 add_executable(test_PipeWireVideoFormat test_PipeWireVideoFormat.cpp)
+include(CheckCXXSourceCompiles)
+include(CMakePushCheckState)
+cmake_push_check_state(RESET)
+set(CMAKE_REQUIRED_INCLUDES ${PIPEWIRE_INCLUDE_DIRS})
+check_cxx_source_compiles("
+    #include <spa/param/video/color.h>
+    int main() {
+        return SPA_VIDEO_TRANSFER_SMPTE2084 == SPA_VIDEO_TRANSFER_ARIB_STD_B67;
+    }" TROPHY_TEST_HAVE_SPA_HDR_TRANSFERS)
+cmake_pop_check_state()
+if(TROPHY_TEST_HAVE_SPA_HDR_TRANSFERS)
+    target_compile_definitions(test_WaylandPortalCapture PRIVATE TROPHY_TEST_HAVE_SPA_HDR_TRANSFERS)
+    target_compile_definitions(test_PipeWireVideoFormat PRIVATE TROPHY_TEST_HAVE_SPA_HDR_TRANSFERS)
+endif()
 target_include_directories(test_PipeWireVideoFormat PRIVATE ${TEST_INCLUDE_DIRS})
 target_link_libraries(test_PipeWireVideoFormat PRIVATE ${TEST_LINK_LIBS} PkgConfig::PIPEWIRE)
 gtest_discover_tests(test_PipeWireVideoFormat)

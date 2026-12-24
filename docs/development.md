@@ -157,6 +157,35 @@ and configure requests all require the desktop's portal backend to be present.
 
 ## Development and tests
 
+### SDR colour contract
+
+`encoding/VideoColorInfo.h` keeps primaries, transfer, YUV matrix and range
+independent. The current recording pipeline requests full-range sRGB RGB with
+BT.709 primaries from PipeWire, retaining the legacy sRGB interpretation when
+the producer omits metadata. Explicit non-sRGB, HDR/wide-gamut or limited-range
+RGB is not accepted by this SDR-only path. No monitor/desktop-name heuristic
+selects the stream colour description.
+
+Packed BGR0 NVENC converts to limited-range BT.601-family YUV; merely setting
+`AVCodecContext::colorspace` to BT.709 does not change those coefficients.
+Software recording explicitly uses the matching swscale coefficients; VA-API
+VPP already requests BT.601/reduced range. Input RGB surfaces remain tagged as
+RGB/full range, while encoded YUV is described separately. The transfer is
+sRGB, not BT.709: a matrix conversion alone does not change the transfer curve.
+`RecordingSession` passes the encoder's descriptor through `StreamInfo`; muxing
+must not invent defaults. FFmpeg colour constants are enums, not preprocessor
+macros. Share conversion preserves source characteristics and full/limited
+range, while stream-copy retains the original codec parameters.
+Mixed-resolution replay normalization also preserves those characteristics and
+uses the source range when filling black borders.
+
+`EncoderColorTest` checks decoded solid-patch values and bitstream-derived
+characteristics independently, with hardware cases skipping when unavailable.
+The PipeWire format tests cover both transports, legacy metadata omission and
+explicit incompatible metadata. Muxer/session and share-export tests cover
+descriptor propagation and source colour/range preservation. A tagged file
+round trip alone does not prove that pixel conversion is correct.
+
 ```bash
 cmake -S . -B ../trophy-build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
 cmake --build ../trophy-build --parallel
@@ -291,8 +320,12 @@ ctest --test-dir ../trophy-build --output-on-failure --timeout 120 \
   through a bounded sync barrier, replacing changed property dictionaries so
   removed identities do not linger. Game lookup can fill missing identity
   fields from the playback node's owning client; direct node matches win, and conflicting
-  process identities are not combined. Strict Voice binary matching and its
-  routing verification do not inherit client identity. Lookup diagnostics
+  process identities are not combined. Voice prefers an exact node binary. If
+  it is absent, lookup and route verification can use the current owning
+  client's exact binary only when its process ID agrees with `pipewire.sec.pid`
+  and the executable basename from `/proc/<pid>/exe` matches the selection.
+  Missing credentials, unreadable executables and conflicting node PIDs reject
+  this fallback. It never applies to sibling streams. Lookup diagnostics
   distinguish no matching playback identity from connection/query failures.
   Updates after the query barrier are picked up by the existing session retry,
   not by a permanent registry subscription.

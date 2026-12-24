@@ -129,6 +129,7 @@ one catalogue:
 | Faugus | XDG data `faugus-launcher/games.json` (also checks the config directory and standard Flatpak data/config locations) | Exact configured `path`, with configured `prefix` for Windows entries; explicit `Linux-Native` ELF entries need no Wine prefix |
 | itch.io app | XDG config `itch/db/butler.db` (also checks `io.itch.itch` Flatpak config) and each installation's `.itch/receipt.json.gz` | Installed Butler cave joined to its game and install location, with explicit launch candidates and receipt-listed Windows executables |
 | Heroic itch.io | `heroic/store_cache/itchio_library.json` | Installed game ID, directory and exact recorded executable |
+| Heroic Humble Bundle | `heroic/humble_bundle_installed/config.json` plus `store_cache/humble_bundle_library.json` | Installed product ID and exact recorded executable, joined to its cached title |
 
 Steam discovery reads local libraryfolders and app
 manifests, including extra drives and common Flatpak locations. Heroic and Lutris
@@ -181,6 +182,19 @@ verdict are excluded. Receipt files and their metadata directories cannot be
 symlinks; payload symlinks must stay inside the installation. Gzip integrity,
 compressed/decoded byte budgets and file-list limits are enforced, and receipts
 are watched for changes. No external gzip/Butler command or launch is performed.
+
+Heroic 3.0 beta 3's Humble DRM-free installations use the current installed store's
+`installed` array, joined by `app_name` to the library cache's `games` array.
+Only recorded Linux ELF or executable, non-DLL Windows PE payloads are accepted;
+missing titles/executables, macOS entries, scripts, installers and helpers are
+excluded. Payload paths must remain inside the declared installation, including
+after symlink resolution. Trophy never scans the installation folder or reads
+Humble's account configuration as a legacy installation fallback. Both metadata
+files and their parent directories are watched for creation, replacement and
+removal. Humble entries appear under Heroic with `Heroic (Humble Bundle)`
+provenance and `humble:` product IDs, separate from other stores.
+Heroic's native itch.io ELF installations are also supported; script-based native
+launches still need an exact Trophy rule for the actual game binary.
 
 Store IDs plus canonical installation paths and Wine-prefix scopes merge
 overlapping metadata despite different launcher titles. Exact path aliases

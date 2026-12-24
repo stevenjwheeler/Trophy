@@ -515,6 +515,43 @@ TEST_F(SettingsManagerTest, InstantReplayPersistsRoundTrip) {
   EXPECT_FALSE(mgr2->instantReplayEnabled());
 }
 
+TEST_F(SettingsManagerTest, OptionalSecondClipDefaultsTo120SecondsAndPersists) {
+  EXPECT_FALSE(mgr->secondClipEnabled());
+  EXPECT_EQ(mgr->secondClipSeconds(), 120);
+  EXPECT_EQ(mgr->replayRetentionSeconds(), mgr->clipBufferSeconds());
+  mgr->setClipBufferSeconds(25);
+  QFile file(mgr->settingsFilePath());
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  auto legacy = QJsonDocument::fromJson(file.readAll()).object();
+  file.close();
+  auto video = legacy["video"].toObject();
+  video.remove("secondClipEnabled");
+  video.remove("secondClipSeconds");
+  legacy["video"] = video;
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+  ASSERT_GT(file.write(QJsonDocument(legacy).toJson()), 0);
+  file.close();
+  mgr->load();
+  EXPECT_FALSE(mgr->secondClipEnabled());
+  EXPECT_EQ(mgr->secondClipSeconds(), 120);
+  EXPECT_EQ(mgr->clipBufferSeconds(), 25);
+
+  mgr->setSecondClipSeconds(95);
+  mgr->setSecondClipEnabled(true);
+
+  SettingsManager reloaded;
+  reloaded.load();
+  EXPECT_TRUE(reloaded.secondClipEnabled());
+  EXPECT_EQ(reloaded.secondClipSeconds(), 95);
+  EXPECT_EQ(reloaded.clipBufferSeconds(), 25);
+  EXPECT_EQ(reloaded.replayRetentionSeconds(), 95);
+  reloaded.setSecondClipEnabled(false);
+  EXPECT_EQ(reloaded.replayRetentionSeconds(), 25);
+  reloaded.resetToDefaults();
+  EXPECT_FALSE(reloaded.secondClipEnabled());
+  EXPECT_EQ(reloaded.secondClipSeconds(), 120);
+}
+
 TEST_F(SettingsManagerTest, DefaultGlobalShortcutsEnabled) {
   EXPECT_TRUE(mgr->globalShortcutsEnabled());
 }

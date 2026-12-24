@@ -192,6 +192,7 @@ bool RecordingSession::start() {
   videoStream.bitrate = m_encoder->bitrate();
   videoStream.preset = m_encoder->preset();
   videoStream.pixelFormat = m_encoder->encodedPixelFormat();
+  videoStream.color = m_encoder->encodedColorInfo();
   videoStream.extraData = m_encoder->extraData();
 
   if (videoStream.extraData.empty()) {
