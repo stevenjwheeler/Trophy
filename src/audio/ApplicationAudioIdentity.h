@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
+#include <QFileInfo>
 #include <QString>
 
 namespace TrophyBackend::detail {
@@ -22,7 +23,22 @@ struct ApplicationAudioIdentity {
   QString client, app, serial, binary, pid;
   bool playback = false;
   bool current = false;
+  bool verifiedVoiceOwner = false;
 };
+
+// Some native clients publish their binary only on the client. Do not trust
+// a broker's advertised process: require the protocol peer and its executable
+// to agree. Missing peer credentials or an unreadable executable fail closed.
+inline bool verifiedVoiceClient(const QString &expected, const QString &binary,
+                                const QString &pid, const QString &peerPid) {
+  if (!matchesAudioBinary(binary, expected) || pid != peerPid)
+    return false;
+  const auto process = audioProcessId(peerPid);
+  if (process <= 0)
+    return false;
+  const auto exe = QFileInfo(QStringLiteral("/proc/%1/exe").arg(process)).symLinkTarget();
+  return matchesAudioBinary(QFileInfo(exe).fileName(), expected);
+}
 
 inline bool verifiedAudioTarget(const ApplicationAudioIdentity &target,
                                 const QString &serial,

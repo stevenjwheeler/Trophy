@@ -930,9 +930,11 @@ static void runInfoMatch(InfoMatchRequest &req) {
   // Bind only the owners of candidate playback nodes, not unrelated clients.
   // A changed client.id discovered during phase 2 can be retried next tick;
   // never substitute an unverified announce-only client identity.
-  if (success && !req.exactBinary) {
+  if (success) {
     std::set<uint32_t> owners;
     for (const auto &[id, props] : data.nodes) {
+      if (req.exactBinary && !props.get(PW_KEY_APP_PROCESS_BINARY).isEmpty())
+        continue;
       bool valid = false;
       const auto clientId = props.get(PW_KEY_CLIENT_ID).toUInt(&valid);
       if (valid && data.clients.contains(clientId)) owners.insert(clientId);
@@ -963,7 +965,7 @@ static void runInfoMatch(InfoMatchRequest &req) {
     // Prefer node evidence over inherited client evidence regardless of
     // registry order. Never use a client as the capture target itself.
     for (int tier = 0; tier < 2 && !req.done; ++tier) {
-      if (tier == 1 && (req.gatherAll || req.exactBinary)) break;
+      if (tier == 1 && req.gatherAll) break;
       for (uint32_t id : data.candidates) {
         const auto it = data.nodes.find(id);
         if (it == data.nodes.end() || !data.currentNodes.contains(id)) continue;
@@ -975,9 +977,16 @@ static void runInfoMatch(InfoMatchRequest &req) {
           const auto clientId = node.get(PW_KEY_CLIENT_ID).toUInt(&valid);
           const auto client = data.clients.find(clientId);
           if (valid && client != data.clients.end() &&
-              data.currentClients.contains(clientId))
+              data.currentClients.contains(clientId)) {
+            if (req.exactBinary &&
+                (!node.get(PW_KEY_APP_PROCESS_BINARY).isEmpty() ||
+                 !detail::verifiedVoiceClient(req.hintLower,
+                     client->second.get(PW_KEY_APP_PROCESS_BINARY),
+                     client->second.get(PW_KEY_APP_PROCESS_ID),
+                     client->second.get(PW_KEY_SEC_PID))))
+              continue;
             identity = detail::gameAudioLookupProperties(node, client->second);
-          else if (tier == 1)
+          } else if (tier == 1)
             continue;
         }
         if (req.gatherAll) {

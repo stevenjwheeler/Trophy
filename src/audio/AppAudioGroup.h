@@ -172,15 +172,22 @@ private:
                   : detail::verifiedAudioSibling(target->second, node,
                                                  m_expectedBinary);
     };
-    const bool verified = target != m_nodes.end() &&
-                          detail::verifiedAudioTarget(target->second, m_serial,
-                                                      m_expectedBinary) &&
-                          (!game || belongs(target->second));
+    // Only the pinned target may use a verified owner to fill a missing
+    // binary. Sibling routes still require independent node evidence.
+    const auto targetIdentity = [&](const Node &node) {
+      if (game || !node.binary.isEmpty()) return node;
+      bool valid = false;
+      const auto owner = m_clients.find(node.client.toUInt(&valid));
+      if (!valid || owner == m_clients.end() || !owner->second.verifiedVoiceOwner)
+        return node;
+      return effective(node);
+    };
+    const bool targetVerified = target != m_nodes.end() &&
+        detail::verifiedAudioTarget(targetIdentity(target->second), m_serial, m_expectedBinary);
+    const bool verified = targetVerified && (!game || belongs(target->second));
     m_acceptAudio = false;
     m_rejected = m_ready && (target == m_nodes.end() ||
-                             (target->second.current &&
-                              !detail::verifiedAudioTarget(
-                                  target->second, m_serial, m_expectedBinary)));
+                             (target->second.current && !targetVerified));
     bool incoming = false;
     if (verified && capture != PW_ID_ANY) {
       // Inspect actual native incoming links. Requested target properties do
@@ -397,6 +404,9 @@ private:
           identity.app = property(info->props, PW_KEY_APP_NAME);
           identity.binary = property(info->props, PW_KEY_APP_PROCESS_BINARY);
           identity.pid = property(info->props, PW_KEY_APP_PROCESS_ID);
+          identity.verifiedVoiceOwner = detail::verifiedVoiceClient(
+              bound->owner->m_expectedBinary, identity.binary, identity.pid,
+              property(info->props, PW_KEY_SEC_PID));
           identity.current = true;
           bound->owner->refresh();
         };

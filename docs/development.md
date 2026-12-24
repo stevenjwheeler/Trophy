@@ -320,8 +320,12 @@ ctest --test-dir ../trophy-build --output-on-failure --timeout 120 \
   through a bounded sync barrier, replacing changed property dictionaries so
   removed identities do not linger. Game lookup can fill missing identity
   fields from the playback node's owning client; direct node matches win, and conflicting
-  process identities are not combined. Strict Voice binary matching and its
-  routing verification do not inherit client identity. Lookup diagnostics
+  process identities are not combined. Voice prefers an exact node binary. If
+  it is absent, lookup and route verification can use the current owning
+  client's exact binary only when its process ID agrees with `pipewire.sec.pid`
+  and the executable basename from `/proc/<pid>/exe` matches the selection.
+  Missing credentials, unreadable executables and conflicting node PIDs reject
+  this fallback. It never applies to sibling streams. Lookup diagnostics
   distinguish no matching playback identity from connection/query failures.
   Updates after the query barrier are picked up by the existing session retry,
   not by a permanent registry subscription.
