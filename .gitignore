@@ -12,6 +12,7 @@ cmake_install.cmake
 install_manifest.txt
 Makefile
 *.cmake
+!/cmake/*.cmake
 
 # --- Qt / MOC / RCC / UIC Artifacts ---
 *_autogen/

@@ -101,6 +101,8 @@ add_compile_definitions(APP_VERSION=\"${GIT_VERSION}\")
 option(BUILD_TESTING "Build tests" ON)
 option(ENABLE_NVENC "Enable NVIDIA NVENC support" ON)
 option(ENABLE_VAAPI "Enable VA-API support" ON)
+option(TROPHY_ENABLE_DEVELOPMENT_CHECKS
+    "Add optional clang-format, clang-tidy and cppcheck targets" OFF)
 
 # Find Qt6
 find_package(Qt6 6.5 REQUIRED COMPONENTS
@@ -440,6 +442,10 @@ set(ALL_HEADERS
     ${LIBRARY_HEADERS}
     ${SETTINGS_HEADERS}
 )
+
+if(TROPHY_ENABLE_DEVELOPMENT_CHECKS)
+    include(cmake/TrophyDevelopmentChecks.cmake)
+endif()
 
 # Mark Theme.qml as singleton
 set_source_files_properties(qml/styles/Theme.qml
