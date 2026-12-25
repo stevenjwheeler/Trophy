@@ -8,6 +8,7 @@
 #include "core/GlobalShortcutManager.h"
 
 #include <QCoreApplication>
+#include <QDBusConnection>
 #include <QDBusObjectPath>
 #include <QSignalSpy>
 
@@ -84,6 +85,8 @@ TEST_F(GlobalShortcutTest, ResponseSubscriptionExistsBeforeAnyPortalCall) {
     // Same AddMatch race as the ScreenCast flow: the portal can answer
     // within milliseconds, so the Response match rule must exist from
     // construction rather than being registered after a method reply.
+    if (!QDBusConnection::sessionBus().isConnected())
+        GTEST_SKIP() << "requires a session bus (private dbus-run-session launcher)";
     GlobalShortcutManager mgr;
     EXPECT_TRUE(responseSubscribed(mgr));
 }
