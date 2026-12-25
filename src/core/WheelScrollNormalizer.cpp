@@ -103,20 +103,20 @@ ScrollRange rangeOf(qreal minExtent, qreal maxExtent) {
 ScrollRange verticalRange(const QObject *flickable) {
     const qreal minExtent =
         realProperty(flickable, "topMargin") - realProperty(flickable, "originY");
-    const qreal maxExtent = qMin(minExtent, -realProperty(flickable, "originY") +
-                                               realProperty(flickable, "height") -
-                                               realProperty(flickable, "contentHeight") -
-                                               realProperty(flickable, "bottomMargin"));
+    const qreal maxExtent =
+        qMin(minExtent, -realProperty(flickable, "originY") + realProperty(flickable, "height") -
+                            realProperty(flickable, "contentHeight") -
+                            realProperty(flickable, "bottomMargin"));
     return rangeOf(minExtent, maxExtent);
 }
 
 ScrollRange horizontalRange(const QObject *flickable) {
     const qreal minExtent =
         realProperty(flickable, "leftMargin") - realProperty(flickable, "originX");
-    const qreal maxExtent = qMin(minExtent, -realProperty(flickable, "originX") +
-                                               realProperty(flickable, "width") -
-                                               realProperty(flickable, "contentWidth") -
-                                               realProperty(flickable, "rightMargin"));
+    const qreal maxExtent =
+        qMin(minExtent, -realProperty(flickable, "originX") + realProperty(flickable, "width") -
+                            realProperty(flickable, "contentWidth") -
+                            realProperty(flickable, "rightMargin"));
     return rangeOf(minExtent, maxExtent);
 }
 
@@ -128,8 +128,7 @@ ScrollRange horizontalRange(const QObject *flickable) {
 // bottom spring continue to use the native content position.
 QPointF contentPosition(const QObject *flickable) {
     return {realProperty(flickable, "contentX"),
-            realProperty(flickable, "contentY") +
-                realProperty(flickable, "wheelTopStretch")};
+            realProperty(flickable, "contentY") + realProperty(flickable, "wheelTopStretch")};
 }
 
 void writeContentY(QObject *flickable, qreal position) {
@@ -224,8 +223,7 @@ void stopAnimation(ScrollAnimation *state) {
     state->stretchActive = false;
     if (state->releaseTimer)
         state->releaseTimer->stop();
-    if (state->flickable &&
-        state->flickable->property("wheelTopStretch").isValid())
+    if (state->flickable && state->flickable->property("wheelTopStretch").isValid())
         state->flickable->setProperty("wheelTopStretch", 0.0);
 }
 
@@ -275,10 +273,8 @@ ScrollAnimation *stateFor(QObject *flickable) {
                          // a layout change). That owner wins: abandon the glide
                          // instead of fighting it.
                          const QPointF actual = contentPosition(flickable);
-                         if (qAbs(actual.x() - current->lastWritten.x()) >
-                                 kBoundEpsilon ||
-                             qAbs(actual.y() - current->lastWritten.y()) >
-                                 kBoundEpsilon) {
+                         if (qAbs(actual.x() - current->lastWritten.x()) > kBoundEpsilon ||
+                             qAbs(actual.y() - current->lastWritten.y()) > kBoundEpsilon) {
                              stopAnimation(current);
                              current->target = actual;
                              current->lastWritten = actual;
@@ -343,8 +339,7 @@ void startGlide(QObject *flickable, ScrollAnimation *state, const QPointF &from,
 }
 
 bool startBounce(QObject *flickable, ScrollAnimation *state, bool vertical) {
-    const ScrollRange range =
-        vertical ? verticalRange(flickable) : horizontalRange(flickable);
+    const ScrollRange range = vertical ? verticalRange(flickable) : horizontalRange(flickable);
     if (range.high - range.low <= kBoundEpsilon)
         return false; // Nothing to scroll: no rubber band.
 
@@ -357,8 +352,7 @@ bool startBounce(QObject *flickable, ScrollAnimation *state, bool vertical) {
 
     const qreal bound = atLow ? range.low : range.high;
     const qreal inward =
-        qBound(range.low, bound + (atLow ? kBounceDistance : -kBounceDistance),
-               range.high);
+        qBound(range.low, bound + (atLow ? kBounceDistance : -kBounceDistance), range.high);
     if (qAbs(inward - bound) < 1.0)
         return false;
 
@@ -406,12 +400,10 @@ QPointF stretchTarget(QObject *flickable, const ScrollAnimation *state) {
     const ScrollRange horizontalExtent = horizontalRange(flickable);
     const ScrollRange range = vertical ? verticalExtent : horizontalExtent;
     const qreal bound = state->stretchRaw > 0 ? range.high : range.low;
-    const qreal offset =
-        stretchOffset(state->stretchRaw, stretchLimit(flickable, vertical));
+    const qreal offset = stretchOffset(state->stretchRaw, stretchLimit(flickable, vertical));
 
-    QPointF target = (state->gliding || state->bouncing)
-                         ? state->target
-                         : contentPosition(flickable);
+    QPointF target =
+        (state->gliding || state->bouncing) ? state->target : contentPosition(flickable);
     target.setX(qBound(horizontalExtent.low, target.x(), horizontalExtent.high));
     target.setY(qBound(verticalExtent.low, target.y(), verticalExtent.high));
     if (vertical)
@@ -463,8 +455,7 @@ void releaseStretch(QObject *flickable, ScrollAnimation *state) {
 
     const bool wasActive = state->stretchActive;
     const bool vertical = state->stretchVertical;
-    const ScrollRange range =
-        vertical ? verticalRange(flickable) : horizontalRange(flickable);
+    const ScrollRange range = vertical ? verticalRange(flickable) : horizontalRange(flickable);
     const qreal bound = state->stretchRaw > 0 ? range.high : range.low;
     state->stretchRaw = 0.0;
     state->stretchActive = false;
@@ -546,8 +537,7 @@ WheelScrollNormalizer::WheelScrollNormalizer(QObject *parent) : QObject(parent) 
 void WheelScrollNormalizer::install() {
     QCoreApplication *application = QCoreApplication::instance();
     if (!application ||
-        application->findChild<WheelScrollNormalizer *>(QString(),
-                                                        Qt::FindDirectChildrenOnly))
+        application->findChild<WheelScrollNormalizer *>(QString(), Qt::FindDirectChildrenOnly))
         return;
     auto *filter = new WheelScrollNormalizer(application);
     // A filter installed on the application object sees every event before the
@@ -571,8 +561,7 @@ bool WheelScrollNormalizer::consumeWheel(QObject *receiver, QWheelEvent *event) 
     const QPoint angleDelta = event->angleDelta();
     if (angleDelta.isNull())
         return false;
-    if (!receiver->property("interactive").toBool() ||
-        !receiver->property("enabled").toBool())
+    if (!receiver->property("interactive").toBool() || !receiver->property("enabled").toBool())
         return false;
 
     const QVariant contentXProperty = receiver->property("contentX");
@@ -580,8 +569,7 @@ bool WheelScrollNormalizer::consumeWheel(QObject *receiver, QWheelEvent *event) 
     if (!contentXProperty.isValid() || !contentYProperty.isValid())
         return false;
 
-    const qreal step =
-        QGuiApplication::styleHints()->wheelScrollLines() * kLineHeight;
+    const qreal step = QGuiApplication::styleHints()->wheelScrollLines() * kLineHeight;
     if (step <= 0)
         return false;
 
@@ -606,8 +594,8 @@ bool WheelScrollNormalizer::consumeWheel(QObject *receiver, QWheelEvent *event) 
     // further out, anything else lets the band go and is applied normally.
     if (!qFuzzyIsNull(state->stretchRaw)) {
         const bool sameAxis = state->stretchVertical == verticalPreferred;
-        const bool pulling = !qFuzzyIsNull(dominantDelta) &&
-                             (dominantDelta > 0) == (state->stretchRaw > 0);
+        const bool pulling =
+            !qFuzzyIsNull(dominantDelta) && (dominantDelta > 0) == (state->stretchRaw > 0);
         if (sameAxis && pulling) {
             state->stretchRaw += dominantDelta;
             if (state->stretchActive)
@@ -638,8 +626,7 @@ bool WheelScrollNormalizer::consumeWheel(QObject *receiver, QWheelEvent *event) 
     const bool movedY = movesEnough(baseY, targetY);
 
     if (movedX || movedY) {
-        startGlide(receiver, state, QPointF(currentX, currentY),
-                   QPointF(targetX, targetY));
+        startGlide(receiver, state, QPointF(currentX, currentY), QPointF(targetX, targetY));
         event->accept();
         return true;
     }
@@ -697,8 +684,7 @@ bool WheelScrollNormalizer::consumeWheel(QObject *receiver, QWheelEvent *event) 
 }
 
 bool WheelScrollNormalizer::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::Wheel &&
-        consumeWheel(watched, static_cast<QWheelEvent *>(event)))
+    if (event->type() == QEvent::Wheel && consumeWheel(watched, static_cast<QWheelEvent *>(event)))
         return true;
     return QObject::eventFilter(watched, event);
 }

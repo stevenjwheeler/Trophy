@@ -17,7 +17,10 @@ runs:
         # packaging/ffmpeg/build-ffmpeg.sh installs below (also what Qt's
         # Multimedia plugin loads), so distributing FFmpeg 6 headers here could
         # only make the build silently link the wrong generation.
-        packages=(build-essential cmake ninja-build ccache libfuse2t64 wget zstd
+        # Noble's clang-format-18 is the pinned 18.1.3 formatter. CMake rejects
+        # other formatter versions so CI and local mass formatting stay stable.
+        packages=(build-essential cmake ninja-build ccache clang-format-18 clang-tidy cppcheck
+          libfuse2t64 wget zstd
           libgl1-mesa-dev libx11-dev libxext-dev libxkbcommon-dev libwayland-dev
           libxcb-shm0-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
           libpipewire-0.3-dev libspa-0.2-dev pipewire pipewire-bin wireplumber

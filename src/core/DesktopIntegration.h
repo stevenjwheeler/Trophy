@@ -68,8 +68,8 @@ public:
     // True when our entry exists and the AppImage it names still exists.
     bool isIntegrated() const;
 
-    // True when any XDG application directory has the reverse-DNS entry (or the pre-migration trophy.desktop), which is
-    // what xdg-desktop-portal resolves the app id against.
+    // True when any XDG application directory has the reverse-DNS entry (or the pre-migration
+    // trophy.desktop), which is what xdg-desktop-portal resolves the app id against.
     bool isRegistered() const;
 
     // The entry the portal will use, or empty when there is none.

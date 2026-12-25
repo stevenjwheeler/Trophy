@@ -6,8 +6,8 @@ namespace TrophyBackend {
 // never by constraining the capture to an earlier launcher's resolution.
 class ReplayExporter {
 public:
-  static bool saveTail(const QList<ReplaySegment> &segments, double seconds,
-                       const QString &path, QString *error, double *keptSeconds,
-                       double endSeconds = std::numeric_limits<double>::infinity());
+    static bool saveTail(const QList<ReplaySegment> &segments, double seconds, const QString &path,
+                         QString *error, double *keptSeconds,
+                         double endSeconds = std::numeric_limits<double>::infinity());
 };
-}
+} // namespace TrophyBackend

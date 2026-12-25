@@ -88,6 +88,10 @@ libx264, uses single-threaded codecs, and never modifies the buffered originals.
 - libyaml, SQLite and zlib development libraries (read-only local launcher metadata and gzip-compressed itch.io installation receipts).
 - Optional libva/libva-drm for VA-API, libdrm and EGL for DMA-BUF support, and GBM for related tests.
 - GoogleTest and Qt Test when building tests (enabled by default).
+- Optional clang-format 18.1.3, clang-tidy and cppcheck for the developer-only
+  code quality targets. They are not required for normal builds. Ubuntu 24.04
+  provides the pinned formatter as `clang-format-18`; other environments can
+  use `python3 -m pip install clang-format==18.1.3`.
 
 CMake currently declares Qt 6.5 as its minimum, but also uses newer Qt CMake policies such as QTP0004. Do not assume that declaration guarantees a successful build with every Qt 6.5 installation; use a recent Qt 6 toolchain. Distribution package versions and available FFmpeg encoders vary.
 
@@ -156,6 +160,34 @@ rather than adding compositor-specific hooks. Runtime capture, shortcut binding
 and configure requests all require the desktop's portal backend to be present.
 
 ## Development and tests
+
+### C++ code quality
+
+The [C++ coding standard](../CODING_STANDARD.md) defines Trophy's C++20, LLVM,
+C++ Core Guidelines and Qt conventions; the
+[coding standards guide](coding-standards.md) summarises them for contributors.
+Formatting and focused static-analysis
+checks are opt-in so packagers and normal application builds do not need the
+development tools:
+
+```sh
+cmake -S . -B ../trophy-build -DTROPHY_ENABLE_DEVELOPMENT_CHECKS=ON
+cmake --build ../trophy-build --target format-check
+cmake --build ../trophy-build --target clang-tidy
+cmake --build ../trophy-build --target static-analysis
+```
+
+Use the `format` target to apply `.clang-format` to all production and test C++
+sources. The development configuration requires exactly clang-format 18.1.3;
+set `TROPHY_CLANG_FORMAT_EXECUTABLE` if it is installed outside `PATH`.
+`clang-tidy` analyses production translation units using a private copy of the
+configured build's compile database and the repository `.clang-tidy` policy.
+The analysis copy filters the GCC-only `-mno-direct-extern-access` hardening
+flag for Clang without changing production build commands. The
+`static-analysis` target runs cppcheck. Investigate new findings and use only
+narrow, documented suppressions for verified Qt/C-API false positives. Static
+analysis does not replace the native PipeWire, portal, encoder or game-recovery
+tests below.
 
 ### SDR colour contract
 

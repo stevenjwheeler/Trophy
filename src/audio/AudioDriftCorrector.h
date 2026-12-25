@@ -32,55 +32,56 @@ namespace TrophyBackend {
  */
 class AudioDriftCorrector {
 public:
-  /// Microseconds, monotonic. Defaults to steady_clock.
-  using Clock = std::function<int64_t()>;
+    /// Microseconds, monotonic. Defaults to steady_clock.
+    using Clock = std::function<int64_t()>;
 
-  explicit AudioDriftCorrector(int sampleRate, int channels,
-                               Clock clock = {});
-  ~AudioDriftCorrector();
-  // Start a fresh servo origin after a source discontinuity; do not stretch
-  // replacement PCM to compensate for time with no captured input.
-  void reset();
+    explicit AudioDriftCorrector(int sampleRate, int channels, Clock clock = {});
+    ~AudioDriftCorrector();
+    // Start a fresh servo origin after a source discontinuity; do not stretch
+    // replacement PCM to compensate for time with no captured input.
+    void reset();
 
-  AudioDriftCorrector(const AudioDriftCorrector &) = delete;
-  AudioDriftCorrector &operator=(const AudioDriftCorrector &) = delete;
+    AudioDriftCorrector(const AudioDriftCorrector &) = delete;
+    AudioDriftCorrector &operator=(const AudioDriftCorrector &) = delete;
 
-  bool valid() const { return m_swr != nullptr; }
+    bool valid() const {
+        return m_swr != nullptr;
+    }
 
-  /**
-   * @brief Run one input chunk through the corrector.
-   * @return corrected frame count (0 when SWR buffered everything);
-   *         @a out points to an internal buffer valid until the next
-   *         call. Pass-through (input pointer, same count) when idle
-   *         inside the deadband or when invalid.
-   */
-  int process(const float *samples, int frameCount, const float *&out);
+    /**
+     * @brief Run one input chunk through the corrector.
+     * @return corrected frame count (0 when SWR buffered everything);
+     *         @a out points to an internal buffer valid until the next
+     *         call. Pass-through (input pointer, same count) when idle
+     *         inside the deadband or when invalid.
+     */
+    int process(const float *samples, int frameCount, const float *&out);
 
 private:
-  static int64_t steadyNowUs();
+    static int64_t steadyNowUs();
 
-  SwrContext *m_swr = nullptr;
-  int m_sampleRate = 48000;
-  int m_channels = 2;
-  Clock m_clock;
+    SwrContext *m_swr = nullptr;
+    int m_sampleRate = 48000;
+    int m_channels = 2;
+    Clock m_clock;
 
-  int64_t m_startUs = -1; // wall time of first chunk (-1 = unprimed)
-  int64_t m_lastUs = -1;  // wall time of previous chunk (gap detection)
-  int64_t m_totalOut = 0; // cumulative corrected output samples
-  double m_errorSmooth = 0.0; // low-passed error: callback arrival
-                              // jitters with scheduler quanta, and the
-                              // servo must track drift, not noise
-  std::vector<float> m_out;
+    int64_t m_startUs = -1;     // wall time of first chunk (-1 = unprimed)
+    int64_t m_lastUs = -1;      // wall time of previous chunk (gap detection)
+    int64_t m_totalOut = 0;     // cumulative corrected output samples
+    double m_errorSmooth = 0.0; // low-passed error: callback arrival
+                                // jitters with scheduler quanta, and the
+                                // servo must track drift, not noise
+    std::vector<float> m_out;
 
-  // Correction only outside this deadband (20ms): hunting around zero
-  // would color every chunk for no benefit.
-  static constexpr double kDeadbandSamples = 960.0;
-  // Per-call correction capped at 0.2% of the chunk: inaudible, and it
-  // bounds convergence after long silences (mute gaps reset instead).
-  static constexpr double kMaxRateShift = 0.002;
-  // A gap longer than this re-baselines instead of correcting (mute /
-  // source rebind, not drift).
-  static constexpr int64_t kResetGapUs = 5000000;
+    // Correction only outside this deadband (20ms): hunting around zero
+    // would color every chunk for no benefit.
+    static constexpr double kDeadbandSamples = 960.0;
+    // Per-call correction capped at 0.2% of the chunk: inaudible, and it
+    // bounds convergence after long silences (mute gaps reset instead).
+    static constexpr double kMaxRateShift = 0.002;
+    // A gap longer than this re-baselines instead of correcting (mute /
+    // source rebind, not drift).
+    static constexpr int64_t kResetGapUs = 5000000;
 };
 
 } // namespace TrophyBackend

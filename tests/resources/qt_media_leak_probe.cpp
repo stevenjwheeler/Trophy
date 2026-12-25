@@ -8,20 +8,20 @@
 #include <QString>
 
 int main(int argc, char **argv) {
-  QGuiApplication app(argc, argv);
-  const QString mode = argc > 1 ? QString::fromLocal8Bit(argv[1]) : "app";
-  if (mode != "app" && mode != "engine" && mode != "media")
-    return 2;
-  {
-    if (mode == "engine") {
-      QQmlEngine engine;
-      engine.collectGarbage();
-    } else if (mode == "media") {
-      QMediaPlayer player;
-      player.stop();
+    QGuiApplication app(argc, argv);
+    const QString mode = argc > 1 ? QString::fromLocal8Bit(argv[1]) : "app";
+    if (mode != "app" && mode != "engine" && mode != "media")
+        return 2;
+    {
+        if (mode == "engine") {
+            QQmlEngine engine;
+            engine.collectGarbage();
+        } else if (mode == "media") {
+            QMediaPlayer player;
+            player.stop();
+        }
     }
-  }
-  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-  QCoreApplication::processEvents();
-  return 0;
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    return 0;
 }

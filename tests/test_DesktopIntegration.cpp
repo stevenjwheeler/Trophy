@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include <gtest/gtest.h>
+#include "core/DesktopIntegration.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -14,7 +14,7 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
-#include "core/DesktopIntegration.h"
+#include <gtest/gtest.h>
 
 namespace {
 
@@ -97,8 +97,8 @@ TEST(DesktopIntegrationTest, NeverCopiesOrMovesTheAppImage) {
     QTemporaryDir data;
     QTemporaryDir images;
     ASSERT_TRUE(data.isValid() && images.isValid());
-    const QString image = touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")),
-                                    "image bytes");
+    const QString image =
+        touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")), "image bytes");
     ASSERT_FALSE(image.isEmpty());
     qputenv("TROPHY_FAKE_INSTALL_KIND", "appimage");
     qputenv("APPIMAGE", image.toLocal8Bit());
@@ -111,8 +111,8 @@ TEST(DesktopIntegrationTest, NeverCopiesOrMovesTheAppImage) {
     EXPECT_TRUE(QFileInfo::exists(image));
     EXPECT_EQ(readFile(image), QStringLiteral("image bytes"));
     // Nothing was installed under the data home except the entry.
-    const QStringList topLevel = QDir(data.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot |
-                                                                 QDir::Hidden);
+    const QStringList topLevel =
+        QDir(data.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
     EXPECT_EQ(topLevel, QStringList{QStringLiteral("applications")})
         << topLevel.join(',').toStdString();
     EXPECT_EQ(QString::fromLocal8Bit(qgetenv("APPIMAGE")), image);
@@ -125,8 +125,7 @@ TEST(DesktopIntegrationTest, RegistrationLooksInEveryXdgApplicationDir) {
     QTemporaryDir systemShare;
     ASSERT_TRUE(home.isValid() && systemShare.isValid());
 
-    TrophyBackend::DesktopIntegration integration(home.path(),
-                                                 QStringList{systemShare.path()});
+    TrophyBackend::DesktopIntegration integration(home.path(), QStringList{systemShare.path()});
     EXPECT_FALSE(integration.isRegistered());
 
     const QString systemEntry =
@@ -157,16 +156,16 @@ TEST(DesktopIntegrationTest, StaticLookupFindsThePortalEntryBeforeTheAppExists) 
     const QString systemEntry =
         touchFile(systemShare.filePath(QStringLiteral("applications/trophy.desktop")),
                   "[Desktop Entry]\nExec=/opt/Trophy.AppImage\n");
-    EXPECT_EQ(TrophyBackend::DesktopIntegration::portalDesktopFile(
-                  home.path(), QStringList{systemShare.path()}),
+    EXPECT_EQ(TrophyBackend::DesktopIntegration::portalDesktopFile(home.path(),
+                                                                   QStringList{systemShare.path()}),
               systemEntry);
 
     QFile::remove(systemEntry);
-    const QString userEntry = touchFile(
-        QDir(home.path()).filePath(QStringLiteral("applications/trophy.desktop")),
-        "[Desktop Entry]\nExec=/opt/Trophy.AppImage\n");
-    EXPECT_EQ(TrophyBackend::DesktopIntegration::portalDesktopFile(
-                  home.path(), QStringList{systemShare.path()}),
+    const QString userEntry =
+        touchFile(QDir(home.path()).filePath(QStringLiteral("applications/trophy.desktop")),
+                  "[Desktop Entry]\nExec=/opt/Trophy.AppImage\n");
+    EXPECT_EQ(TrophyBackend::DesktopIntegration::portalDesktopFile(home.path(),
+                                                                   QStringList{systemShare.path()}),
               userEntry);
 }
 
@@ -235,15 +234,18 @@ TEST(DesktopIntegrationTest, ManagerEntryMakesOursHiddenButStillRegistered) {
     QTemporaryDir data;
     QTemporaryDir images;
     ASSERT_TRUE(data.isValid() && images.isValid());
-    const QString image = touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")));
+    const QString image =
+        touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")));
     ASSERT_FALSE(image.isEmpty());
     qputenv("TROPHY_FAKE_INSTALL_KIND", "appimage");
     qputenv("APPIMAGE", image.toLocal8Bit());
     qunsetenv("APPDIR");
 
     // Gear Lever's entry for its own managed copy of Trophy.
-    touchFile(QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")),
-              "[Desktop Entry]\nExec=env DESKTOPINTEGRATION=1 /home/deck/Applications/trophy.appimage_0_9_7.appimage\n");
+    touchFile(
+        QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")),
+        "[Desktop Entry]\nExec=env DESKTOPINTEGRATION=1 "
+        "/home/deck/Applications/trophy.appimage_0_9_7.appimage\n");
 
     TrophyBackend::DesktopIntegration integration(data.path(), QStringList());
     ASSERT_TRUE(integration.integrate()) << integration.statusMessage().toStdString();
@@ -251,17 +253,19 @@ TEST(DesktopIntegrationTest, ManagerEntryMakesOursHiddenButStillRegistered) {
     const QString entry = readFile(integration.desktopFilePath());
     EXPECT_TRUE(entry.contains(QStringLiteral("OnlyShowIn=TROPHY-INTERNAL;")));
     EXPECT_TRUE(integration.entryHidden());
-    EXPECT_TRUE(integration.isRegistered());   // identity still resolves
+    EXPECT_TRUE(integration.isRegistered()); // identity still resolves
     EXPECT_TRUE(integration.isIntegrated());
     EXPECT_TRUE(integration.statusMessage().contains(QStringLiteral("hidden")))
         << integration.statusMessage().toStdString();
 
     // The manager's entry is removed: ours must come back to the menu rather
     // than leaving the user with nothing to click.
-    QFile::remove(QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")));
+    QFile::remove(
+        QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")));
     integration.refreshVisibility();
     EXPECT_FALSE(integration.entryHidden());
-    EXPECT_FALSE(readFile(integration.desktopFilePath()).contains(QStringLiteral("OnlyShowIn=TROPHY-INTERNAL;")));
+    EXPECT_FALSE(readFile(integration.desktopFilePath())
+                     .contains(QStringLiteral("OnlyShowIn=TROPHY-INTERNAL;")));
 }
 
 // The refresh only settles visibility: launching from another manager's copy
@@ -275,8 +279,8 @@ TEST(DesktopIntegrationTest, RefreshKeepsTheRegisteredTargetStable) {
     qputenv("TROPHY_FAKE_INSTALL_KIND", "appimage");
     qunsetenv("APPDIR");
 
-    const QString registered = touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")),
-                                         "registered");
+    const QString registered =
+        touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")), "registered");
     qputenv("APPIMAGE", registered.toLocal8Bit());
     TrophyBackend::DesktopIntegration integration(data.path(), QStringList());
     ASSERT_TRUE(integration.integrate());
@@ -285,9 +289,11 @@ TEST(DesktopIntegrationTest, RefreshKeepsTheRegisteredTargetStable) {
     // Another manager's copy is running, and it has its own entry.
     const QString managerCopy =
         touchFile(images.filePath(QStringLiteral("trophy.appimage_0_9_8.appimage")), "manager");
-    touchFile(QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")),
-              (QStringLiteral("[Desktop Entry]\nExec=env DESKTOPINTEGRATION=1 ") + managerCopy +
-               QStringLiteral("\n")).toUtf8());
+    touchFile(
+        QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")),
+        (QStringLiteral("[Desktop Entry]\nExec=env DESKTOPINTEGRATION=1 ") + managerCopy +
+         QStringLiteral("\n"))
+            .toUtf8());
     qputenv("APPIMAGE", managerCopy.toLocal8Bit());
     integration.refreshVisibility();
 
@@ -317,20 +323,22 @@ TEST(DesktopIntegrationTest, DistroEntryIsNotACompetingLauncher) {
     qputenv("APPIMAGE", image.toLocal8Bit());
     qunsetenv("APPDIR");
 
-    touchFile(QDir(data.path()).filePath(QStringLiteral("applications/trophy.desktop.dist-package")),
-              "[Desktop Entry]\nExec=/usr/bin/trophy\n");
+    touchFile(
+        QDir(data.path()).filePath(QStringLiteral("applications/trophy.desktop.dist-package")),
+        "[Desktop Entry]\nExec=/usr/bin/trophy\n");
     TrophyBackend::DesktopIntegration integration(data.path(), QStringList());
     ASSERT_TRUE(integration.integrate());
     EXPECT_FALSE(integration.entryHidden());
-    EXPECT_FALSE(readFile(integration.desktopFilePath()).contains(QStringLiteral("OnlyShowIn=TROPHY-INTERNAL;")));
+    EXPECT_FALSE(readFile(integration.desktopFilePath())
+                     .contains(QStringLiteral("OnlyShowIn=TROPHY-INTERNAL;")));
 }
 
 // A manager's entry is a launcher, not an identity: installing through one
 // still gets our hidden entry, so the app id stays stable instead of following
 // the manager's versioned filename.
 TEST(DesktopIntegrationTest, ManagerInstallStillGetsAStableHiddenEntry) {
-    EnvGuard env({"TROPHY_FAKE_INSTALL_KIND", "APPIMAGE", "APPDIR",
-                  "GIO_LAUNCHED_DESKTOP_FILE", "XDG_CONFIG_HOME"});
+    EnvGuard env({"TROPHY_FAKE_INSTALL_KIND", "APPIMAGE", "APPDIR", "GIO_LAUNCHED_DESKTOP_FILE",
+                  "XDG_CONFIG_HOME"});
     QTemporaryDir data;
     QTemporaryDir config;
     QTemporaryDir images;
@@ -341,13 +349,15 @@ TEST(DesktopIntegrationTest, ManagerInstallStillGetsAStableHiddenEntry) {
     const QString entry = touchFile(
         QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")),
         (QStringLiteral("[Desktop Entry]\nExec=env DESKTOPINTEGRATION=1 ") + managed +
-         QStringLiteral("\n")).toUtf8());
+         QStringLiteral("\n"))
+            .toUtf8());
     qputenv("APPIMAGE", managed.toLocal8Bit());
     qputenv("GIO_LAUNCHED_DESKTOP_FILE", entry.toLocal8Bit());
     qunsetenv("APPDIR");
     qunsetenv("TROPHY_FAKE_INSTALL_KIND");
 
-    ASSERT_TRUE(TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
+    ASSERT_TRUE(
+        TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
     TrophyBackend::DesktopIntegration integration(data.path(), QStringList());
     // Our entry exists, hidden from menus, and wins the id lookup.
     EXPECT_TRUE(QFileInfo::exists(integration.desktopFilePath()));
@@ -364,8 +374,7 @@ TEST(DesktopIntegrationTest, ManagerInstallStillGetsAStableHiddenEntry) {
 
 // Our own stable entry wins over a manager's versioned one.
 TEST(DesktopIntegrationTest, OurEntryBeatsAManagersVersionedId) {
-    EnvGuard env({"TROPHY_FAKE_INSTALL_KIND", "APPIMAGE", "APPDIR",
-                  "GIO_LAUNCHED_DESKTOP_FILE"});
+    EnvGuard env({"TROPHY_FAKE_INSTALL_KIND", "APPIMAGE", "APPDIR", "GIO_LAUNCHED_DESKTOP_FILE"});
     QTemporaryDir data;
     QTemporaryDir images;
     ASSERT_TRUE(data.isValid() && images.isValid());
@@ -374,7 +383,8 @@ TEST(DesktopIntegrationTest, OurEntryBeatsAManagersVersionedId) {
     const QString managerEntry = touchFile(
         QDir(data.path()).filePath(QStringLiteral("applications/trophy.appimage_0_9_7.desktop")),
         (QStringLiteral("[Desktop Entry]\nExec=env DESKTOPINTEGRATION=1 ") + managed +
-         QStringLiteral("\n")).toUtf8());
+         QStringLiteral("\n"))
+            .toUtf8());
     touchFile(QDir(data.path()).filePath(QStringLiteral("applications/trophy.desktop")),
               "[Desktop Entry]\nExec=/opt/Trophy.AppImage\n");
     qputenv("TROPHY_FAKE_INSTALL_KIND", "appimage");
@@ -395,18 +405,21 @@ TEST(DesktopIntegrationTest, StartupInstallWritesTheEntry) {
     QTemporaryDir images;
     ASSERT_TRUE(data.isValid() && config.isValid() && images.isValid());
     qputenv("XDG_CONFIG_HOME", config.path().toLocal8Bit());
-    const QString image = touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")));
+    const QString image =
+        touchFile(images.filePath(QStringLiteral("Trophy-0.9.7-x86_64.AppImage")));
     ASSERT_FALSE(image.isEmpty());
     qputenv("APPIMAGE", image.toLocal8Bit());
     qunsetenv("APPDIR");
     qunsetenv("TROPHY_FAKE_INSTALL_KIND");
 
-    ASSERT_TRUE(TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
+    ASSERT_TRUE(
+        TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
     TrophyBackend::DesktopIntegration integration(data.path(), QStringList());
     EXPECT_TRUE(QFileInfo::exists(integration.desktopFilePath()));
     EXPECT_TRUE(readFile(integration.desktopFilePath()).contains(image));
     // Idempotent: a second launch leaves it alone.
-    EXPECT_FALSE(TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
+    EXPECT_FALSE(
+        TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
 }
 
 // Removing the entry is also an opt-out, otherwise the next launch would
@@ -423,18 +436,21 @@ TEST(DesktopIntegrationTest, RemoveDeletesTheEntryAndStopsReinstall) {
     qunsetenv("APPDIR");
     qunsetenv("TROPHY_FAKE_INSTALL_KIND");
 
-    ASSERT_TRUE(TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
+    ASSERT_TRUE(
+        TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
     TrophyBackend::DesktopIntegration integration(data.path(), QStringList());
     ASSERT_TRUE(integration.removeEntry());
     EXPECT_FALSE(QFileInfo::exists(integration.desktopFilePath()));
-    EXPECT_FALSE(TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
+    EXPECT_FALSE(
+        TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
 
     // Integrating again clears the opt-out.
     qputenv("TROPHY_FAKE_INSTALL_KIND", "appimage");
     EXPECT_TRUE(integration.integrate());
     EXPECT_TRUE(QFileInfo::exists(integration.desktopFilePath()));
     qunsetenv("TROPHY_FAKE_INSTALL_KIND");
-    EXPECT_FALSE(TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
+    EXPECT_FALSE(
+        TrophyBackend::DesktopIntegration::installEntryAtStartup(data.path(), QStringList()));
 }
 
 TEST(DesktopIntegrationTest, NonAppImageInstallDoesNothing) {

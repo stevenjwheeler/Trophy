@@ -22,26 +22,23 @@ namespace TrophyBackend {
  * config location).
  */
 class AutostartManager : public QObject {
-  Q_OBJECT
+    Q_OBJECT
 
 public:
-  explicit AutostartManager(QObject *parent = nullptr);
-  explicit AutostartManager(const QString &configHomeOverride,
-                            QObject *parent = nullptr);
+    explicit AutostartManager(QObject *parent = nullptr);
+    explicit AutostartManager(const QString &configHomeOverride, QObject *parent = nullptr);
 
-  QString filePath() const;
-  bool isEnabled() const;
-  // Pure Desktop Entry Exec resolver; explicit inputs keep packaging tests
-  // independent of the environment the test runner was launched in.
-  static QString launchCommand(const QString &execPath,
-                               const QString &appImagePath = QString());
-  bool setEnabled(bool enabled, const QString &execPath,
-                  const QString &appImagePath = QString());
+    QString filePath() const;
+    bool isEnabled() const;
+    // Pure Desktop Entry Exec resolver; explicit inputs keep packaging tests
+    // independent of the environment the test runner was launched in.
+    static QString launchCommand(const QString &execPath, const QString &appImagePath = QString());
+    bool setEnabled(bool enabled, const QString &execPath, const QString &appImagePath = QString());
 
 private:
-  QString autostartDir() const;
-  QString legacyFilePath() const;
-  QString m_configHomeOverride;
+    QString autostartDir() const;
+    QString legacyFilePath() const;
+    QString m_configHomeOverride;
 };
 
 } // namespace TrophyBackend

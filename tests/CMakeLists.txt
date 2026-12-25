@@ -526,6 +526,12 @@ target_include_directories(test_WaylandPortalCapture PRIVATE ${TEST_INCLUDE_DIRS
 target_link_libraries(test_WaylandPortalCapture PRIVATE test_RecordingBackend Qt6::DBus Qt6::Test PkgConfig::PIPEWIRE)
 find_program(TROPHY_DBUS_RUN_SESSION dbus-run-session)
 if(TROPHY_DBUS_RUN_SESSION AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.29)
+    # Construction subscribes to the session bus, so run on a private bus
+    # rather than the developer's (or none, in CI without a session bus).
+    set_property(TARGET test_GlobalShortcuts PROPERTY TEST_LAUNCHER
+        "${TROPHY_DBUS_RUN_SESSION};--config-file=${CMAKE_CURRENT_SOURCE_DIR}/private-session-bus.conf;--")
+endif()
+if(TROPHY_DBUS_RUN_SESSION AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.29)
     # Fake portal owns the desktop portal name only on a private bus.
     set_property(TARGET test_WaylandPortalCapture PROPERTY TEST_LAUNCHER
         "${TROPHY_DBUS_RUN_SESSION};--config-file=${CMAKE_CURRENT_SOURCE_DIR}/private-session-bus.conf;--;${CMAKE_COMMAND};-E;env;TROPHY_PRIVATE_PORTAL_TESTS=1")

@@ -30,25 +30,24 @@ namespace TrophyBackend {
  * away when a fresh strip for the file is written.
  */
 class FilmstripCache : public QObject {
-  Q_OBJECT
+    Q_OBJECT
 
 public:
-  explicit FilmstripCache(QObject *parent = nullptr);
-  ~FilmstripCache() override = default;
+    explicit FilmstripCache(QObject *parent = nullptr);
+    ~FilmstripCache() override = default;
 
-  // Async thumbs for the file (empty list on failure, so QML
-  // never waits forever). Count is caller-chosen; the player
-  // uses a fixed strip count.
-  Q_INVOKABLE void requestThumbs(const QString &filePath, int count);
+    // Async thumbs for the file (empty list on failure, so QML
+    // never waits forever). Count is caller-chosen; the player
+    // uses a fixed strip count.
+    Q_INVOKABLE void requestThumbs(const QString &filePath, int count);
 
 signals:
-  void filmstripReady(const QString &filePath,
-                      const QStringList &thumbPaths);
+    void filmstripReady(const QString &filePath, const QStringList &thumbPaths);
 
 private:
-  // In-flight (file, count) requests: the strip layout depends on
-  // the count, so different counts for one file run independently.
-  QSet<QPair<QString, int>> m_pending;
+    // In-flight (file, count) requests: the strip layout depends on
+    // the count, so different counts for one file run independently.
+    QSet<QPair<QString, int>> m_pending;
 };
 
 } // namespace TrophyBackend

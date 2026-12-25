@@ -6,8 +6,8 @@
  * vtables are available during linking.
  */
 
-#include "capture/IVideoCaptureSource.h"
 #include "audio/IAudioSource.h"
+#include "capture/IVideoCaptureSource.h"
 #include "encoding/IEncoder.h"
 #include "muxing/IMuxer.h"
 

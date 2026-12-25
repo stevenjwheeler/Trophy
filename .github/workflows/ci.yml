@@ -59,10 +59,12 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DTROPHY_ENABLE_DEVELOPMENT_CHECKS=ON \
             -DAPP_VERSION="$VERSION" \
             -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/gtest_install" \
             -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build
+          cmake --build build --target format-check
           desktop-file-validate packaging/io.github.stevenjwheeler.Trophy.desktop
           appstreamcli validate --no-net packaging/io.github.stevenjwheeler.Trophy.metainfo.xml
       - name: Preserve build for tests and AppImage (no rebuild)
