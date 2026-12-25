@@ -23,27 +23,27 @@ namespace TrophyTest {
 // point XDG_RUNTIME_DIR and XDG_CONFIG_HOME at their own sandbox and need those
 // exact paths to reach their service sockets.
 inline void isolateConfigDirs() {
-  // Deliberately leaked so the directory outlives every QObject; it is removed
-  // by the temporary-directory cleanup at process exit.
-  static QTemporaryDir *const isolation = [] {
-    const QString base = QDir(QStringLiteral("/tmp/opencode")).exists()
-                             ? QStringLiteral("/tmp/opencode")
-                             : QDir::tempPath();
-    return new QTemporaryDir(base + QStringLiteral("/trophy-test-isolation-XXXXXX"));
-  }();
-  if (!isolation->isValid())
-    return;
-  static const char *const keys[] = {"XDG_CONFIG_HOME", "XDG_CACHE_HOME",
-                                     "XDG_DATA_HOME", "XDG_RUNTIME_DIR"};
-  for (const char *key : keys) {
-    if (!qEnvironmentVariableIsEmpty(key))
-      continue;
-    const QString path = isolation->path() + QLatin1Char('/') + QLatin1String(key);
-    if (!QDir().mkpath(path))
-      continue;
-    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-    qputenv(key, path.toUtf8());
-  }
+    // Deliberately leaked so the directory outlives every QObject; it is removed
+    // by the temporary-directory cleanup at process exit.
+    static QTemporaryDir *const isolation = [] {
+        const QString base = QDir(QStringLiteral("/tmp/opencode")).exists()
+                                 ? QStringLiteral("/tmp/opencode")
+                                 : QDir::tempPath();
+        return new QTemporaryDir(base + QStringLiteral("/trophy-test-isolation-XXXXXX"));
+    }();
+    if (!isolation->isValid())
+        return;
+    static const char *const keys[] = {"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
+                                       "XDG_RUNTIME_DIR"};
+    for (const char *key : keys) {
+        if (!qEnvironmentVariableIsEmpty(key))
+            continue;
+        const QString path = isolation->path() + QLatin1Char('/') + QLatin1String(key);
+        if (!QDir().mkpath(path))
+            continue;
+        QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv(key, path.toUtf8());
+    }
 }
 
 } // namespace TrophyTest

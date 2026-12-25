@@ -6,6 +6,7 @@
  */
 
 #include "DesktopIntegration.h"
+
 #include "InstallInfo.h"
 
 #include <QCoreApplication>
@@ -26,12 +27,15 @@ namespace {
 // id; a bare "trophy" is rejected, which made ConfigureShortcuts silently
 // discard requests and hid Trophy from the desktop's shortcut UI.
 const char *kDesktopId = "io.github.stevenjwheeler.Trophy";
-QString desktopFileName() { return QString::fromLatin1(kDesktopId) +
-                                   QStringLiteral(".desktop"); }
+QString desktopFileName() {
+    return QString::fromLatin1(kDesktopId) + QStringLiteral(".desktop");
+}
 // Pre-migration entry written by older Trophy versions (and still used by
 // some distro packages). Kept readable so existing registrations keep working
 // until the new entry is written.
-QString legacyDesktopFileName() { return QStringLiteral("trophy.desktop"); }
+QString legacyDesktopFileName() {
+    return QStringLiteral("trophy.desktop");
+}
 
 // Quote one Exec argument per the Desktop Entry spec: the value stays a single
 // argument even when the path contains spaces.
@@ -147,8 +151,7 @@ bool runBounded(const QString &program, const QStringList &args, int timeoutMs) 
 DesktopIntegration::DesktopIntegration(QObject *parent)
     : DesktopIntegration(QString(), QStringList(), parent) {}
 
-DesktopIntegration::DesktopIntegration(const QString &dataHome,
-                                       const QStringList &systemDataDirs,
+DesktopIntegration::DesktopIntegration(const QString &dataHome, const QStringList &systemDataDirs,
                                        QObject *parent)
     : QObject(parent), m_dataHome(dataHome), m_systemDataDirs(systemDataDirs) {
     m_startedRegistered = isRegistered();
@@ -213,7 +216,7 @@ QString findEntry(const QString &id, const QString &dataHome, const QStringList 
 } // namespace
 
 QString DesktopIntegration::effectiveDesktopId(const QString &dataHome,
-                                              const QStringList &systemDataDirs) {
+                                               const QStringList &systemDataDirs) {
     const QString ourId = QString::fromLatin1(kDesktopId);
     // Our own stable reverse-DNS entry always wins.
     if (!findEntry(ourId, dataHome, systemDataDirs).isEmpty())
@@ -240,7 +243,7 @@ QString DesktopIntegration::effectiveDesktopId(const QString &dataHome,
 }
 
 QString DesktopIntegration::portalDesktopFile(const QString &dataHome,
-                                             const QStringList &systemDataDirs) {
+                                              const QStringList &systemDataDirs) {
     const QString entry =
         findEntry(effectiveDesktopId(dataHome, systemDataDirs), dataHome, systemDataDirs);
     if (!entry.isEmpty())
@@ -296,9 +299,13 @@ bool DesktopIntegration::isRegistered() const {
     return !registeredDesktopFile().isEmpty();
 }
 
-QString DesktopIntegration::statusMessage() const { return m_statusMessage; }
+QString DesktopIntegration::statusMessage() const {
+    return m_statusMessage;
+}
 
-bool DesktopIntegration::statusIsError() const { return m_statusIsError; }
+bool DesktopIntegration::statusIsError() const {
+    return m_statusIsError;
+}
 
 QString DesktopIntegration::competingLauncher() const {
     const QDir dir(QDir(dataHome()).filePath(QStringLiteral("applications")));
@@ -389,15 +396,13 @@ bool DesktopIntegration::installIcon() {
 }
 
 void DesktopIntegration::refreshCaches(const QString &applicationsDir, bool iconChanged) const {
-    runBounded(QStringLiteral("update-desktop-database"),
-               QStringList() << applicationsDir, 2000);
+    runBounded(QStringLiteral("update-desktop-database"), QStringList() << applicationsDir, 2000);
     if (iconChanged) {
         const QString iconRoot =
             QFileInfo(iconTargetPath()).absolutePath().section(QStringLiteral("/icons/"), 0, 0) +
             QStringLiteral("/icons");
         runBounded(QStringLiteral("gtk-update-icon-cache"),
-                   QStringList() << QStringLiteral("-q") << QStringLiteral("-t") << iconRoot,
-                   3000);
+                   QStringList() << QStringLiteral("-q") << QStringLiteral("-t") << iconRoot, 3000);
     }
 }
 
@@ -489,7 +494,7 @@ bool DesktopIntegration::writeEntry(const QString &appImage) {
 }
 
 bool DesktopIntegration::installEntryAtStartup(const QString &dataHome,
-                                             const QStringList &systemDataDirs) {
+                                               const QStringList &systemDataDirs) {
     const QString appImage = QString::fromLocal8Bit(qgetenv("APPIMAGE"));
     if (appImage.isEmpty() || !QFileInfo(appImage).isFile())
         return false;
@@ -508,14 +513,11 @@ bool DesktopIntegration::installEntryAtStartup(const QString &dataHome,
         // Drop our old bare-id entry from the user's data home so menus do not
         // show Trophy twice. A distro package owns /usr/share, so only the
         // writable copy is removed.
-        const QString legacy = QDir(dataHome.isEmpty()
-                                        ? writer.dataHome()
-                                        : dataHome)
-                                   .filePath(QStringLiteral("applications/") +
-                                             legacyDesktopFileName());
+        const QString legacy =
+            QDir(dataHome.isEmpty() ? writer.dataHome() : dataHome)
+                .filePath(QStringLiteral("applications/") + legacyDesktopFileName());
         if (QFileInfo::exists(legacy) &&
-            execProgram(legacy).contains(QStringLiteral("trophy"),
-                                         Qt::CaseInsensitive))
+            execProgram(legacy).contains(QStringLiteral("trophy"), Qt::CaseInsensitive))
             QFile::remove(legacy);
         g_installedAtStartup = true;
     }
@@ -568,11 +570,10 @@ bool DesktopIntegration::integrate() {
     const bool changed = !existedBefore || !competing.isEmpty();
 
     if (!competing.isEmpty()) {
-        return applyStatus(
-            QStringLiteral("Registered. The menu entry is hidden because %1 already "
-                           "lists Trophy; launch it from there.")
-                .arg(QFileInfo(competing).fileName()),
-            false);
+        return applyStatus(QStringLiteral("Registered. The menu entry is hidden because %1 already "
+                                          "lists Trophy; launch it from there.")
+                               .arg(QFileInfo(competing).fileName()),
+                           false);
     }
     return applyStatus(changed ? QStringLiteral("Desktop entry installed.")
                                : QStringLiteral("Already integrated."),

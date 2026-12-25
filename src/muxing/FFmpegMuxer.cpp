@@ -6,12 +6,15 @@
  */
 
 #include "FFmpegMuxer.h"
-#include <QCoreApplication>
-#include <QThread>
+
 #include "encoding/IEncoder.h"
+
+#include <QCoreApplication>
 #include <QDebug>
 #include <QFileInfo>
 #include <QMap>
+#include <QThread>
+
 #include <algorithm>
 #include <limits>
 
@@ -25,11 +28,15 @@ extern "C" {
 namespace TrophyBackend {
 std::shared_ptr<IMuxer> FFmpegMuxer::createShared() {
     auto *muxer = new FFmpegMuxer;
-    if (auto *app = QCoreApplication::instance()) muxer->moveToThread(app->thread());
+    if (auto *app = QCoreApplication::instance())
+        muxer->moveToThread(app->thread());
     return {muxer, [](IMuxer *value) {
-        if (value->thread() == QThread::currentThread()) delete value;
-        else QMetaObject::invokeMethod(value, [value] { delete value; }, Qt::QueuedConnection);
-    }};
+                if (value->thread() == QThread::currentThread())
+                    delete value;
+                else
+                    QMetaObject::invokeMethod(
+                        value, [value] { delete value; }, Qt::QueuedConnection);
+            }};
 }
 
 namespace {
@@ -40,11 +47,9 @@ QString ffmpegErrorText(int err) {
 }
 } // namespace
 
-FFmpegMuxer::FFmpegMuxer(QObject *parent) 
-    : IMuxer(parent), 
-      m_formatCtx(nullptr), 
-      m_headerWritten(false),
-      m_globalOffset(-1), m_closeOutput(&avio_closep) {}
+FFmpegMuxer::FFmpegMuxer(QObject *parent)
+    : IMuxer(parent), m_formatCtx(nullptr), m_headerWritten(false), m_globalOffset(-1),
+      m_closeOutput(&avio_closep) {}
 
 bool FFmpegMuxer::initialize(const QString &outputPath) {
     std::lock_guard<std::mutex> lock(m_muxerMutex);
@@ -59,7 +64,7 @@ bool FFmpegMuxer::initialize(const QString &outputPath) {
     const char *formatNameStr = (ext == "mp4") ? "mp4" : "matroska";
 
     int ret = avformat_alloc_output_context2(&m_formatCtx, nullptr, formatNameStr,
-                                           outputPath.toUtf8().constData());
+                                             outputPath.toUtf8().constData());
     if (ret < 0 || !m_formatCtx) {
         qCritical() << "Failed to create output context for" << formatNameStr;
         return false;
@@ -78,10 +83,12 @@ bool FFmpegMuxer::initialize(const QString &outputPath) {
 
 int FFmpegMuxer::addStream(const StreamInfo &info) {
     std::lock_guard<std::mutex> lock(m_muxerMutex);
-    if (!m_formatCtx || m_headerWritten) return -1;
+    if (!m_formatCtx || m_headerWritten)
+        return -1;
 
     AVStream *stream = avformat_new_stream(m_formatCtx, nullptr);
-    if (!stream) return -1;
+    if (!stream)
+        return -1;
 
     stream->id = m_formatCtx->nb_streams - 1;
     AVCodecParameters *codecpar = stream->codecpar;
@@ -100,9 +107,8 @@ int FFmpegMuxer::addStream(const StreamInfo &info) {
         // layout correctly.
         if (info.pixelFormat != 0) {
             codecpar->format = info.pixelFormat;
-        } else if (info.codecId == AV_CODEC_ID_H264 ||
-               info.codecId == AV_CODEC_ID_HEVC ||
-               info.codecId == AV_CODEC_ID_AV1) {
+        } else if (info.codecId == AV_CODEC_ID_H264 || info.codecId == AV_CODEC_ID_HEVC ||
+                   info.codecId == AV_CODEC_ID_AV1) {
             codecpar->format = AV_PIX_FMT_YUV420P;
         } else {
             codecpar->format = AV_PIX_FMT_NONE;
@@ -128,8 +134,7 @@ int FFmpegMuxer::addStream(const StreamInfo &info) {
 
     if (!info.extraData.empty()) {
         if (info.extraData.size() >
-            static_cast<size_t>(std::numeric_limits<int>::max() -
-                                AV_INPUT_BUFFER_PADDING_SIZE))
+            static_cast<size_t>(std::numeric_limits<int>::max() - AV_INPUT_BUFFER_PADDING_SIZE))
             return -1;
         codecpar->extradata_size = static_cast<int>(info.extraData.size());
         codecpar->extradata = static_cast<uint8_t *>(
@@ -148,7 +153,8 @@ int FFmpegMuxer::addStream(const StreamInfo &info) {
 
 bool FFmpegMuxer::setMetadata(const QMap<QString, QString> &metadata) {
     std::lock_guard<std::mutex> lock(m_muxerMutex);
-    if (!m_formatCtx) return false;
+    if (!m_formatCtx)
+        return false;
 
     for (auto it = metadata.constBegin(); it != metadata.constEnd(); ++it) {
         const QByteArray key = it.key().toUtf8();
@@ -170,7 +176,8 @@ bool FFmpegMuxer::writeHeader() {
     m_lastError.clear();
 
     if (!(m_formatCtx->oformat->flags & AVFMT_NOFILE)) {
-        const int openRet = avio_open(&m_formatCtx->pb, m_outputPath.toUtf8().constData(), AVIO_FLAG_WRITE);
+        const int openRet =
+            avio_open(&m_formatCtx->pb, m_outputPath.toUtf8().constData(), AVIO_FLAG_WRITE);
         if (openRet < 0) {
             m_lastError = QStringLiteral("The recording file could not be opened: %1")
                               .arg(ffmpegErrorText(openRet));
@@ -219,8 +226,10 @@ bool FFmpegMuxer::writeHeader() {
 
 bool FFmpegMuxer::updateStreamExtraData(int streamIndex, const std::vector<uint8_t> &data) {
     std::lock_guard<std::mutex> lock(m_muxerMutex);
-    if (!m_formatCtx) return false;
-    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_streams.size())) return false;
+    if (!m_formatCtx)
+        return false;
+    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_streams.size()))
+        return false;
     AVStream *stream = m_streams[streamIndex];
     AVCodecParameters *codecpar = stream->codecpar;
 
@@ -232,11 +241,12 @@ bool FFmpegMuxer::updateStreamExtraData(int streamIndex, const std::vector<uint8
     }
 
     if (!data.empty()) {
-        if (data.size() > static_cast<size_t>(std::numeric_limits<int>::max() -
-                                              AV_INPUT_BUFFER_PADDING_SIZE))
+        if (data.size() >
+            static_cast<size_t>(std::numeric_limits<int>::max() - AV_INPUT_BUFFER_PADDING_SIZE))
             return false;
         codecpar->extradata_size = static_cast<int>(data.size());
-        codecpar->extradata = static_cast<uint8_t *>(av_mallocz(codecpar->extradata_size + AV_INPUT_BUFFER_PADDING_SIZE));
+        codecpar->extradata = static_cast<uint8_t *>(
+            av_mallocz(codecpar->extradata_size + AV_INPUT_BUFFER_PADDING_SIZE));
         if (!codecpar->extradata) {
             codecpar->extradata_size = 0;
             return false;
@@ -253,11 +263,9 @@ bool FFmpegMuxer::writePacket(const EncodedPacket &packet) {
         m_lastError = QStringLiteral("The recording file is not ready for packets");
         return false;
     }
-    if (packet.streamIndex < 0 ||
-        packet.streamIndex >= static_cast<int>(m_streams.size()) ||
+    if (packet.streamIndex < 0 || packet.streamIndex >= static_cast<int>(m_streams.size()) ||
         packet.data.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
-        m_lastError = QStringLiteral("Invalid packet for stream %1")
-                          .arg(packet.streamIndex);
+        m_lastError = QStringLiteral("Invalid packet for stream %1").arg(packet.streamIndex);
         return false;
     }
     m_lastError.clear();
@@ -274,7 +282,7 @@ bool FFmpegMuxer::writePacket(const EncodedPacket &packet) {
         return false;
     }
     memcpy(avPacket->data, packet.data.data(), packet.data.size());
-    
+
     if (m_globalOffset == -1) {
         m_globalOffset = packet.pts;
     }
@@ -298,16 +306,14 @@ bool FFmpegMuxer::writePacket(const EncodedPacket &packet) {
     if (avPacket->dts == AV_NOPTS_VALUE)
         avPacket->dts = avPacket->pts;
     int64_t &lastDts = m_lastDts[packet.streamIndex];
-    if (avPacket->dts != AV_NOPTS_VALUE && lastDts != AV_NOPTS_VALUE &&
-        avPacket->dts <= lastDts) {
-        const int64_t step =
-            std::max<int64_t>(1, av_rescale_q(1, {1, 1000}, stream->time_base));
+    if (avPacket->dts != AV_NOPTS_VALUE && lastDts != AV_NOPTS_VALUE && avPacket->dts <= lastDts) {
+        const int64_t step = std::max<int64_t>(1, av_rescale_q(1, {1, 1000}, stream->time_base));
         const int64_t clamped = lastDts + step;
         if (m_clampedTimestamps++ % 100 == 0) {
             qWarning() << "FFmpegMuxer: stream" << packet.streamIndex
-                       << "timestamp went backwards (" << avPacket->dts << "after"
-                       << lastDts << ") - clamping to" << clamped
-                       << "(total clamped:" << m_clampedTimestamps << ")";
+                       << "timestamp went backwards (" << avPacket->dts << "after" << lastDts
+                       << ") - clamping to" << clamped << "(total clamped:" << m_clampedTimestamps
+                       << ")";
         }
         avPacket->dts = clamped;
         if (avPacket->pts != AV_NOPTS_VALUE && avPacket->pts < avPacket->dts)
@@ -336,7 +342,8 @@ bool FFmpegMuxer::writePacket(const EncodedPacket &packet) {
 
 bool FFmpegMuxer::finalize() {
     std::lock_guard<std::mutex> lock(m_muxerMutex);
-    if (m_finalized) return m_finalizeSuccess;
+    if (m_finalized)
+        return m_finalizeSuccess;
     if (!m_formatCtx) {
         m_lastError = QStringLiteral("The recording output was never initialized");
         return false;
@@ -384,9 +391,7 @@ bool FFmpegMuxer::finalize() {
 
     if (!success) {
         m_lastError = QStringLiteral("The recording file could not be finalized%1")
-                          .arg(failure.isEmpty()
-                                   ? QString()
-                                   : QStringLiteral(": ") + failure);
+                          .arg(failure.isEmpty() ? QString() : QStringLiteral(": ") + failure);
     }
 
     m_finalized = true;
@@ -395,9 +400,9 @@ bool FFmpegMuxer::finalize() {
 }
 
 // Ensure the destructor still cleans up
-FFmpegMuxer::~FFmpegMuxer() { 
+FFmpegMuxer::~FFmpegMuxer() {
     std::lock_guard<std::mutex> lock(m_muxerMutex);
-    cleanup_internal(); 
+    cleanup_internal();
 }
 
 int64_t FFmpegMuxer::bytesWritten() const {

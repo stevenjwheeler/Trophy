@@ -55,9 +55,8 @@ bool scheduleAfterExit(const QString &target) {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
     if (dir.isEmpty())
         dir = QDir::tempPath();
-    const QString path =
-        QDir(dir).filePath(QStringLiteral("trophy-restart-%1.sh")
-                               .arg(QCoreApplication::applicationPid()));
+    const QString path = QDir(dir).filePath(
+        QStringLiteral("trophy-restart-%1.sh").arg(QCoreApplication::applicationPid()));
 
     QFile helper(path);
     if (!helper.open(QIODevice::WriteOnly | QIODevice::Truncate))

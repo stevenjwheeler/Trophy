@@ -20,9 +20,9 @@ namespace TrophyBackend {
 // answer is written to the log once at startup instead of being reconstructed
 // from a stack of guesses.
 struct LibraryInventory {
-  QStringList host;
-  QStringList bundle;
-  QStringList bundleRoots;
+    QStringList host;
+    QStringList bundle;
+    QStringList bundleRoots;
 };
 
 // `mapsPath` is normally /proc/self/maps; `bundleRoots` are the directories
@@ -30,8 +30,7 @@ struct LibraryInventory {
 // Drops roots nested inside another root.
 QStringList mergeBundleRoots(const QStringList &roots);
 
-LibraryInventory collectLibraryInventory(const QString &mapsPath,
-                                         const QStringList &bundleRoots);
+LibraryInventory collectLibraryInventory(const QString &mapsPath, const QStringList &bundleRoots);
 
 QString formatLibraryInventory(const LibraryInventory &inventory);
 

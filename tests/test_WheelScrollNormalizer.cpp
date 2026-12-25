@@ -16,7 +16,9 @@
 #include <QTest>
 #include <QTimer>
 #include <QWheelEvent>
+
 #include <gtest/gtest.h>
+
 #include <memory>
 
 namespace {
@@ -30,12 +32,10 @@ qreal notchDistance() {
 
 // QWheelEvent's copy constructor is protected, so events are built in place.
 struct WheelEvent : QWheelEvent {
-    WheelEvent(QPoint angleDelta,
-               Qt::MouseEventSource source = Qt::MouseEventNotSynthesized,
+    WheelEvent(QPoint angleDelta, Qt::MouseEventSource source = Qt::MouseEventNotSynthesized,
                bool inverted = false, QPoint pixelDelta = QPoint())
-        : QWheelEvent(QPointF(10, 10), QPointF(10, 10), pixelDelta, angleDelta,
-                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, inverted,
-                      source) {}
+        : QWheelEvent(QPointF(10, 10), QPointF(10, 10), pixelDelta, angleDelta, Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, inverted, source) {}
 };
 
 const char *kSingleFlickable = R"(
@@ -230,16 +230,14 @@ struct Scene {
     }
 
     QQuickItem *item(const char *name) const {
-        return root ? root->findChild<QQuickItem *>(QString::fromLatin1(name))
-                    : nullptr;
+        return root ? root->findChild<QQuickItem *>(QString::fromLatin1(name)) : nullptr;
     }
 };
 
 // QTest::wheelEvent() feeds the event through the window system interface with
 // a Qt::MouseEventNotSynthesized source, exactly like a real mouse wheel. It
 // also processes pending events, so the Flickable is up to date on return.
-void wheel(QQuickWindow *window, QPoint position, QPoint angleDelta,
-           int count = 1) {
+void wheel(QQuickWindow *window, QPoint position, QPoint angleDelta, int count = 1) {
     for (int i = 0; i < count; ++i)
         QTest::wheelEvent(window, position, angleDelta);
 }
@@ -248,7 +246,9 @@ void wheel(QQuickWindow *window, QPoint position, QPoint angleDelta,
 // before the band lets go, and the spring back runs for 380 ms; wait for the
 // longest sequence to come to rest.
 constexpr int kSettleMs = 700;
-void settle() { QTest::qWait(kSettleMs); }
+void settle() {
+    QTest::qWait(kSettleMs);
+}
 
 qreal contentPosition(const Scene &scene, const char *name, const char *axis) {
     QQuickItem *flickable = scene.item(name);
@@ -271,8 +271,7 @@ struct PositionRange {
     qreal maximum = 0;
 };
 
-std::shared_ptr<PositionRange> trackPosition(QQuickItem *item, const char *axis,
-                                             qreal initial) {
+std::shared_ptr<PositionRange> trackPosition(QQuickItem *item, const char *axis, qreal initial) {
     auto range = std::make_shared<PositionRange>();
     range->minimum = range->maximum = initial;
     auto *timer = new QTimer(item);
@@ -653,8 +652,7 @@ TEST(WheelScrollNormalizer, AxisWithoutTravelIsNotConsumed) {
     ASSERT_NE(flick, nullptr);
     WheelEvent sideways(QPoint(-kNotch, 0));
     sideways.ignore();
-    EXPECT_FALSE(
-        TrophyBackend::WheelScrollNormalizer::consumeWheel(flick, &sideways));
+    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flick, &sideways));
     EXPECT_FALSE(sideways.isAccepted());
     EXPECT_NEAR(contentX(scene), 0.0, 0.01);
     EXPECT_NEAR(contentY(scene), 0.0, 0.01);
@@ -732,10 +730,8 @@ TEST(WheelScrollNormalizerTest, TouchpadPixelEventsAreLeftToQt) {
     Scene scene(kSingleFlickable);
     QQuickItem *flickable = scene.item("flick");
     ASSERT_NE(flickable, nullptr);
-    WheelEvent touchpad(QPoint(0, -120), Qt::MouseEventSynthesizedBySystem,
-                        false, QPoint(0, -40));
-    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable,
-                                                                   &touchpad));
+    WheelEvent touchpad(QPoint(0, -120), Qt::MouseEventSynthesizedBySystem, false, QPoint(0, -40));
+    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable, &touchpad));
     EXPECT_NEAR(contentY(scene), 0.0, 0.01);
 }
 
@@ -748,13 +744,11 @@ TEST(WheelScrollNormalizerTest, InvertedFlagFollowsTheAngleDelta) {
     // produce the same travel for the same delta.
     WheelEvent normal(QPoint(0, -kNotch));
     WheelEvent inverted(QPoint(0, -kNotch), Qt::MouseEventNotSynthesized, true);
-    ASSERT_TRUE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable,
-                                                                  &normal));
+    ASSERT_TRUE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable, &normal));
     settle();
     const qreal afterNormal = contentY(scene);
     flickable->setProperty("contentY", 0.0);
-    ASSERT_TRUE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable,
-                                                                  &inverted));
+    ASSERT_TRUE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable, &inverted));
     settle();
     EXPECT_NEAR(contentY(scene), afterNormal, 0.01);
 }
@@ -765,15 +759,12 @@ TEST(WheelScrollNormalizerTest, NonInteractiveOrDisabledFlickableIsIgnored) {
     ASSERT_NE(flickable, nullptr);
     flickable->setProperty("interactive", false);
     WheelEvent event(QPoint(0, -kNotch));
-    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable,
-                                                                   &event));
+    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable, &event));
     flickable->setProperty("interactive", true);
     flickable->setProperty("enabled", false);
-    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable,
-                                                                   &event));
+    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable, &event));
     flickable->setProperty("enabled", true);
-    EXPECT_TRUE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable,
-                                                                  &event));
+    EXPECT_TRUE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable, &event));
     settle();
 }
 
@@ -782,10 +773,8 @@ TEST(WheelScrollNormalizerTest, EventsWithoutRotationAreIgnored) {
     QQuickItem *flickable = scene.item("flick");
     ASSERT_NE(flickable, nullptr);
     WheelEvent empty(QPoint(0, 0));
-    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable,
-                                                                   &empty));
-    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(nullptr,
-                                                                   &empty));
+    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(flickable, &empty));
+    EXPECT_FALSE(TrophyBackend::WheelScrollNormalizer::consumeWheel(nullptr, &empty));
 }
 
 TEST(WheelScrollNormalizerTest, EventIsReportedConsumedOnlyWhenSomethingMoved) {

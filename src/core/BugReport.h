@@ -13,15 +13,13 @@
 namespace TrophyBackend {
 
 // Canonical repo for bug reports (matches InfoPage + UpdateChecker).
-inline const QString kBugReportRepo =
-    QStringLiteral("https://github.com/stevenjwheeler/Trophy");
+inline const QString kBugReportRepo = QStringLiteral("https://github.com/stevenjwheeler/Trophy");
 
 // Browsers cannot receive a file attachment via URL, so the report
 // prefills the issue body with the version, OS, and the tail of the
 // log instead. The full log path is named in the body for manual attach.
 QString bugReportLogPath();
-QString readLogTail(const QString &logPath, int maxLines = 50,
-                    int maxChars = 4000);
+QString readLogTail(const QString &logPath, int maxLines = 50, int maxChars = 4000);
 QUrl bugReportUrl(const QString &version, const QString &logTail);
 
 } // namespace TrophyBackend
