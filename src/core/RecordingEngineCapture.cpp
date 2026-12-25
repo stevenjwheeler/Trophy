@@ -38,7 +38,6 @@ bool RecordingEngine::startCapture(bool windowOnly, const QString &restoreToken)
     if (!m_captureSource || !m_settings)
         return false;
     CaptureConfig config;
-    config.targetFps = m_settings->fps();
     config.useDmaBuf = m_settings->useDmaBuf();
     config.windowOnly = windowOnly;
     config.waylandRestoreToken = restoreToken;

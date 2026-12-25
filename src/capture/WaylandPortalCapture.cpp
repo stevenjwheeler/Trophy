@@ -710,7 +710,6 @@ CaptureCapabilities WaylandPortalCapture::capabilities() const {
     caps.supportsRegionCapture = false;
     caps.supportsCursorCapture = true;
     caps.supportsHardwareFrames = true; // PipeWire can provide DMA-BUF
-    caps.maxFps = 60;
     return caps;
 }
 

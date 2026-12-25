@@ -328,7 +328,6 @@ TEST_F(DmaBufTroubleshooterTest, FreshEphemeralGrantAndNoSettingsChanges) {
     EXPECT_FALSE(capture->config.persistPermission);
     EXPECT_TRUE(capture->config.waylandRestoreToken.isEmpty());
     EXPECT_FALSE(capture->config.captureMouseCursor);
-    EXPECT_EQ(capture->config.targetFps, 30);
     tester.cancel();
     settle();
     EXPECT_EQ(tester.result()["status"].toString(), "cancelled");

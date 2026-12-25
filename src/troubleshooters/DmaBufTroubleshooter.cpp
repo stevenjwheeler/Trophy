@@ -192,14 +192,10 @@ void DmaBufTroubleshooter::startGuided(const QString &mode) {
             return;
     }
     CaptureConfig config;
-    config.targetFps = 30;
-    config.maxWidth = 1920;
-    config.maxHeight = 1080;
     config.captureMouseCursor = false;
     config.persistPermission = false;
     config.windowOnly = mode != "dma-buf";
     if (mode == "encoder") {
-        config.targetFps = m_run->encoderConfig.fps;
         config.useDmaBuf = m_settings->useDmaBuf();
     } else if (mode != "dma-buf") {
         config.useDmaBuf = false; // These checks only need frame delivery.

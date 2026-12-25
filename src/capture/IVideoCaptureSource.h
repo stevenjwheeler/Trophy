@@ -149,11 +149,12 @@ struct QueuedFrame : public VideoFrame {
 
 /**
  * @brief Configuration for video capture
+ *
+ * Frame rate and resolution are deliberately not capture-negotiated here:
+ * sources deliver their native stream as produced, RecordingSession applies
+ * the configured frame-rate limit, and the encoder applies any scaling.
  */
 struct CaptureConfig {
-    int targetFps = 60;
-    int maxWidth = 0;  // 0 = native resolution
-    int maxHeight = 0; // 0 = native resolution
     bool captureMouseCursor = true;
     bool useDmaBuf = true;
     QString waylandRestoreToken;
@@ -172,7 +173,6 @@ struct CaptureCapabilities {
     bool supportsRegionCapture = false;
     bool supportsCursorCapture = false;
     bool supportsHardwareFrames = false; // e.g., DMA-BUF
-    int maxFps = 60;
 };
 
 /**
