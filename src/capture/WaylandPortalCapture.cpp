@@ -394,9 +394,14 @@ SourceMeta querySourceMetadata(uint32_t targetId) {
     if (lookupReady && lookupData.metadata)
         lookupReady = waitForCoreSync(&lookupData, core);
 
-    out.name = lookupData.name;
-    out.pid = lookupData.pid;
-    out.found = lookupData.found;
+    // Publish enrichment only after every required sync succeeds. A failed
+    // second sync means metadata may be absent or partial, so fail closed to
+    // the portal-provided label instead of presenting incomplete identity.
+    if (lookupReady) {
+        out.name = lookupData.name;
+        out.pid = lookupData.pid;
+        out.found = lookupData.found;
+    }
 
     if (lookupData.metadata) {
         spa_hook_remove(&lookupData.metadataListener);
