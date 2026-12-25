@@ -59,9 +59,16 @@ else()
 endif()
 
 if(TROPHY_CLANG_TIDY_EXECUTABLE)
+    set(TROPHY_CLANG_TIDY_DATABASE_DIR "${CMAKE_BINARY_DIR}/clang-tidy")
     add_custom_target(clang-tidy
-        COMMAND "${TROPHY_CLANG_TIDY_EXECUTABLE}" -p "${CMAKE_BINARY_DIR}"
-            ${TROPHY_ANALYSIS_SOURCES}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "${TROPHY_CLANG_TIDY_DATABASE_DIR}"
+        COMMAND "${CMAKE_COMMAND}"
+            "-DINPUT=${CMAKE_BINARY_DIR}/compile_commands.json"
+            "-DOUTPUT=${TROPHY_CLANG_TIDY_DATABASE_DIR}/compile_commands.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/TrophyClangTidyCompileCommands.cmake"
+        COMMAND "${TROPHY_CLANG_TIDY_EXECUTABLE}"
+            -p "${TROPHY_CLANG_TIDY_DATABASE_DIR}" ${TROPHY_ANALYSIS_SOURCES}
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         COMMENT "Running focused clang-tidy analysis on production sources"
         VERBATIM

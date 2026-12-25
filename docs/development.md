@@ -178,8 +178,10 @@ cmake --build ../trophy-build --target static-analysis
 Use the `format` target to apply `.clang-format` to all production and test C++
 sources. The development configuration requires exactly clang-format 18.1.3;
 set `TROPHY_CLANG_FORMAT_EXECUTABLE` if it is installed outside `PATH`.
-`clang-tidy` analyses production translation units using the configured
-build's compile database and the repository `.clang-tidy` policy. The
+`clang-tidy` analyses production translation units using a private copy of the
+configured build's compile database and the repository `.clang-tidy` policy.
+The analysis copy filters the GCC-only `-mno-direct-extern-access` hardening
+flag for Clang without changing production build commands. The
 `static-analysis` target runs cppcheck. Investigate new findings and use only
 narrow, documented suppressions for verified Qt/C-API false positives. Static
 analysis does not replace the native PipeWire, portal, encoder or game-recovery
