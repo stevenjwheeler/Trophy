@@ -164,7 +164,9 @@ and configure requests all require the desktop's portal backend to be present.
 ### C++ code quality
 
 The [C++ coding standard](../CODING_STANDARD.md) defines Trophy's C++20, LLVM,
-C++ Core Guidelines and Qt conventions. Formatting and focused static-analysis
+C++ Core Guidelines and Qt conventions; the
+[coding standards guide](coding-standards.md) summarises them for contributors.
+Formatting and focused static-analysis
 checks are opt-in so packagers and normal application builds do not need the
 development tools:
 

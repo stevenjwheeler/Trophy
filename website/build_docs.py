@@ -50,6 +50,12 @@ PAGES = (
         "summary": "Build Trophy from source, run the tests, and package a build.",
         "includes": ({"source": "packaging/README.md", "heading": "Packaging and diagnostics"},),
     },
+    {
+        "source": "docs/coding-standards.md",
+        "slug": "coding-standards",
+        "title": "Coding standards",
+        "summary": "A contributor-friendly overview of Trophy's C++20 and Qt coding conventions.",
+    },
 )
 
 # Guides that are folded into another page rather than published separately.
