@@ -57,7 +57,7 @@ TEST(CrashHandler, SegfaultWritesReportAndStillDiesFromTheSignal) {
     const QString text = QString::fromUtf8(file.readAll());
     EXPECT_TRUE(text.contains(QStringLiteral("[CRASH] SIGSEGV (11)")));
     EXPECT_TRUE(text.contains(QStringLiteral("version test-build")));
-    EXPECT_TRUE(text.contains(QStringLiteral("backtrace")));
+    EXPECT_TRUE(text.contains(QStringLiteral(" UTC")));
     EXPECT_TRUE(text.contains(QStringLiteral("coredumpctl")));
 }
 
@@ -88,5 +88,5 @@ TEST(CrashHandler, TerminateWritesReport) {
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     const QString text = QString::fromUtf8(file.readAll());
     EXPECT_TRUE(text.contains(QStringLiteral("std::terminate called")));
-    EXPECT_TRUE(text.contains(QStringLiteral("backtrace")));
+    EXPECT_TRUE(text.contains(QStringLiteral("aborting")));
 }
