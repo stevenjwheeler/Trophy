@@ -92,6 +92,16 @@ TEST_F(FilmstripCacheTest, MissingFileGivesEmpty) {
   EXPECT_TRUE(spy.first().at(1).toStringList().isEmpty());
 }
 
+TEST_F(FilmstripCacheTest, DestroyWhileMissingFileJobIsPending) {
+  auto *cache = new FilmstripCache;
+  cache->requestThumbs(tempDir.path() + "/missing.mkv", 4);
+  delete cache;
+
+  ASSERT_TRUE(QThreadPool::globalInstance()->waitForDone(10000));
+  QCoreApplication::processEvents();
+  EXPECT_FALSE(QFileInfo::exists(tempDir.path() + "/.thumbnails"));
+}
+
 TEST_F(FilmstripCacheTest, StripThumbsExistAndReused) {
   const QString path = renderClip("strip.mkv");
   if (path.isEmpty())

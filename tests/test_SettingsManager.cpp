@@ -795,6 +795,7 @@ TEST_F(SettingsManagerTest, ResetToDefaultsRestoresAllGaps) {
   mgr->setMaxStorageSize(123456789);
   mgr->setAutoDetectGames(false);
   mgr->setAutoRecordEnabled(true);
+  mgr->setSetupCompleted(true);
   mgr->setReplayCachePath("/tmp/some-cache");
   mgr->setRestoreToken("Deadlock", "token-abc");
   mgr->resetToDefaults();
@@ -803,6 +804,7 @@ TEST_F(SettingsManagerTest, ResetToDefaultsRestoresAllGaps) {
   EXPECT_EQ(mgr->fps(), 60);
   EXPECT_EQ(mgr->encoder(), "auto");
   EXPECT_TRUE(mgr->separateAudioTracks());
+  EXPECT_FALSE(mgr->setupCompleted());
   EXPECT_TRUE(mgr->replayCachePath().isEmpty());
   EXPECT_EQ(mgr->getRestoreToken("Deadlock"), "token-abc");
 }
@@ -841,6 +843,8 @@ TEST_F(SettingsManagerTest, LoadEmitsFullSignalSet) {
   QSignalSpy tracks(mgr.get(), &SettingsManager::separateAudioTracksChanged);
   QSignalSpy mic(mgr.get(), &SettingsManager::microphoneDeviceChanged);
   QSignalSpy storage(mgr.get(), &SettingsManager::maxStorageSizeChanged);
+  QSignalSpy wizard(mgr.get(), &SettingsManager::wizardStepChanged);
+  QSignalSpy exportRates(mgr.get(), &SettingsManager::exportRatesChanged);
   mgr->load();
 
   EXPECT_EQ(mgr->videoBitrate(), 4242);
@@ -850,6 +854,45 @@ TEST_F(SettingsManagerTest, LoadEmitsFullSignalSet) {
   EXPECT_EQ(tracks.count(), 1);
   EXPECT_EQ(mic.count(), 1);
   EXPECT_EQ(storage.count(), 1);
+  EXPECT_EQ(wizard.count(), 1);
+  EXPECT_EQ(exportRates.count(), 1);
+}
+
+TEST_F(SettingsManagerTest, MalformedLoadPublishesDefaultsAndCompletion) {
+  mgr->setSetupCompleted(true);
+  mgr->setWizardStep(4);
+  QFile file(mgr->settingsFilePath());
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+  ASSERT_EQ(file.write("{"), 1);
+  file.close();
+  QSignalSpy loaded(mgr.get(), &SettingsManager::settingsLoaded);
+  QSignalSpy setup(mgr.get(), &SettingsManager::setupCompletedChanged);
+  QSignalSpy wizard(mgr.get(), &SettingsManager::wizardStepChanged);
+  QSignalSpy exportRates(mgr.get(), &SettingsManager::exportRatesChanged);
+
+  mgr->load();
+
+  EXPECT_FALSE(mgr->setupCompleted());
+  EXPECT_EQ(mgr->wizardStep(), 0);
+  EXPECT_EQ(loaded.count(), 1);
+  EXPECT_EQ(setup.count(), 1);
+  EXPECT_EQ(wizard.count(), 1);
+  EXPECT_EQ(exportRates.count(), 1);
+}
+
+TEST_F(SettingsManagerTest, OutOfRangeStorageLimitUsesSafeDefault) {
+  ASSERT_TRUE(QDir().mkpath(QFileInfo(mgr->settingsFilePath()).absolutePath()));
+  for (const double value : {1e300, -1e300}) {
+    QFile file(mgr->settingsFilePath());
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(QJsonDocument(QJsonObject{
+        {"storage", QJsonObject{{"maxStorageSizeGB", value}}}}).toJson());
+    file.close();
+
+    mgr->load();
+
+    EXPECT_EQ(mgr->maxStorageSize(), 50LL * 1024 * 1024 * 1024);
+  }
 }
 
 TEST_F(SettingsManagerTest, SaveEmitsSignal) {

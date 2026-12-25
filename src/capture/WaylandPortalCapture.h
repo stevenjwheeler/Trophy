@@ -173,7 +173,8 @@ private:
   // frame: separate atomics, no lock needed.
   std::atomic<int> m_resolutionWidth{0};
   std::atomic<int> m_resolutionHeight{0};
-  int m_pipewireNodeId = -1;
+  // PipeWire IDs use the full uint32_t range; -1 is the only invalid sentinel.
+  int64_t m_pipewireNodeId = -1;
   QString m_sourceLabel;
   uint32_t m_sourcePid = 0;
   QString m_sourceAppId;

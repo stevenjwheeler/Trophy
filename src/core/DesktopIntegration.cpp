@@ -118,6 +118,9 @@ QString execProgram(const QString &desktopPath) {
         int i = 0;
         if (i < tokens.size() && QFileInfo(tokens.at(i)).fileName() == QStringLiteral("env"))
             ++i;
+        // Short-circuit evaluation keeps tokens.at(i) in bounds; cppcheck
+        // loses that invariant across the loop increment.
+        // cppcheck-suppress containerOutOfBounds
         while (i < tokens.size() && looksLikeAssignment(tokens.at(i)))
             ++i;
         return i < tokens.size() ? tokens.at(i) : QString();

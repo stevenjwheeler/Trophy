@@ -72,6 +72,7 @@ GlobalShortcutManager::GlobalShortcutManager(QObject *parent)
       QDBusServiceWatcher::WatchForOwnerChange, this);
   connect(service, &QDBusServiceWatcher::serviceOwnerChanged, this,
           [this](const QString &, const QString &oldOwner, const QString &) {
+    ensureResponseSubscription();
     if (!oldOwner.isEmpty()) {
       clearRequest();
       retireUnboundSession();
@@ -177,15 +178,27 @@ void GlobalShortcutManager::ensureResponseSubscription() {
   // after the reply registers its daemon-side match rule. Subscribe
   // once with no path filter; both Response slots key off
   // m_pendingRequestPath and the request generation.
-  QDBusConnection::sessionBus().connect(
+  auto bus = QDBusConnection::sessionBus();
+  const bool session = bus.connect(
       QString::fromLatin1(kService), QString(),
       QString::fromLatin1(kRequestInterface), "Response", this,
       SLOT(onSessionResponse(unsigned int, QVariantMap, QDBusMessage)));
-  QDBusConnection::sessionBus().connect(
+  const bool bind = bus.connect(
       QString::fromLatin1(kService), QString(),
       QString::fromLatin1(kRequestInterface), "Response", this,
       SLOT(onBindResponse(unsigned int, QVariantMap, QDBusMessage)));
-  m_responseSubscribed = true;
+  m_responseSubscribed = session && bind;
+  if (m_responseSubscribed)
+    return;
+  bus.disconnect(
+      QString::fromLatin1(kService), QString(),
+      QString::fromLatin1(kRequestInterface), "Response", this,
+      SLOT(onSessionResponse(unsigned int, QVariantMap, QDBusMessage)));
+  bus.disconnect(
+      QString::fromLatin1(kService), QString(),
+      QString::fromLatin1(kRequestInterface), "Response", this,
+      SLOT(onBindResponse(unsigned int, QVariantMap, QDBusMessage)));
+  qWarning() << "GlobalShortcuts: could not subscribe to portal responses; will retry";
 }
 
 void GlobalShortcutManager::setLastError(const QString &message) {
@@ -275,6 +288,7 @@ GlobalShortcutManager::boundMap(const QList<PortalShortcut> &shortcuts) {
 }
 
 void GlobalShortcutManager::requestShortcuts() {
+  ensureResponseSubscription();
   if (m_bound || m_requestInFlight || !m_pendingRequestPath.isEmpty() ||
       !m_sessionHandle.isEmpty())
     return;
@@ -319,6 +333,7 @@ void GlobalShortcutManager::onSessionResponse(unsigned int response,
 }
 
 void GlobalShortcutManager::bindShortcuts() {
+  ensureResponseSubscription();
   if (m_sessionHandle.isEmpty() || m_requestInFlight ||
       !m_pendingRequestPath.isEmpty())
     return;

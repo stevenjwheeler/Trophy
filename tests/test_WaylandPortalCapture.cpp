@@ -351,6 +351,9 @@ protected:
   static void deliverMetadata(WaylandPortalCapture &capture, quint64 request = 0) {
     capture.applySourceMetadata("Old Game", 1234, true, request);
   }
+  static void setPortalAppId(WaylandPortalCapture &capture, const QString &appId) {
+    capture.m_sourceAppId = appId;
+  }
   static void simulateCapturing(WaylandPortalCapture &capture, quint64 request) {
     capture.m_startGeneration = request;
     capture.m_capturing = true;
@@ -397,7 +400,7 @@ protected:
   static void coreError(WaylandPortalCapture &capture, uint32_t id, int error) {
     WaylandPortalCapture::on_core_error(&capture, id, 0, error, "injected disconnect");
   }
-  static void node(WaylandPortalCapture &capture, int id) { capture.m_pipewireNodeId = id; }
+  static void node(WaylandPortalCapture &capture, uint32_t id) { capture.m_pipewireNodeId = id; }
   static void removeNode(WaylandPortalCapture &capture, uint32_t id) {
     WaylandPortalCapture::on_registry_global_remove(&capture, id);
   }
@@ -501,6 +504,7 @@ TEST_F(WaylandPortalCaptureTest, DiagnosticGrantIsEphemeralWithoutChangingRecord
     CaptureConfig config;
     config.useDmaBuf = false;
     config.persistPermission = persistent;
+    config.captureMouseCursor = !persistent; // Exercise both portal cursor modes too.
     ASSERT_TRUE(capture.initialize(config));
     ASSERT_TRUE(capture.startCapture());
     ASSERT_TRUE(waitUntil([&] { return !pendingPath(capture).isEmpty(); }));
@@ -518,6 +522,7 @@ TEST_F(WaylandPortalCaptureTest, DiagnosticGrantIsEphemeralWithoutChangingRecord
           pendingPath(capture).endsWith(options.value("handle_token").toString());
     }));
     EXPECT_EQ(options.value("persist_mode").toUInt(), persistent ? 2u : 0u);
+    EXPECT_EQ(options.value("cursor_mode").toUInt(), persistent ? 1u : 2u);
     EXPECT_FALSE(options.contains("restore_token"));
     capture.stopCapture();
   }
@@ -762,6 +767,20 @@ TEST_F(WaylandPortalCaptureTest, GrantedNodeRemovalIgnoresOtherNodesAndRetiredGe
   removeNode(capture, 303);
   QCoreApplication::processEvents();
   EXPECT_EQ(errors.size(), 1);
+}
+
+TEST_F(WaylandPortalCaptureTest, HighBitNodeIdStillTriggersRemovalHandling) {
+  WaylandPortalCapture capture;
+  simulateCapturing(capture, 7);
+  enableNative(capture, 7);
+  constexpr uint32_t highBitId = 0x80000000u;
+  node(capture, highBitId);
+  QSignalSpy errors(&capture, &IVideoCaptureSource::captureError);
+  removeNode(capture, highBitId);
+  ASSERT_TRUE(waitUntil([&] { return errors.size() == 1; }));
+  EXPECT_EQ(capture.lastErrorKind(), IVideoCaptureSource::CaptureErrorKind::SourceUnavailable);
+  EXPECT_FALSE(capture.isCapturing());
+  capture.stopCapture();
 }
 
 TEST_F(WaylandPortalCaptureTest, PortalClosedCannotErasePendingProvenNodeDestruction) {
@@ -1021,6 +1040,23 @@ TEST_F(WaylandPortalCaptureTest, RestartedCaptureRejectsPriorMetadataGeneration)
   EXPECT_EQ(capture.sourcePid(), 1234u);
   // No native stream was created; teardown takes its null-resource path.
   capture.stopCapture();
+}
+
+TEST_F(WaylandPortalCaptureTest, ReinitializationClearsPreviousSourceIdentity) {
+  WaylandPortalCapture capture;
+  simulateCapturing(capture, 4);
+  setPortalAppId(capture, QStringLiteral("org.example.OldGame"));
+  deliverMetadata(capture, 4);
+  ASSERT_EQ(capture.sourceLabel(), "Old Game");
+  ASSERT_EQ(capture.sourcePid(), 1234u);
+  capture.stopCapture();
+
+  CaptureConfig config;
+  config.useDmaBuf = false;
+  ASSERT_TRUE(capture.initialize(config));
+  EXPECT_TRUE(capture.sourceLabel().isEmpty());
+  EXPECT_EQ(capture.sourcePid(), 0u);
+  EXPECT_TRUE(capture.sourceProcessName().isEmpty());
 }
 
 TEST_F(WaylandPortalCaptureTest, ResponseSubscriptionExistsBeforeAnyPortalCall) {

@@ -20,23 +20,55 @@ QString bugReportLogPath() {
 }
 
 QString readLogTail(const QString &logPath, int maxLines, int maxChars) {
+  if (maxLines <= 0 || maxChars <= 0)
+    return {};
   QFile file(logPath);
-  if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+  if (!file.open(QIODevice::ReadOnly))
     return {};
-  const QString content = QString::fromUtf8(file.readAll());
-  if (content.isEmpty())
+
+  // Discard trailing empty lines without retaining them. This is equivalent
+  // to removing empty entries after splitting the old whole-file string.
+  qint64 end = file.size();
+  constexpr qint64 kChunkSize = 4096;
+  while (end > 0) {
+    const qint64 start = qMax<qint64>(0, end - kChunkSize);
+    if (!file.seek(start))
+      return {};
+    const QByteArray block = file.read(end - start);
+    if (block.isEmpty())
+      return {};
+    qsizetype last = block.size() - 1;
+    while (last >= 0 && block.at(last) == '\n')
+      --last;
+    end = start + last + 1;
+    if (last >= 0)
+      break;
+  }
+  if (end == 0)
     return {};
-  QStringList lines = content.split(u'\n');
-  // A trailing newline yields one empty phantom line; drop it so the
-  // tail holds real content instead of wasting a line on "".
-  while (!lines.isEmpty() && lines.last().isEmpty())
-    lines.removeLast();
+
+  // UTF-8 uses at most four bytes per Unicode code point (and therefore per
+  // UTF-16 code unit). Four extra bytes tolerate a sequence split at the
+  // start; earlier lines cannot affect a right-bounded result.
+  qint64 remaining = static_cast<qint64>(maxChars) * 4 + 4;
+  QByteArray suffix;
+  while (end > 0 && remaining > 0) {
+    const qint64 readSize = qMin(qMin(end, remaining), kChunkSize);
+    const qint64 start = end - readSize;
+    if (!file.seek(start))
+      return {};
+    const QByteArray block = file.read(readSize);
+    if (block.isEmpty())
+      return {};
+    suffix.prepend(block);
+    end = start;
+    remaining -= block.size();
+  }
+
+  QStringList lines = QString::fromUtf8(suffix).split(u'\n');
   if (lines.size() > maxLines)
     lines = lines.mid(lines.size() - maxLines);
-  QString tail = lines.join(u'\n');
-  if (tail.size() > maxChars)
-    tail = tail.right(maxChars);
-  return tail;
+  return lines.join(u'\n').right(maxChars);
 }
 
 QUrl bugReportUrl(const QString &version, const QString &logTail) {

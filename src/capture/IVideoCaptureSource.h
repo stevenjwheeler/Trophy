@@ -23,12 +23,12 @@ namespace TrophyBackend {
  * @brief Video frame data passed to callbacks
  */
 struct VideoFrame {
-  const uint8_t *data; // Frame pixel data
-  int width;           // Frame width in pixels
-  int height;          // Frame height in pixels
-  int stride;          // Bytes per row (may include padding)
-  int64_t timestamp;   // Presentation timestamp in microseconds
-  int pixelFormat;     // FFmpeg AVPixelFormat value
+  const uint8_t *data = nullptr; // Frame pixel data
+  int width = 0;                 // Frame width in pixels
+  int height = 0;                // Frame height in pixels
+  int stride = 0;                // Bytes per row (may include padding)
+  int64_t timestamp = 0;         // Presentation timestamp in microseconds
+  int pixelFormat = 0;           // FFmpeg AVPixelFormat value
 
   // DMA-BUF metadata
   bool isDmaBuf = false;

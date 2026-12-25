@@ -18,11 +18,11 @@ namespace TrophyBackend {
  * @brief Information about an available encoder
  */
 struct EncoderInfo {
-  IEncoder::EncoderType type;
+  IEncoder::EncoderType type = IEncoder::EncoderType::Software_x264;
   QString name;
   QString description;
-  bool isHardware;
-  int priority; // Lower = preferred
+  bool isHardware = false;
+  int priority = 0; // Lower = preferred
 
   bool operator<(const EncoderInfo &other) const {
     return priority < other.priority;

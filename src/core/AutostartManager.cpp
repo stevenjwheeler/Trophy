@@ -9,8 +9,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QStandardPaths>
-#include <QTextStream>
 
 namespace TrophyBackend {
 
@@ -125,30 +125,28 @@ bool AutostartManager::setEnabled(bool enabled, const QString &execPath,
     return false;
   }
 
-  QDir().mkpath(QFileInfo(path).absolutePath());
-  QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+  if (!QDir().mkpath(QFileInfo(path).absolutePath()))
     return false;
-  }
-  QTextStream out(&f);
-  out << QString::fromLatin1(kMarker) << "\n"
-      << "[Desktop Entry]\n"
-      << "Type=Application\n"
-      << "Version=1.0\n"
-      << "Name=Trophy\n"
-      << "Comment=Game recording and clipping\n"
-      << "Exec=" << launchCommand(execPath, appImagePath) << "\n"
-      << "Icon=trophy\n"
-      << "Terminal=false\n"
-      << "Categories=AudioVideo;Game;\n"
-      << "X-GNOME-Autostart-enabled=true\n";
-  out.flush();
-  f.close();
+  const QString contents =
+      QString::fromLatin1(kMarker) + QStringLiteral("\n"
+      "[Desktop Entry]\n"
+      "Type=Application\n"
+      "Version=1.0\n"
+      "Name=Trophy\n"
+      "Comment=Game recording and clipping\n"
+      "Exec=") + launchCommand(execPath, appImagePath) + QStringLiteral("\n"
+      "Icon=trophy\n"
+      "Terminal=false\n"
+      "Categories=AudioVideo;Game;\n"
+      "X-GNOME-Autostart-enabled=true\n");
+  const QByteArray encoded = contents.toUtf8();
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly) || file.write(encoded) != encoded.size() ||
+      !file.commit())
+    return false;
   // The old bare-id entry would keep its own (invalid) autostart unit name,
-  // so remove it once the new entry is written.
-  if (legacyOurs)
-    QFile::remove(legacy);
-  return true;
+  // so remove it once the new entry is committed. Do not hide a stale duplicate.
+  return !legacyOurs || QFile::remove(legacy);
 }
 
 } // namespace TrophyBackend

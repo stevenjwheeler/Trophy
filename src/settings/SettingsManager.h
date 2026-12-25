@@ -366,6 +366,7 @@ private:
   bool m_discordShowGameNames = true;
   bool m_discordShowWhenIdle = false;
   void loadDefaults();
+  void notifyPropertiesChanged();
   void migrateSettings(int fromVersion);
 
   // Settings file version for migrations

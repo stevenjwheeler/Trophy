@@ -108,10 +108,10 @@ public:
   // Owner-thread snapshots only: preserve the actual slot identities and
   // bindings over a DVR handoff, including voice adopted after initial setup.
   struct AudioRoutingState {
-    int activeTrackCount;
-    int voiceTrack;
-    bool gameAudioPending;
-    std::array<bool, AudioMixer::kTrackCount> connected;
+    int activeTrackCount = 0;
+    int voiceTrack = -1;
+    bool gameAudioPending = false;
+    std::array<bool, AudioMixer::kTrackCount> connected{};
     std::array<QString, AudioMixer::kTrackCount> boundSerial;
   };
   AudioRoutingState audioRoutingState() const;

@@ -493,6 +493,19 @@ TEST_F(RecordingTest, ContainerTitleOverridesFileNameByDefault) {
   EXPECT_EQ(rec.gameName(), "Embedded Title");
 }
 
+TEST_F(RecordingTest, DestructionAfterRenameSuppressesBothProbeCompletions) {
+  const QString path = makeTitledClip("before.mkv", "Before");
+  if (path.isEmpty())
+    GTEST_SKIP() << "ffmpeg unavailable or render failed";
+  auto *recording = new Recording(path);
+  recording->loadMetadata();
+  recording->updateForRename(tempDir.path() + "/after.mkv");
+  delete recording;
+
+  ASSERT_TRUE(QThreadPool::globalInstance()->waitForDone(10000));
+  QCoreApplication::processEvents();
+}
+
 TEST_F(RecordingTest, ProbePublishesMetadataOnOwningThread) {
   const QString path = makeTitledClip("Filename_Title_2026-01-15_20-30-00.mkv",
                                       "Container Title");

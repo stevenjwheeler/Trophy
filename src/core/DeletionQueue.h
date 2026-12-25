@@ -32,7 +32,7 @@ private slots:
   void tick();
 private:
   friend class ::DeletionQueueTest;
-  struct Batch { QString id; QStringList paths; qint64 started; bool committing = false; QMap<QString, QString> identities; };
+  struct Batch { QString id; QStringList paths; qint64 started = 0; bool committing = false; QMap<QString, QString> identities; };
   QVariantMap describe(const Batch &batch) const;
   void publish();
   void completed(int deleted, int total);

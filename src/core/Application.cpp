@@ -1201,14 +1201,14 @@ bool Application::gameAudioNodePresent(const QString &game, qint64 pid) {
 void Application::startWhenAudioSettled(const QString &game, bool isRecord) {
   if (stopPendingCaptureForSelection())
     return;
-  if (!isCurrentCaptureGame(game))
+  if (!m_gameDetector || !isCurrentCaptureGame(game))
     return;
   if (!m_gameDetector->isGamePayloadReady()) {
     startWhenWindowReady(game, isRecord);
     return;
   }
   qint64 pid = 0;
-  if (m_gameDetector && m_gameDetector->currentGameName() == game)
+  if (m_gameDetector->currentGameName() == game)
     pid = m_gameDetector->currentGamePid();
   // The first presence check is async too (same multi-second PipeWire
   // cost as the polls): start now on delivery, else enter the wait loop.
@@ -1304,23 +1304,20 @@ bool Application::pendingAudioIdentityIsCurrent() const {
 void Application::probeGameAudioAsync(
     const QString &game, qint64 pid, quint64 generation,
     const std::function<void(bool)> &onResult) {
-  QPointer<Application> self(this);
   const quint64 ticket = claimAudioProbe();
   const auto lookup = m_gameAudioLookup;
-  (void)QtConcurrent::run([self, game, pid, ticket, generation, onResult, lookup]() {
-    // Copy the lookup before dispatch; the worker never reads Application state.
-    const bool present = lookup(game, pid);
-    if (self.isNull())
-      return;
-    QMetaObject::invokeMethod(
-        self,
-        [self, ticket, generation, onResult, present]() {
-          if (self.isNull())
-            return;
-          self->applyGameAudioProbeResult(ticket, generation, present, onResult);
-        },
-        Qt::QueuedConnection);
-  });
+  auto *watcher = new QFutureWatcher<bool>(this);
+  connect(watcher, &QFutureWatcher<bool>::finished, this,
+          [this, watcher, ticket, generation, onResult]() {
+            const bool present = watcher->result();
+            watcher->deleteLater();
+            applyGameAudioProbeResult(ticket, generation, present, onResult);
+          });
+  // The worker owns copies of everything it needs and never dereferences the
+  // Application. Qt disconnects the completion when either parent is destroyed.
+  watcher->setFuture(QtConcurrent::run([lookup, game, pid]() {
+    return lookup(game, pid);
+  }));
 }
 
 quint64 Application::claimAudioProbe() {

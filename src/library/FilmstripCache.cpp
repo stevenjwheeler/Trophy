@@ -12,11 +12,13 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QImage>
 #include <QMetaObject>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QThreadPool>
+#include <QtConcurrent/QtConcurrent>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -189,9 +191,16 @@ void FilmstripCache::requestThumbs(const QString &filePath, int count) {
     return;
   m_pending.insert(key);
 
-  QThreadPool::globalInstance()->start([self, filePath, count]() {
-    if (self.isNull())
-      return;
+  auto *watcher = new QFutureWatcher<QStringList>(this);
+  connect(watcher, &QFutureWatcher<QStringList>::finished, this,
+          [this, watcher, filePath, count]() {
+            const QStringList paths = watcher->result();
+            watcher->deleteLater();
+            m_pending.remove(qMakePair(filePath, count));
+            emit filmstripReady(filePath, paths);
+          });
+  watcher->setFuture(QtConcurrent::run(QThreadPool::globalInstance(),
+                                       [filePath, count]() {
     QStringList paths;
 
     AVFormatContext *ctx = nullptr;
@@ -264,16 +273,8 @@ void FilmstripCache::requestThumbs(const QString &filePath, int count) {
       paths.clear();
     }
 
-    QMetaObject::invokeMethod(
-        self,
-        [self, filePath, count, paths]() {
-          if (self.isNull())
-            return;
-          self->m_pending.remove(qMakePair(filePath, count));
-          emit self->filmstripReady(filePath, paths);
-        },
-        Qt::QueuedConnection);
-  });
+    return paths;
+  }));
 }
 
 } // namespace TrophyBackend

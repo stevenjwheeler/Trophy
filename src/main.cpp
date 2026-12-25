@@ -108,9 +108,11 @@ int main(int argc, char *argv[]) {
     // ends the event loop and the process exits with it.
     QObject::connect(signalNotifier, SIGNAL(activated(QSocketDescriptor)),
                      &app, SLOT(quit()));
+    // Retain the default dispositions if pipe creation failed; installing a
+    // handler that cannot notify the event loop would ignore SIGINT/SIGTERM.
+    std::signal(SIGINT, signalHandler);
+    std::signal(SIGTERM, signalHandler);
   }
-  std::signal(SIGINT, signalHandler);
-  std::signal(SIGTERM, signalHandler);
 
   QCommandLineParser parser;
   parser.setApplicationDescription("Trophy - Game recording and clipping");

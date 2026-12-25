@@ -36,6 +36,13 @@ UpdateInstaller::UpdateInstaller(QObject *parent)
   });
 }
 
+UpdateInstaller::~UpdateInstaller() {
+  // A live helper owns the download after a successful launch; every other
+  // exit path must remove the partial or uninstalled file.
+  if (!m_tempPath.isEmpty())
+    QFile::remove(m_tempPath);
+}
+
 void UpdateInstaller::setStatus(const QString &s) {
   if (m_status != s) {
     m_status = s;
@@ -59,9 +66,12 @@ void UpdateInstaller::fail(const QString &msg) {
     m_reply = nullptr;
   }
   m_timeout.stop();
-  // Clean up partial download.
-  if (!m_tempPath.isEmpty())
+  // Clean up a partial or uninstalled download. A successfully launched
+  // helper clears this path when ownership transfers to it.
+  if (!m_tempPath.isEmpty()) {
     QFile::remove(m_tempPath);
+    m_tempPath.clear();
+  }
   emit finished(false, msg);
 }
 
@@ -141,6 +151,10 @@ void UpdateInstaller::installAppImage(const QString &url, const QString &digest,
       return;
     }
     out.close();
+    if (out.error() != QFileDevice::NoError) {
+      fail(QStringLiteral("Failed to close update file."));
+      return;
+    }
 
     // Verify digest if provided.
     if (!m_digest.isEmpty()) {
@@ -159,14 +173,17 @@ void UpdateInstaller::installAppImage(const QString &url, const QString &digest,
       }
     }
 
-    // Make executable.
-    QFile::setPermissions(m_tempPath, QFileDevice::ReadOwner |
-                                          QFileDevice::WriteOwner |
-                                          QFileDevice::ExeOwner |
-                                          QFileDevice::ReadGroup |
-                                          QFileDevice::ExeGroup |
-                                          QFileDevice::ReadOther |
-                                          QFileDevice::ExeOther);
+    // Make executable. Do not launch an update that could not be prepared.
+    if (!QFile::setPermissions(m_tempPath, QFileDevice::ReadOwner |
+                                               QFileDevice::WriteOwner |
+                                               QFileDevice::ExeOwner |
+                                               QFileDevice::ReadGroup |
+                                               QFileDevice::ExeGroup |
+                                               QFileDevice::ReadOther |
+                                               QFileDevice::ExeOther)) {
+      fail(QStringLiteral("Failed to make update file executable."));
+      return;
+    }
 
     setStatus(QStringLiteral("Installing update…"));
     spawnHelperAndQuit(m_tempPath, m_targetPath);
@@ -284,32 +301,44 @@ bool UpdateInstaller::shouldAnnounceUpdate(const QString &fromVersion,
 
 void UpdateInstaller::spawnHelperAndQuit(const QString &newFile,
                                         const QString &targetPath) {
-  // Write a helper script that waits for this process to exit, then
-  // swaps the files and relaunches.
-  const QString helperPath =
-      QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
-      QStringLiteral("/trophy-update-helper.sh");
-  QFile helper(helperPath);
-  if (!helper.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+  // Write an owner-only helper that waits for this process to exit, then swaps
+  // the files and relaunches. QTemporaryFile avoids predictable-path/symlink
+  // races and removes the script automatically unless launch succeeds.
+  QTemporaryFile helper(QDir::temp().filePath(
+      QStringLiteral("trophy-update-helper-XXXXXX.sh")));
+  if (!helper.open()) {
     fail(QStringLiteral("Failed to create update helper."));
     return;
   }
   const QString script = buildHelperScript(
       newFile, targetPath, QCoreApplication::applicationPid(),
       QCoreApplication::applicationVersion());
-  helper.write(script.toUtf8());
+  const QByteArray scriptBytes = script.toUtf8();
+  if (helper.write(scriptBytes) != scriptBytes.size() || !helper.flush()) {
+    fail(QStringLiteral("Failed to write update helper."));
+    return;
+  }
   helper.close();
-  QFile::setPermissions(helperPath, QFileDevice::ReadOwner |
-                                        QFileDevice::WriteOwner |
-                                        QFileDevice::ExeOwner |
-                                        QFileDevice::ReadGroup |
-                                        QFileDevice::ExeGroup |
-                                        QFileDevice::ReadOther |
-                                        QFileDevice::ExeOther);
+  if (helper.error() != QFileDevice::NoError) {
+    fail(QStringLiteral("Failed to close update helper."));
+    return;
+  }
+  const QString helperPath = helper.fileName();
+  if (!QFile::setPermissions(helperPath, QFileDevice::ReadOwner |
+                                             QFileDevice::WriteOwner |
+                                             QFileDevice::ExeOwner)) {
+    fail(QStringLiteral("Failed to make update helper executable."));
+    return;
+  }
 
-  // Launch detached.
-  QProcess::startDetached(helperPath, QStringList());
+  if (!QProcess::startDetached(helperPath, QStringList())) {
+    fail(QStringLiteral("Failed to launch update helper."));
+    return;
+  }
 
+  // The detached script deletes itself and now owns the downloaded AppImage.
+  helper.setAutoRemove(false);
+  m_tempPath.clear();
   setBusy(false);
   setStatus(QStringLiteral("Restarting to apply update…"));
   emit finished(true, QStringLiteral("Update installed; restarting."));

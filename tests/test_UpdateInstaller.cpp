@@ -8,12 +8,27 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QThread>
 
 #include "core/UpdateInstaller.h"
 
 using namespace TrophyBackend;
+
+namespace TrophyBackend {
+class UpdateInstallerTestPeer {
+public:
+  static void setDownload(UpdateInstaller &installer, const QString &path) {
+    installer.m_tempPath = path;
+    installer.setBusy(true);
+  }
+  static void spawn(UpdateInstaller &installer, const QString &newFile,
+                    const QString &targetPath) {
+    installer.spawnHelperAndQuit(newFile, targetPath);
+  }
+};
+} // namespace TrophyBackend
 
 namespace {
 
@@ -107,6 +122,41 @@ TEST(UpdateInstallerHelper, SwapsTheFileAndRelaunchesWithTheFlag) {
   EXPECT_FALSE(QFile::exists(scriptPath));       // helper cleaned itself up
   EXPECT_FALSE(QFile::exists(target + QStringLiteral(".old")));
   EXPECT_EQ(readFile(target), relauncher); // target was replaced
+}
+
+TEST(UpdateInstallerLifetime, UnlaunchedDownloadIsRemovedWithInstaller) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString download = writeFile(QDir(dir.path()), "download.AppImage", "payload");
+  {
+    UpdateInstaller installer;
+    UpdateInstallerTestPeer::setDownload(installer, download);
+  }
+  EXPECT_FALSE(QFile::exists(download));
+}
+
+TEST(UpdateInstallerLifetime, HelperCreationFailureCleansUpAndReportsFailure) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString download = writeFile(QDir(dir.path()), "download.AppImage", "payload");
+  const QString target = QDir(dir.path()).filePath("Trophy.AppImage");
+  UpdateInstaller installer;
+  UpdateInstallerTestPeer::setDownload(installer, download);
+  QSignalSpy finished(&installer, &UpdateInstaller::finished);
+
+  const QByteArray previousTemp = qgetenv("TMPDIR");
+  qputenv("TMPDIR", QDir(dir.path()).filePath("missing/child").toUtf8());
+  UpdateInstallerTestPeer::spawn(installer, download, target);
+  if (previousTemp.isEmpty())
+    qunsetenv("TMPDIR");
+  else
+    qputenv("TMPDIR", previousTemp);
+
+  ASSERT_EQ(finished.size(), 1);
+  EXPECT_FALSE(finished.at(0).at(0).toBool());
+  EXPECT_FALSE(installer.busy());
+  EXPECT_FALSE(QFile::exists(download));
+  EXPECT_FALSE(QFile::exists(target));
 }
 
 TEST(UpdateInstallerNotice, OnlyRealVersionChangesAreAnnounced) {

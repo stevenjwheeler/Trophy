@@ -18,6 +18,8 @@ class WindowChrome : public QObject {
 
 public:
   explicit WindowChrome(QObject *parent = nullptr) : QObject(parent) {}
+  // QPointer's implicit T * conversion is intended by Qt, not an integer cast.
+  // cppcheck-suppress CastIntegerToAddressAtReturn
   QWindow *window() const { return m_window; }
   void setWindow(QWindow *window);
   bool squareCorners() const { return m_squareCorners; }

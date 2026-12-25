@@ -13,7 +13,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
-#include <QPointer>
+#include <QFutureWatcher>
 #include <QRegularExpression>
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrent>
@@ -131,22 +131,21 @@ void Recording::launchProbe() {
   // getters while this runs, so the worker must never mutate QObject fields.
   // The generation pin drops stale completions: a probe overtaken by a
   // rename (or a newer probe) never applies.
-  QPointer<Recording> self(this);
   m_probeFuture = QtConcurrent::run(
-      [self, path, initial, preferFileNameTitle, generation]() {
-        const ProbeResult result =
-            probeVideoFile(path, initial, preferFileNameTitle);
-        if (self.isNull())
-          return;
-        QMetaObject::invokeMethod(
-            self,
-            [self, result, generation]() {
-              if (!self || self->m_probeGeneration != generation)
-                return;
-              self->applyProbeResult(result);
-            },
-            Qt::QueuedConnection);
+      [path, initial, preferFileNameTitle]() {
+        return probeVideoFile(path, initial, preferFileNameTitle);
       });
+  auto *watcher = new QFutureWatcher<ProbeResult>(this);
+  connect(watcher, &QFutureWatcher<ProbeResult>::finished, this,
+          [this, watcher, generation]() {
+            const ProbeResult result = watcher->result();
+            watcher->deleteLater();
+            if (m_probeGeneration == generation)
+              applyProbeResult(result);
+          });
+  // A rename may supersede the stored future without joining the old worker.
+  // Workers touch only local data; parented watchers suppress late delivery.
+  watcher->setFuture(m_probeFuture);
 }
 
 void Recording::parseFileNameForGameName() {

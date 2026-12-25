@@ -24,8 +24,8 @@ struct EncodedPacket; // Forward declaration
 struct StreamInfo {
   enum class Type { Video, Audio };
 
-  Type type;
-  int codecId;                    // FFmpeg codec ID
+  Type type = Type::Video;
+  int codecId = 0;                    // FFmpeg codec ID
   std::vector<uint8_t> extraData; // Codec extradata (SPS/PPS, etc.)
   int pixelFormat = 0;            // Encoded video pixel format for container metadata
 

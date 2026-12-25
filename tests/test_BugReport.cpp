@@ -60,6 +60,32 @@ TEST(BugReportTest, TruncatesToMaxCharsFromEnd) {
   EXPECT_EQ(readLogTail(path, 50, 4), QStringLiteral("ghij"));
 }
 
+TEST(BugReportTest, LargeLogAndTrailingBlankLinesReturnOnlyTheTail) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString path = dir.path() + QStringLiteral("/trophy.log");
+  QFile file(path);
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+  file.write(QByteArray(1024 * 1024, 'x'));
+  file.write("\nlast\n");
+  file.write(QByteArray(10000, '\n'));
+  file.close();
+
+  EXPECT_EQ(readLogTail(path, 1, 10), QStringLiteral("last"));
+}
+
+TEST(BugReportTest, BoundedSuffixPreservesUnicode) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString path = dir.path() + QStringLiteral("/trophy.log");
+  QFile file(path);
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+  file.write(QStringLiteral("prefix\naé🙂z").toUtf8());
+  file.close();
+
+  EXPECT_EQ(readLogTail(path, 1, 4), QStringLiteral("é🙂z"));
+}
+
 TEST(BugReportTest, UrlPrefillsIssueWithVersionAndTail) {
   const QUrl url = bugReportUrl(QStringLiteral("1.2.3"),
                                 QStringLiteral("boom happened"));

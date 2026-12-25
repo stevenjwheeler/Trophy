@@ -15,6 +15,7 @@
 #include <QSaveFile>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <QStandardPaths>
 
 namespace TrophyBackend {
@@ -51,6 +52,8 @@ void SettingsManager::load() {
   if (!file.exists()) {
     qDebug() << "Settings file not found, using defaults";
     loadDefaults();
+    notifyPropertiesChanged();
+    emit settingsLoaded();
     save(); // Create the file with defaults
     return;
   }
@@ -58,6 +61,8 @@ void SettingsManager::load() {
   if (!file.open(QIODevice::ReadOnly)) {
     qWarning() << "Failed to open settings file:" << file.errorString();
     loadDefaults();
+    notifyPropertiesChanged();
+    emit settingsLoaded();
     return;
   }
 
@@ -70,6 +75,8 @@ void SettingsManager::load() {
   if (parseError.error != QJsonParseError::NoError) {
     qWarning() << "Failed to parse settings JSON:" << parseError.errorString();
     loadDefaults();
+    notifyPropertiesChanged();
+    emit settingsLoaded();
     return;
   }
 
@@ -112,8 +119,17 @@ void SettingsManager::load() {
       QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) +
       "/GameRecordings";
   m_recordingsPath = storage["recordingsPath"].toString(defaultPath);
-  m_maxStorageSize = static_cast<qint64>(
-      storage["maxStorageSizeGB"].toDouble(50.0) * 1024 * 1024 * 1024);
+  constexpr qint64 kGiB = 1024LL * 1024 * 1024;
+  constexpr qint64 kMaxStorageGb = std::numeric_limits<qint64>::max() / kGiB;
+  const double storageGb = storage["maxStorageSizeGB"].toDouble(50.0);
+  if (std::isfinite(storageGb) &&
+      storageGb >= -static_cast<double>(kMaxStorageGb) &&
+      storageGb <= static_cast<double>(kMaxStorageGb)) {
+    m_maxStorageSize = static_cast<qint64>(storageGb * kGiB);
+  } else {
+    qWarning() << "Invalid storage limit; using the 50 GiB default";
+    m_maxStorageSize = 50LL * kGiB;
+  }
   m_autoDeleteOldest = storage["autoDelete"].toBool(true);
 
   // Load detection settings
@@ -184,57 +200,8 @@ void SettingsManager::load() {
   }
 
   qDebug() << "Settings loaded from" << filePath;
-  // load() assigns members directly (never via setters), so no saves fire
-  // here — verified: only plain m_ assignments plus the no-op migration
-  // hook above. But no change signals were emitted either, so QML bound
-  // before load would keep stale values. Emit the full property-change
-  // set so bindings refresh (unconditional: cheap, and load is rare).
-  // Covers every Q_PROPERTY NOTIFY signal in SettingsManager.h
-  // (encoderDisplayName shares encoderChanged; settingsLoaded/Saved are
-  // not property signals and are handled separately).
-  emit videoBitrateChanged();
-  emit videoResolutionChanged();
-  emit fpsChanged();
-  emit encoderChanged();
-  emit encoderPresetChanged();
-  emit maxVideoBitrateChanged();
-  emit useVBRChanged();
-  emit useDmaBufChanged();
-  emit clipBufferSecondsChanged();
-  emit secondClipEnabledChanged();
-  emit secondClipSecondsChanged();
-  emit autoResolutionChanged();
-  emit audioModeChanged();
-  emit gameAudioDeviceChanged();
-  emit microphoneDeviceChanged();
-  emit voiceChatAppChanged();
-  emit separateAudioTracksChanged();
-  emit recordingsPathChanged();
-  emit maxStorageSizeChanged();
-  emit autoDeleteOldestChanged();
-  emit autoDetectGamesChanged();
-  emit autoRecordEnabledChanged();
-  emit setupCompletedChanged();
-  emit minimizeToTrayChanged();
-  emit startMinimizedChanged();
-  emit startOnLoginChanged();
-  emit instantReplayEnabledChanged();
-  emit globalShortcutsEnabledChanged();
-  emit updateCheckEnabledChanged();
-  emit notifyRecordingsChanged();
-  emit notifyClipsChanged();
-  emit notifyStorageChanged();
-  emit completionSoundEnabledChanged();
-  emit libraryListViewChanged();
-  emit shareExportFolderChanged();
-  emit themeModeChanged();
-  emit accentColorChanged();
-  emit replayCachePathChanged();
-  emit waylandRestoreTokensChanged();
+  notifyPropertiesChanged();
   emit settingsLoaded();
-  emit discordPresenceEnabledChanged();
-  emit discordShowGameNamesChanged();
-  emit discordShowWhenIdleChanged();
 }
 
 void SettingsManager::save() {
@@ -349,8 +316,12 @@ void SettingsManager::save() {
 void SettingsManager::resetToDefaults() {
   loadDefaults();
   save();
+  notifyPropertiesChanged();
+}
 
-  // Emit all change signals so the UI updates
+void SettingsManager::notifyPropertiesChanged() {
+  // Direct assignments during load/reset do not pass through setters. Publish
+  // every NOTIFY property through one list so fallback and reset cannot drift.
   emit discordPresenceEnabledChanged();
   emit discordShowGameNamesChanged();
   emit discordShowWhenIdleChanged();
@@ -366,17 +337,14 @@ void SettingsManager::resetToDefaults() {
   emit secondClipEnabledChanged();
   emit secondClipSecondsChanged();
   emit autoResolutionChanged();
-
   emit audioModeChanged();
   emit gameAudioDeviceChanged();
   emit microphoneDeviceChanged();
   emit voiceChatAppChanged();
   emit separateAudioTracksChanged();
-
   emit recordingsPathChanged();
   emit maxStorageSizeChanged();
   emit autoDeleteOldestChanged();
-
   emit autoDetectGamesChanged();
   emit autoRecordEnabledChanged();
   emit setupCompletedChanged();
@@ -385,8 +353,10 @@ void SettingsManager::resetToDefaults() {
   emit startOnLoginChanged();
   emit instantReplayEnabledChanged();
   emit globalShortcutsEnabledChanged();
+  emit wizardStepChanged();
   emit updateCheckEnabledChanged();
   emit replayCachePathChanged();
+  emit exportRatesChanged();
   emit notifyRecordingsChanged();
   emit notifyClipsChanged();
   emit notifyStorageChanged();
@@ -432,6 +402,7 @@ void SettingsManager::loadDefaults() {
   // Detection
   m_autoDetectGames = true;
   m_autoRecordEnabled = false;
+  m_setupCompleted = false;
 
   // System tray
   m_minimizeToTray = true;

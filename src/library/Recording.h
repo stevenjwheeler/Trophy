@@ -181,7 +181,7 @@ private:
   bool m_needsRecovery = false;
   QVariantList m_bookmarks;
   QVariantMap m_audioRouting;
-  QFuture<void> m_probeFuture;
+  QFuture<ProbeResult> m_probeFuture;
   quint64 m_probeGeneration = 0;
 };
 

@@ -446,8 +446,8 @@ bool AudioMixer::startAll() {
   // Snapshot retained copies under lock; blocking starts run outside it.
   struct Pending {
     std::shared_ptr<IAudioSource> source;
-    int index;
-    uint64_t generation;
+    int index = 0;
+    uint64_t generation = 0;
   };
   std::vector<Pending> pending;
   AudioConfig config;
@@ -480,8 +480,8 @@ bool AudioMixer::ensureSourcesStarted() {
   // Same lock-free pattern as startAll: snapshot, release, start, validate.
   struct Pending {
     std::shared_ptr<IAudioSource> source;
-    int index;
-    uint64_t generation;
+    int index = 0;
+    uint64_t generation = 0;
   };
   std::vector<Pending> pending;
   AudioConfig config;

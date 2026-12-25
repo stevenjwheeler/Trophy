@@ -1118,12 +1118,12 @@ bool FFmpegEncoder::encodeFrames(const VideoFrame &input,
         drm_frame->width = frame.width;
         drm_frame->height = frame.height;
         drm_frame->format = AV_PIX_FMT_DRM_PRIME;
-        drm_frame->data[0] = (uint8_t *)desc;
+        drm_frame->data[0] = reinterpret_cast<uint8_t *>(desc);
         
         // VA-API may retain the mapped source beyond send_frame. Attach the
         // producer lease to its AVBuffer lifetime, not just this stack frame.
         auto *lease = new std::shared_ptr<const OwnedDmaBuf>(frame.dmaBufStorage);
-        drm_frame->buf[0] = av_buffer_create((uint8_t *)desc, sizeof(*desc),
+        drm_frame->buf[0] = av_buffer_create(reinterpret_cast<uint8_t *>(desc), sizeof(*desc),
             [](void *opaque, uint8_t* data) {
                 auto *d = reinterpret_cast<AVDRMFrameDescriptor*>(data);
                 if (d->objects[0].fd >= 0) close(d->objects[0].fd);

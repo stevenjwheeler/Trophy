@@ -13,9 +13,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QMetaObject>
 #include <QPointer>
 #include <QThreadPool>
+#include <QtConcurrent/QtConcurrent>
 #include <QtEndian>
 #include <cmath>
 #include <memory>
@@ -129,6 +131,9 @@ struct TrackDecoder {
     samples += got;
     if (!data)
       drainSamples += got;
+    // out was allocated by av_samples_alloc for AV_SAMPLE_FMT_FLT, which
+    // supplies suitable storage and alignment for float samples.
+    // cppcheck-suppress invalidPointerCast
     const float *values = reinterpret_cast<const float *>(out);
     for (int i = 0; i < got; ++i) {
       if (!std::isfinite(values[i])) {
@@ -457,17 +462,17 @@ int WaveformCache::audioTrackCount(const QString &filePath) {
 
 void WaveformCache::requestAudioTrackCount(const QString &filePath,
                                            int requestId) {
-  QPointer<WaveformCache> self(this);
-  QThreadPool::globalInstance()->start([self, filePath, requestId]() {
-    // The probe touches only its own container, never QObject state.
-    const int count = audioTrackCount(filePath);
-    if (!self)
-      return;
-    QMetaObject::invokeMethod(self, [self, filePath, requestId, count]() {
-      if (self)
-        emit self->audioTrackCountReady(filePath, requestId, count);
-    }, Qt::QueuedConnection);
-  });
+  auto *watcher = new QFutureWatcher<int>(this);
+  connect(watcher, &QFutureWatcher<int>::finished, this,
+          [this, watcher, filePath, requestId]() {
+            const int count = watcher->result();
+            watcher->deleteLater();
+            emit audioTrackCountReady(filePath, requestId, count);
+          });
+  watcher->setFuture(QtConcurrent::run(QThreadPool::globalInstance(),
+                                       [filePath]() {
+    return audioTrackCount(filePath);
+  }));
 }
 
 void WaveformCache::requestPeaks(const QString &filePath, int track) {
@@ -512,53 +517,49 @@ void WaveformCache::requestPeaks(const QString &filePath, int track) {
   }
   m_pending[filePath] = QSet<int>{track};
 
-  // The job owns its container and all decoder states. No worker accesses
-  // QObject members; queued delivery is guarded independently of its lifetime.
+  // The job owns its container and all decoder states. Workers never access
+  // QObject state; the parented watcher suppresses completion after teardown.
   // One forward demux pass feeds every track. Final normalization requires
   // all of that track's samples, so no final lane is emitted before clean EOF.
-  QPointer<WaveformCache> self(this);
   const auto observer = m_decodeObserver;
   const auto readOverride = m_readResultOverride;
-  QThreadPool::globalInstance()->start([self, filePath, observer, readOverride]() {
-    if (self.isNull())
-      return;
-    AVFormatContext *ctx = nullptr;
-    DecodeStats stats;
-    QVector<QVector<float>> tracks;
-    if (avformat_open_input(&ctx, filePath.toUtf8().constData(), nullptr,
-                            nullptr) >= 0) {
-      tracks = decodeAllPeaks(ctx, stats, readOverride);
-      if (!tracks.isEmpty())
-        writeCache(filePath, tracks);
-    }
-    avformat_close_input(&ctx);
-    if (observer)
-      observer(stats);
-
-    // Late joiners use the already-decoded data, even when native sidecar
-    // writes failed. This also avoids rereading every track on the GUI
-    // thread just to settle an in-flight request.
-    QMetaObject::invokeMethod(
-        self,
-        [self, filePath, tracks]() {
-          if (self.isNull())
-            return;
-          const QSet<int> owed = self->m_pending.take(filePath);
-          if (owed.isEmpty())
-            return;
-          self->m_delivering.insert(filePath, tracks);
-          for (int t : owed) {
-            QVariantList peaks;
-            if (t >= 0 && t < tracks.size())
-              peaks = toVariant(tracks[t]);
-            emit self->peaksReady(filePath, t, peaks);
-            if (self.isNull())
+  auto *watcher = new QFutureWatcher<QVector<QVector<float>>>(this);
+  connect(watcher, &QFutureWatcher<QVector<QVector<float>>>::finished, this,
+          [this, watcher, filePath]() {
+            const auto tracks = watcher->result();
+            watcher->deleteLater();
+            const QSet<int> owed = m_pending.take(filePath);
+            if (owed.isEmpty())
               return;
-          }
-          self->m_delivering.remove(filePath);
-        },
-        Qt::QueuedConnection);
-  });
+            m_delivering.insert(filePath, tracks);
+            QPointer<WaveformCache> self(this);
+            for (int t : owed) {
+              QVariantList peaks;
+              if (t >= 0 && t < tracks.size())
+                peaks = toVariant(tracks[t]);
+              emit peaksReady(filePath, t, peaks);
+              if (self.isNull())
+                return; // A synchronous receiver may delete the cache.
+            }
+            m_delivering.remove(filePath);
+          });
+  watcher->setFuture(QtConcurrent::run(
+      QThreadPool::globalInstance(),
+      [filePath, observer, readOverride]() {
+        AVFormatContext *ctx = nullptr;
+        DecodeStats stats;
+        QVector<QVector<float>> tracks;
+        if (avformat_open_input(&ctx, filePath.toUtf8().constData(), nullptr,
+                                nullptr) >= 0) {
+          tracks = decodeAllPeaks(ctx, stats, readOverride);
+          if (!tracks.isEmpty())
+            writeCache(filePath, tracks);
+        }
+        avformat_close_input(&ctx);
+        if (observer)
+          observer(stats);
+        return tracks;
+      }));
 }
 
 QString WaveformCache::trackLabel(int track, int trackCount) {

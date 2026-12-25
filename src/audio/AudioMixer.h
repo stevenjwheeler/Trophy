@@ -42,7 +42,7 @@ class AudioMixer : public QObject {
 
 public:
   struct TrackConfig {
-    int index;
+    int index = 0;
     QString name;
     float volume = 1.0f;
     bool muted = false;
@@ -242,7 +242,7 @@ private:
   std::atomic<TrackAudioCallbackHandle> m_trackAudioCallback;
   QTimer *m_sourceOperationTimer = nullptr;
   struct DiscardedNodeLookup {
-    int trackIndex;
+    int trackIndex = 0;
     std::future<NodeLookupResult> worker;
   };
   std::vector<DiscardedNodeLookup> m_discardedNodeLookups;

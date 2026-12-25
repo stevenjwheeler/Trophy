@@ -132,6 +132,22 @@ TEST_F(AutostartTest, AppImageEntryRefreshesOldMountedPath) {
   EXPECT_TRUE(mgr.isEnabled());
 }
 
+TEST_F(AutostartTest, FailedReplacementPreservesPreviousValidEntry) {
+  AutostartManager mgr(tempDir.path());
+  ASSERT_TRUE(mgr.setEnabled(true, "/old/path/trophy"));
+  const QString directory = QFileInfo(mgr.filePath()).absolutePath();
+  const auto originalPermissions = QFile::permissions(directory);
+  ASSERT_TRUE(QFile::setPermissions(directory, QFileDevice::ReadOwner |
+                                                 QFileDevice::ExeOwner));
+  const bool enabled = mgr.setEnabled(true, "/new/path/trophy");
+  ASSERT_TRUE(QFile::setPermissions(directory, originalPermissions));
+
+  EXPECT_FALSE(enabled);
+  QFile file(mgr.filePath());
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  EXPECT_TRUE(QString::fromUtf8(file.readAll()).contains("/old/path/trophy"));
+}
+
 TEST_F(AutostartTest, EnableLeavesForeignEntryAlone) {
   AutostartManager mgr(tempDir.path());
   ASSERT_TRUE(QDir().mkpath(QFileInfo(mgr.filePath()).absolutePath()));

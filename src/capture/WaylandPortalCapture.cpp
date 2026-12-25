@@ -59,10 +59,13 @@ static bool captureNodeWasDestroyed(uint32_t cookie, uint32_t node,
     return false;
   struct Probe {
     uint32_t cookie = 0;
-    uint32_t node;
-    uint64_t serial;
-    bool originalPresent = false, failed = false, done = false;
-    bool defaultReadable = false, targetReadable = true;
+    uint32_t node = 0;
+    uint64_t serial = 0;
+    bool originalPresent = false;
+    bool failed = false;
+    bool done = false;
+    bool defaultReadable = false;
+    bool targetReadable = true;
     int sequence = -1;
   } probe{0, node, serial};
   auto *loop = pw_main_loop_new(nullptr);
@@ -169,7 +172,7 @@ static QString portalRequestPath(const QString &token) {
 }
 
 struct WaylandStream {
-  uint32_t nodeId;
+  uint32_t nodeId = 0;
   QVariantMap options;
 };
 
@@ -196,7 +199,7 @@ inline const QDBusArgument &operator>>(const QDBusArgument &argument,
 namespace {
 // Moved out of function scope for cleaner code
 struct NodeLookupData {
-  uint32_t targetId;
+  uint32_t targetId = 0;
   QString name;
   uint32_t pid = 0;
   bool found = false;
@@ -403,11 +406,11 @@ SourceMeta querySourceMetadata(uint32_t targetId) {
 
   if (lookupData.metadata) {
     spa_hook_remove(&lookupData.metadataListener);
-    pw_proxy_destroy((struct pw_proxy *)lookupData.metadata);
+    pw_proxy_destroy(reinterpret_cast<pw_proxy *>(lookupData.metadata));
   }
   if (registry) {
     spa_hook_remove(&lookupData.registryListener);
-    pw_proxy_destroy((struct pw_proxy *)registry);
+    pw_proxy_destroy(reinterpret_cast<pw_proxy *>(registry));
   }
   if (core) {
     spa_hook_remove(&lookupData.coreListener);
@@ -453,19 +456,35 @@ void WaylandPortalCapture::ensureResponseSubscription() {
   // reject stale attempts, so one process-wide-style subscription is
   // safe across retries, handoffs and concurrent captures.
   QDBusConnection bus = QDBusConnection::sessionBus();
-  bus.connect("org.freedesktop.portal.Desktop", QString(),
+  const bool create = bus.connect("org.freedesktop.portal.Desktop", QString(),
               "org.freedesktop.portal.Request", "Response", this,
               SLOT(onSessionCreated(unsigned int, QVariantMap)));
-  bus.connect("org.freedesktop.portal.Desktop", QString(),
+  const bool select = bus.connect("org.freedesktop.portal.Desktop", QString(),
               "org.freedesktop.portal.Request", "Response", this,
               SLOT(onSourcesSelected(unsigned int, QVariantMap)));
-  bus.connect("org.freedesktop.portal.Desktop", QString(),
+  const bool start = bus.connect("org.freedesktop.portal.Desktop", QString(),
               "org.freedesktop.portal.Request", "Response", this,
               SLOT(onStartResponse(unsigned int, QVariantMap)));
-  bus.connect("org.freedesktop.portal.Desktop", QString(),
+  const bool closed = bus.connect("org.freedesktop.portal.Desktop", QString(),
               "org.freedesktop.portal.Session", "Closed", this,
               SLOT(onPortalSessionClosed(QVariantMap)));
-  m_responseSubscribed = true;
+  m_responseSubscribed = create && select && start && closed;
+  if (m_responseSubscribed)
+    return;
+  // Roll back partial registrations so the next attempt cannot duplicate them.
+  bus.disconnect("org.freedesktop.portal.Desktop", QString(),
+                 "org.freedesktop.portal.Request", "Response", this,
+                 SLOT(onSessionCreated(unsigned int, QVariantMap)));
+  bus.disconnect("org.freedesktop.portal.Desktop", QString(),
+                 "org.freedesktop.portal.Request", "Response", this,
+                 SLOT(onSourcesSelected(unsigned int, QVariantMap)));
+  bus.disconnect("org.freedesktop.portal.Desktop", QString(),
+                 "org.freedesktop.portal.Request", "Response", this,
+                 SLOT(onStartResponse(unsigned int, QVariantMap)));
+  bus.disconnect("org.freedesktop.portal.Desktop", QString(),
+                 "org.freedesktop.portal.Session", "Closed", this,
+                 SLOT(onPortalSessionClosed(QVariantMap)));
+  qWarning() << "Wayland Portal: could not subscribe to portal signals; will retry";
 }
 
 WaylandPortalCapture::~WaylandPortalCapture() {
@@ -477,6 +496,10 @@ bool WaylandPortalCapture::initialize(const CaptureConfig &config) {
   if (m_retiring || m_capturing || m_starting)
     return false;
   m_config = config;
+  m_pipewireNodeId = -1;
+  m_sourceLabel.clear();
+  m_sourcePid = 0;
+  m_sourceAppId.clear();
   m_restoreToken = config.waylandRestoreToken;
   m_restoreTokenUsed = !m_restoreToken.isEmpty();
   // Will be updated by PipeWire (format negotiation, stream thread).
@@ -535,6 +558,7 @@ void WaylandPortalCapture::setFrameCallback(FrameCallback callback) {
 }
 
 bool WaylandPortalCapture::startCapture() {
+  ensureResponseSubscription();
   if (m_retiring)
     return false;
   if (m_capturing || m_starting) {
@@ -643,6 +667,7 @@ void WaylandPortalCapture::onPortalSessionClosed(const QVariantMap &) {
 
 void WaylandPortalCapture::onPortalOwnerChanged(const QString &, const QString &oldOwner,
                                              const QString &newOwner) {
+  ensureResponseSubscription();
   if (m_sessionHandle.isEmpty() || oldOwner.isEmpty() || oldOwner != m_sessionOwner ||
       oldOwner == newOwner)
     return;
@@ -818,7 +843,8 @@ void WaylandPortalCapture::requestSelectSources() {
   const unsigned int sourceTypes =
       m_config.windowOnly ? 2u : (1u | 2u);
   options["types"] = sourceTypes;
-  options["cursor_mode"] = static_cast<unsigned int>(2); // Embedded = 2
+  // Portal cursor modes: 1 = Hidden, 2 = Embedded.
+  options["cursor_mode"] = static_cast<unsigned int>(m_config.captureMouseCursor ? 2 : 1);
   options["persist_mode"] = static_cast<unsigned int>(m_config.persistPermission ? 2 : 0);
 
   if (!m_restoreToken.isEmpty()) {
@@ -1040,7 +1066,7 @@ void WaylandPortalCapture::onStartResponse(unsigned int response,
   uint32_t nodeId = firstStream.nodeId;
   QVariantMap streamOptions = firstStream.options;
 
-  m_pipewireNodeId = static_cast<int>(nodeId);
+  m_pipewireNodeId = static_cast<int64_t>(nodeId);
 
   // Fallback portal metadata
   if (streamOptions.contains("title")) {

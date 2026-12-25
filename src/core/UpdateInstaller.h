@@ -25,6 +25,7 @@ class UpdateInstaller : public QObject {
 
 public:
   explicit UpdateInstaller(QObject *parent = nullptr);
+  ~UpdateInstaller() override;
 
   bool busy() const { return m_busy; }
   bool forceFail() const { return m_forceFail; }
@@ -65,6 +66,8 @@ signals:
   void finished(bool ok, const QString &message);
 
 private:
+  friend class UpdateInstallerTestPeer;
+
   void setStatus(const QString &s);
   void setBusy(bool b);
   void fail(const QString &msg);

@@ -29,7 +29,7 @@ private:
   void cancel();
   void request(const QUrl &url, bool imageProbe, quint64 generation);
   void complete(const QString &url);
-  struct CacheEntry { QString url; qint64 expires; };
+  struct CacheEntry { QString url; qint64 expires = 0; };
   QNetworkAccessManager &m_network;
   QPointer<QNetworkReply> m_reply;
   QTimer m_deadline;
