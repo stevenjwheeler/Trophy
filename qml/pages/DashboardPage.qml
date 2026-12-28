@@ -1079,7 +1079,9 @@ Page {
                         RowLayout {
                             spacing: 8
                             Rectangle {
-                                width: 10; height: 10; radius: 5
+                                Layout.preferredWidth: 10
+                                Layout.preferredHeight: 10
+                                radius: 5
                                 Layout.alignment: Qt.AlignVCenter
                                 objectName: "captureStatusIndicator"
                                 color: (recordingManager && recordingManager.isRecording) ? "white"

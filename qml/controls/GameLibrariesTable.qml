@@ -94,8 +94,8 @@ ColumnLayout {
                             spacing: 8
                             Rectangle {
                                 objectName: launcherRow.library.id + "LibraryStatusIndicator"
-                                width: 8
-                                height: 8
+                                Layout.preferredWidth: 8
+                                Layout.preferredHeight: 8
                                 radius: 4
                                 color: launcherRow.hasErrors ? Theme.warningColor
                                     : launcherRow.library.detected ? Theme.successColor : "transparent"

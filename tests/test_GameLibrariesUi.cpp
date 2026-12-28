@@ -545,7 +545,11 @@ TEST(GameLibrariesUiTest, ListsMissingLaunchersShowsGamesAndRequestsRefresh) {
         ASSERT_NE(dropdown, nullptr) << id.toStdString() << "\n" << errors.join('\n').toStdString();
         auto *indicator = findItem(item, id + "LibraryStatusIndicator");
         ASSERT_NE(indicator, nullptr);
-        EXPECT_EQ(indicator->width(), 8);
+        auto *status = findItem(item, id + "LibraryStatus");
+        ASSERT_NE(status, nullptr);
+        EXPECT_EQ(indicator->size(), QSizeF(8, 8));
+        EXPECT_NEAR(indicator->y() + indicator->height() / 2,
+                    status->y() + status->height() / 2, 1);
         EXPECT_EQ(indicator->property("color").value<QColor>().alpha(), id == "steam" ? 255 : 0);
         auto *popup = dropdown->findChild<QObject *>(id + "DetectedGamesPopup");
         ASSERT_NE(popup, nullptr);

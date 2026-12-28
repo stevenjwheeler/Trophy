@@ -1292,6 +1292,10 @@ TEST_F(RecordingCardBindingTest, CaptureInfoRowsSettleAcrossLiveUpdatesAndResizi
     ASSERT_NE(item, nullptr);
     item->setParentItem(window.contentItem());
     item->setSize(QSizeF(1280, 800));
+    auto *indicator = page->findChild<QQuickItem *>("captureStatusIndicator");
+    auto *label = page->findChild<QQuickItem *>("captureStatusLabel");
+    ASSERT_NE(indicator, nullptr);
+    ASSERT_NE(label, nullptr);
     auto *timer = page->findChild<QObject *>("captureStatusTimer");
     ASSERT_NE(timer, nullptr);
     timer->setProperty("running", false);
@@ -1329,6 +1333,9 @@ TEST_F(RecordingCardBindingTest, CaptureInfoRowsSettleAcrossLiveUpdatesAndResizi
                                          {"channels", 2}}};
             page->setProperty("captureStatus", status);
             QTest::qWait(35);
+            EXPECT_EQ(indicator->size(), QSizeF(10, 10));
+            EXPECT_NEAR(indicator->y() + indicator->height() / 2,
+                        label->y() + label->height() / 2, 1);
             auto *content = dialog->property("contentItem").value<QQuickItem *>();
             ASSERT_NE(content, nullptr);
             int rows = 0;
