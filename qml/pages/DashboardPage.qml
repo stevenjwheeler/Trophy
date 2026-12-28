@@ -23,7 +23,8 @@ Page {
     property var storage: typeof storageManager !== "undefined" ? storageManager : null // qmllint disable unqualified
     property var preferences: typeof settingsManager !== "undefined" ? settingsManager : null // qmllint disable unqualified
 
-    property bool libraryListView: false
+    // The backend owns the persisted layout; user actions write only through it.
+    property bool libraryListView: preferences ? preferences.libraryListView : false
     property var captureStatus: ({})
     // Retain the last live snapshot until the closing animation finishes.
     property var healthStatus: ({})
@@ -492,19 +493,6 @@ Page {
         parkingItem: root.contentItem
     }
 
-    // The library layout persists in settings so the dashboard reopens
-    // in the user's last-used mode (grid default).
-    Component.onCompleted: {
-        if (typeof settingsManager !== "undefined" && settingsManager)
-            libraryListView = settingsManager.libraryListView
-    }
-
-    onLibraryListViewChanged: {
-        if (typeof settingsManager !== "undefined" && settingsManager
-                && settingsManager.libraryListView !== root.libraryListView)
-            settingsManager.libraryListView = root.libraryListView
-    }
-
     // Session-persistent activity event feed (clip saves, deletions,
     // storage warnings). Library entries are derived, so transient events
     // live in the activityFeed backend (activity.json next to
@@ -646,7 +634,12 @@ Page {
                                     Accessible.name: qsTr("Grid view")
                                     ToolTip.text: qsTr("Grid view")
                                     ToolTip.visible: hovered
-                                    onClicked: root.libraryListView = false
+                                    onClicked: {
+                                        if (root.preferences)
+                                            root.preferences.libraryListView = false;
+                                        else
+                                            root.libraryListView = false;
+                                    }
                                 }
 
                                 TrophyButton {
@@ -663,7 +656,12 @@ Page {
                                     Accessible.name: qsTr("List view")
                                     ToolTip.text: qsTr("List view")
                                     ToolTip.visible: hovered
-                                    onClicked: root.libraryListView = true
+                                    onClicked: {
+                                        if (root.preferences)
+                                            root.preferences.libraryListView = true;
+                                        else
+                                            root.libraryListView = true;
+                                    }
                                 }
 
                                 Rectangle {

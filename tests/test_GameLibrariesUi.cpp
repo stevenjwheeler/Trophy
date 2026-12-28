@@ -168,6 +168,25 @@ public:
     }
 };
 
+class SettingsStorageFake : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(qint64 usedSize MEMBER used NOTIFY changed)
+    Q_PROPERTY(qint64 maxSize MEMBER max NOTIFY changed)
+    Q_PROPERTY(qint64 driveCapacityBytes MEMBER capacity CONSTANT)
+    Q_PROPERTY(bool autoDeleteOldest MEMBER autoDelete NOTIFY changed)
+public:
+    qint64 used = 100;
+    qint64 max = 50;
+    qint64 capacity = 500;
+    bool autoDelete = false;
+    int cleanupCalls = 0;
+    Q_INVOKABLE void requestCleanup(bool = false) {
+        ++cleanupCalls;
+    }
+signals:
+    void changed();
+};
+
 static bool visibleText(QQuickItem *root, const QString &text) {
     if (!root->isVisible())
         return false;
@@ -717,6 +736,113 @@ TEST(InformationUiTest, LoadsFeatureCardsAndCreditLinksWithoutDependingOnCopy) {
                 "Reworded acknowledgment: <a href=\"https://example.org/project\">Project</a>"));
     verifyStructure();
     EXPECT_TRUE(warnings.isEmpty()) << warnings.join('\n').toStdString();
+}
+
+TEST(SettingsPageUiTest, AutoCleanupConfirmationIsSingleShotAndBackendSynchronised) {
+    TrophyBackend::SettingsManager settings;
+    settings.setAutoDeleteOldest(false);
+    SettingsStorageFake storage;
+    LibraryUiApp app;
+    SetupUiAudio audio;
+    LibraryUiBackend backend;
+    QObject::connect(&settings, &TrophyBackend::SettingsManager::autoDeleteOldestChanged, &storage,
+                     [&] { storage.autoDelete = settings.autoDeleteOldest(); });
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("settingsManager", &settings);
+    engine.rootContext()->setContextProperty("storageManager", &storage);
+    engine.rootContext()->setContextProperty("gameDetector", &backend);
+    engine.rootContext()->setContextProperty("app", &app);
+    engine.rootContext()->setContextProperty("audioDeviceEnumerator", &audio);
+    for (const auto *name : {"recordingManager", "replayManager", "globalShortcuts", "hardwareInfo",
+                             "desktopIntegration"})
+        engine.rootContext()->setContextProperty(name, static_cast<QObject *>(nullptr));
+    QStringList errors;
+    QObject::connect(&engine, &QQmlEngine::warnings, &engine,
+                     [&](const QList<QQmlError> &warnings) {
+                         for (const auto &warning : warnings)
+                             errors.append(warning.toString());
+                     });
+    QQmlComponent component(&engine, QUrl::fromLocalFile(SETTINGS_QML_FILE));
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> page(component.create());
+    ASSERT_NE(page, nullptr) << component.errorString().toStdString();
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    ASSERT_NE(item, nullptr);
+    QQuickWindow window;
+    window.resize(1024, 720);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1024, 720));
+    window.show();
+    QTest::qWait(50);
+
+    auto *toggle = findItem(item, "storageAutoCleanupSwitch");
+    auto *dialog = page->findChild<QObject *>("storageLimitConfirmDialog");
+    ASSERT_NE(toggle, nullptr);
+    ASSERT_NE(dialog, nullptr);
+    EXPECT_FALSE(settings.autoDeleteOldest());
+    EXPECT_FALSE(toggle->property("checked").toBool());
+    EXPECT_FALSE(dialog->property("visible").toBool());
+
+    QQuickItem *storageCard = nullptr;
+    for (auto *candidate : item->findChildren<QQuickItem *>()) {
+        if (candidate->property("sectionTitle").toString() == "Storage Management") {
+            storageCard = candidate;
+            break;
+        }
+    }
+    ASSERT_NE(storageCard, nullptr);
+    storageCard->setProperty("expanded", true);
+    const auto enable = [&] {
+        ASSERT_TRUE(QMetaObject::invokeMethod(
+            page.get(), "scrollToSection",
+            Q_ARG(QVariant, QVariant(QStringLiteral("Storage Management")))));
+        QTest::qWait(500);
+        const QPoint pos =
+            toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint();
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, pos);
+        QTest::qWait(30);
+    };
+    enable();
+    EXPECT_TRUE(dialog->property("visible").toBool());
+    EXPECT_TRUE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_FALSE(settings.autoDeleteOldest());
+    EXPECT_EQ(storage.cleanupCalls, 0);
+
+    ASSERT_TRUE(QMetaObject::invokeMethod(dialog, "reject"));
+    QTest::qWait(150);
+    EXPECT_FALSE(dialog->property("visible").toBool());
+    EXPECT_FALSE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_FALSE(settings.autoDeleteOldest());
+    EXPECT_FALSE(toggle->property("checked").toBool());
+    EXPECT_EQ(storage.cleanupCalls, 0);
+
+    enable();
+    EXPECT_TRUE(dialog->property("visible").toBool());
+    EXPECT_TRUE(page->property("autoCleanupConfirmPending").toBool());
+    ASSERT_TRUE(QMetaObject::invokeMethod(dialog, "accept"));
+    QTest::qWait(150);
+    EXPECT_FALSE(dialog->property("visible").toBool());
+    EXPECT_FALSE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_TRUE(settings.autoDeleteOldest());
+    EXPECT_TRUE(toggle->property("checked").toBool());
+    EXPECT_EQ(storage.cleanupCalls, 1);
+    EXPECT_TRUE(errors.isEmpty()) << errors.join('\n').toStdString();
+
+    // Backend changes and programmatic switch updates are display state only;
+    // neither may reopen confirmation or invoke another cleanup.
+    settings.setAutoDeleteOldest(false);
+    QTest::qWait(20);
+    EXPECT_FALSE(toggle->property("checked").toBool());
+    settings.setAutoDeleteOldest(true);
+    QTest::qWait(20);
+    EXPECT_TRUE(toggle->property("checked").toBool());
+    toggle->setProperty("checked", false);
+    toggle->setProperty("checked", true);
+    QTest::qWait(20);
+    EXPECT_FALSE(dialog->property("visible").toBool());
+    EXPECT_FALSE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_EQ(storage.cleanupCalls, 1);
+    EXPECT_TRUE(errors.isEmpty()) << errors.join('\n').toStdString();
 }
 
 TEST(SettingsPageUiTest, WheelScrollStepsAndSectionJumpsAnimate) {

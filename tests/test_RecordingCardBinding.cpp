@@ -188,6 +188,49 @@ private:
     QVariantList m_selected;
 };
 
+class DashboardSettingsFake : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool libraryListView READ libraryListView WRITE setLibraryListView NOTIFY
+                   libraryListViewChanged)
+    Q_PROPERTY(int videoBitrate MEMBER videoBitrate CONSTANT)
+    Q_PROPERTY(int fps MEMBER fps CONSTANT)
+    Q_PROPERTY(QString resolution MEMBER resolution CONSTANT)
+    Q_PROPERTY(QString encoder MEMBER encoder CONSTANT)
+    Q_PROPERTY(QString encoderDisplayName MEMBER encoderDisplayName CONSTANT)
+    Q_PROPERTY(QString audioMode MEMBER audioMode CONSTANT)
+    Q_PROPERTY(bool separateAudioTracks MEMBER separateAudioTracks CONSTANT)
+    Q_PROPERTY(int autoResolutionWidth MEMBER autoResolutionWidth CONSTANT)
+    Q_PROPERTY(int autoResolutionHeight MEMBER autoResolutionHeight CONSTANT)
+public:
+    int videoBitrate = 15000;
+    int fps = 60;
+    QString resolution = QStringLiteral("native");
+    QString encoder = QStringLiteral("auto");
+    QString encoderDisplayName = QStringLiteral("Automatic");
+    QString audioMode = QStringLiteral("game");
+    bool separateAudioTracks = true;
+    int autoResolutionWidth = 1920;
+    int autoResolutionHeight = 1080;
+    bool libraryListView() const {
+        return m_listView;
+    }
+    void setLibraryListView(bool value) {
+        ++setterCalls;
+        if (m_listView == value)
+            return;
+        m_listView = value;
+        emit libraryListViewChanged();
+    }
+    Q_INVOKABLE void resetToDefaults() {
+        m_listView = false;
+        emit libraryListViewChanged();
+    }
+    int setterCalls = 0;
+    bool m_listView = true;
+signals:
+    void libraryListViewChanged();
+};
+
 class RecordingCardBindingTest : public ::testing::Test {
 protected:
     QTemporaryDir tempDir;
@@ -1451,6 +1494,67 @@ TEST_F(RecordingCardBindingTest, DashboardStorageAndActivityIgnoreLibraryFilters
     EXPECT_EQ(count->property("text").toString(), totalText);
     EXPECT_EQ(activity->property("count").toInt(), 2);
     waitForProbes();
+}
+
+TEST_F(RecordingCardBindingTest, DashboardLibraryViewFollowsBackendChangesWithoutFeedback) {
+    DashboardSettingsFake settings;
+    RecordingLibrary lib(tempDir.path());
+    engine.rootContext()->setContextProperty("settingsManager", &settings);
+    engine.rootContext()->setContextProperty("recordingLibrary", &lib);
+    for (const auto *name : {"storageManager", "replayManager", "activityFeed", "gameDetector",
+                             "audioMixer", "app"})
+        engine.rootContext()->setContextProperty(name, QVariant::fromValue<QObject *>(nullptr));
+
+    const auto dashboardUrl =
+        QUrl::fromLocalFile(CARD_QML_FILE).resolved(QUrl("../pages/DashboardPage.qml"));
+    QQmlComponent component(&engine, dashboardUrl);
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> page(component.create());
+    ASSERT_NE(page, nullptr) << component.errorString().toStdString();
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    ASSERT_NE(item, nullptr);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1280, 800));
+    QTest::qWait(100);
+
+    auto *loader = page->findChild<QObject *>("libraryView");
+    ASSERT_NE(loader, nullptr);
+    auto activeView = [&]() { return loader->property("item").value<QObject *>(); };
+    ASSERT_NE(activeView(), nullptr);
+    EXPECT_TRUE(page->property("libraryListView").toBool());
+    EXPECT_EQ(settings.setterCalls, 0);
+
+    settings.setLibraryListView(false);
+    QTest::qWait(50);
+    EXPECT_FALSE(page->property("libraryListView").toBool());
+    EXPECT_EQ(settings.setterCalls, 1);
+
+    settings.setLibraryListView(true);
+    QTest::qWait(50);
+    EXPECT_TRUE(page->property("libraryListView").toBool());
+    EXPECT_EQ(settings.setterCalls, 2);
+
+    settings.resetToDefaults();
+    QTest::qWait(50);
+    EXPECT_FALSE(page->property("libraryListView").toBool());
+    EXPECT_EQ(settings.setterCalls, 2);
+
+    auto *listButton = page->findChild<QObject *>("libraryListButton");
+    auto *gridButton = page->findChild<QObject *>("libraryGridButton");
+    ASSERT_NE(listButton, nullptr);
+    ASSERT_NE(gridButton, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(listButton, "clicked"));
+    QTest::qWait(50);
+    EXPECT_TRUE(page->property("libraryListView").toBool());
+    EXPECT_TRUE(settings.libraryListView());
+    EXPECT_EQ(settings.setterCalls, 3);
+
+    ASSERT_TRUE(QMetaObject::invokeMethod(gridButton, "clicked"));
+    QTest::qWait(50);
+    EXPECT_FALSE(page->property("libraryListView").toBool());
+    EXPECT_FALSE(settings.libraryListView());
+    EXPECT_EQ(settings.setterCalls, 4);
+    ASSERT_NE(activeView(), nullptr);
 }
 
 TEST_F(RecordingCardBindingTest, DashboardSwitchesLibraryViewWithoutLosingSelection) {

@@ -120,9 +120,7 @@ Page {
     }
 
     property real previousStorageLimitGB: settingsManager ? settingsManager.maxStorageSize / (1024 * 1024 * 1024) : 50
-    property bool previousAutoCleanupChecked: settingsManager ? settingsManager.autoDeleteOldest : false
     property real pendingStorageLimitGB: 0
-    property bool pendingAutoCleanupEnabled: false
     property bool autoCleanupConfirmPending: false
     property string storageConfirmTitle: ""
     property string storageConfirmMessage: ""
@@ -179,7 +177,6 @@ Page {
         }
 
         if (enabled && storageManager.maxSize > 0 && storageManager.usedSize > storageManager.maxSize) {
-            pendingAutoCleanupEnabled = enabled;
             autoCleanupConfirmPending = true;
             openStorageConfirmDialog(
                 qsTr("Enable Auto-Cleanup?"),
@@ -189,15 +186,12 @@ Page {
                     app.suppressNextStorageNotification = true;
                     settingsManager.autoDeleteOldest = true;
                     storageManager.requestCleanup();
-                    previousAutoCleanupChecked = true;
                 }
             );
-            storageAutoCleanupSwitch.checked = previousAutoCleanupChecked;
             return;
         }
 
         settingsManager.autoDeleteOldest = enabled;
-        previousAutoCleanupChecked = enabled;
     }
 
     Connections {
@@ -205,10 +199,6 @@ Page {
         function onMaxStorageSizeChanged() {
             storageSlider.value = settingsManager.maxStorageSize / (1024 * 1024 * 1024);
             previousStorageLimitGB = storageSlider.value;
-        }
-        function onAutoDeleteOldestChanged() {
-            storageAutoCleanupSwitch.checked = settingsManager.autoDeleteOldest;
-            previousAutoCleanupChecked = storageAutoCleanupSwitch.checked;
         }
     }
 
@@ -1058,19 +1048,12 @@ Page {
 
                         TrophySwitch {
                             id: storageAutoCleanupSwitch
+                            objectName: "storageAutoCleanupSwitch"
                             Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.autoDeleteOldest : false
-                            onToggled: {
-                                if (!settingsManager)
-                                    return;
-
-                                if (autoCleanupConfirmPending) {
-                                    autoCleanupConfirmPending = false;
-                                    return;
-                                }
-
-                                setAutoCleanupEnabled(checked);
-                            }
+                            // Backend state is display state; only a real click is user intent.
+                            checked: autoCleanupConfirmPending ? false
+                                : (settingsManager ? settingsManager.autoDeleteOldest : false)
+                            onClicked: setAutoCleanupEnabled(checked)
                         }
                     }
                 }
@@ -1821,19 +1804,20 @@ Page {
 
     TrophyDialog {
         id: storageLimitConfirmDialog
+        objectName: "storageLimitConfirmDialog"
         title: storageConfirmTitle
         message: storageConfirmMessage
         confirmText: storageConfirmConfirmText
         cancelText: qsTr("Cancel")
         showDontAsk: false
         onAccepted: {
+            autoCleanupConfirmPending = false;
             if (storageConfirmAction)
                 storageConfirmAction();
         }
         onRejected: {
+            autoCleanupConfirmPending = false;
             storageSlider.value = previousStorageLimitGB;
-            pendingAutoCleanupEnabled = previousAutoCleanupChecked;
-            storageAutoCleanupSwitch.checked = previousAutoCleanupChecked;
         }
     }
 
