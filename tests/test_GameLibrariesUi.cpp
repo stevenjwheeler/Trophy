@@ -10,6 +10,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QStyleHints>
 #include <QTest>
 #include <QTextBlock>
@@ -183,6 +184,19 @@ public:
     Q_INVOKABLE void requestCleanup(bool = false) {
         ++cleanupCalls;
     }
+signals:
+    void changed();
+};
+
+class SettingsCaptureCapabilities : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool dmaBufAvailable MEMBER dmaBufAvailable NOTIFY changed)
+    Q_PROPERTY(QString recommendedEncoderName MEMBER recommendedEncoderName NOTIFY changed)
+    Q_PROPERTY(bool isRecording MEMBER isRecording NOTIFY changed)
+public:
+    bool dmaBufAvailable = false;
+    QString recommendedEncoderName = "nvenc_h264";
+    bool isRecording = false;
 signals:
     void changed();
 };
@@ -843,6 +857,95 @@ TEST(SettingsPageUiTest, AutoCleanupConfirmationIsSingleShotAndBackendSynchronis
     EXPECT_FALSE(page->property("autoCleanupConfirmPending").toBool());
     EXPECT_EQ(storage.cleanupCalls, 1);
     EXPECT_TRUE(errors.isEmpty()) << errors.join('\n').toStdString();
+}
+
+TEST(SettingsPageUiTest, DmaBufSwitchHonorsAvailabilityWithoutChangingPreference) {
+    TrophyBackend::SettingsManager settings;
+    settings.setUseDmaBuf(true);
+    SettingsCaptureCapabilities capture;
+    LibraryUiApp app;
+    SetupUiAudio audio;
+    LibraryUiBackend backend;
+    QQmlEngine engine;
+    auto *context = engine.rootContext();
+    context->setContextProperty("settingsManager", &settings);
+    context->setContextProperty("gameDetector", &backend);
+    context->setContextProperty("app", &app);
+    context->setContextProperty("audioDeviceEnumerator", &audio);
+    context->setContextProperty("hardwareInfo", &capture);
+    context->setContextProperty("recordingManager", &capture);
+    for (const auto *name : {"replayManager", "storageManager", "globalShortcuts",
+                             "desktopIntegration"})
+        context->setContextProperty(name, static_cast<QObject *>(nullptr));
+
+    QQmlComponent component(&engine, QUrl::fromLocalFile(SETTINGS_QML_FILE));
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> page(component.create());
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    ASSERT_NE(item, nullptr) << component.errorString().toStdString();
+    QQuickWindow window;
+    window.resize(1200, 1000);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(window.size()));
+    window.show();
+
+    auto *row = findItem(item, "settingsDmaBufOption");
+    auto *toggle = findItem(item, "settingsDmaBufSwitch");
+    ASSERT_NE(row, nullptr);
+    ASSERT_NE(toggle, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        item, "scrollToSection", Q_ARG(QVariant, QVariant(QStringLiteral("Video Recording")))));
+    QTest::qWait(500);
+    ASSERT_TRUE(toggle->isVisible());
+    QSignalSpy writes(&settings, &TrophyBackend::SettingsManager::useDmaBufChanged);
+    const auto checked = [&] { return toggle->property("checked").toBool(); };
+    const auto clickToggle = [&] {
+        const auto point =
+            toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint();
+        ASSERT_TRUE(QRect(QPoint(), window.size()).contains(point));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
+    };
+
+    EXPECT_FALSE(row->isEnabled());
+    EXPECT_FALSE(toggle->isEnabled());
+    EXPECT_TRUE(checked());
+    clickToggle();
+    EXPECT_TRUE(settings.useDmaBuf());
+    EXPECT_TRUE(writes.isEmpty());
+
+    ASSERT_TRUE(capture.setProperty("dmaBufAvailable", true));
+    EXPECT_TRUE(toggle->isEnabled());
+    EXPECT_TRUE(checked());
+    EXPECT_TRUE(writes.isEmpty());
+    clickToggle();
+    EXPECT_FALSE(settings.useDmaBuf());
+    EXPECT_FALSE(checked());
+    EXPECT_EQ(writes.size(), 1);
+
+    ASSERT_TRUE(capture.setProperty("dmaBufAvailable", false));
+    EXPECT_FALSE(toggle->isEnabled());
+    EXPECT_FALSE(checked());
+    EXPECT_EQ(writes.size(), 1);
+    settings.setUseDmaBuf(true);
+    EXPECT_TRUE(checked());
+    EXPECT_EQ(writes.size(), 2);
+    ASSERT_TRUE(capture.setProperty("dmaBufAvailable", true));
+
+    settings.setEncoder("x264");
+    EXPECT_FALSE(toggle->isEnabled());
+    settings.setEncoder("auto");
+    ASSERT_TRUE(capture.setProperty("recommendedEncoderName", QStringLiteral("x264")));
+    EXPECT_FALSE(toggle->isEnabled());
+    ASSERT_TRUE(capture.setProperty("recommendedEncoderName", QStringLiteral("nvenc_h264")));
+    EXPECT_TRUE(toggle->isEnabled());
+    ASSERT_TRUE(capture.setProperty("isRecording", true));
+    EXPECT_FALSE(toggle->isEnabled());
+    ASSERT_TRUE(capture.setProperty("isRecording", false));
+    EXPECT_TRUE(toggle->isEnabled());
+    context->setContextProperty("hardwareInfo", static_cast<QObject *>(nullptr));
+    EXPECT_FALSE(toggle->isEnabled());
+    EXPECT_TRUE(checked());
+    EXPECT_EQ(writes.size(), 2);
 }
 
 TEST(SettingsPageUiTest, WheelScrollStepsAndSectionJumpsAnimate) {

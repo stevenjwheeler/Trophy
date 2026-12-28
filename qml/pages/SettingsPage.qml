@@ -589,21 +589,23 @@ Page {
                     SettingRow {
                         id: dmaBufRow
                         objectName: "settingsDmaBufOption"
+                        readonly property bool dmaBufAvailable: hardwareInfo ? hardwareInfo.dmaBufAvailable === true : false
                         readonly property bool softwareEncoder: settingsManager &&
                             (settingsManager.encoder === "x264" ||
                              (settingsManager.encoder === "auto" && hardwareInfo &&
                               hardwareInfo.recommendedEncoderName === "x264"))
                         label: qsTr("Zero-Copy Capture (DMA-BUF)")
                         help: softwareEncoder ? qsTr("Not available with software encoding. Shared memory capture is used instead.")
+                                              : !dmaBufAvailable ? qsTr("DMA-BUF capture is not available on this system.")
                                               : qsTr("Hardware-accelerated capture with much lower CPU usage. Turn off if you see green screens or crashes.")
-                        rowEnabled: !softwareEncoder && !(recordingManager && recordingManager.isRecording)
+                        rowEnabled: dmaBufAvailable && !softwareEncoder && !(recordingManager && recordingManager.isRecording)
 
                         TrophySwitch {
                             objectName: "settingsDmaBufSwitch"
                             Layout.alignment: Qt.AlignVCenter
                             checked: settingsManager ? settingsManager.useDmaBuf : true
                             onToggled: {
-                                if (settingsManager)
+                                if (enabled && settingsManager)
                                     settingsManager.useDmaBuf = checked;
                             }
                         }
