@@ -34,12 +34,25 @@ Rectangle {
     border.color: Theme.borderColor
     clip: true
 
-    MouseArea {
+    Button {
+        objectName: "settingsSectionHeader"
+        Accessible.name: sectionCard.sectionTitle
+        Accessible.description: sectionCard.description
+        Accessible.expandable: true
+        Accessible.expanded: sectionCard.expanded
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         height: sectionCard.expanded ? cardCol.y + sectionHeader.height : parent.height
-        cursorShape: Qt.PointingHandCursor
+        padding: 0
+        contentItem: null
+        background: Rectangle {
+            color: "transparent"
+            radius: sectionCard.radius
+            border.width: parent.visualFocus ? 2 : 0
+            border.color: Theme.accentColor
+        }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: sectionCard.expanded = !sectionCard.expanded
     }
 
@@ -77,6 +90,7 @@ Rectangle {
                     spacing: 2
 
                     Label {
+                        Accessible.ignored: true
                         Layout.fillWidth: true
                         text: sectionCard.sectionTitle
                         font.pixelSize: Theme.fontSizeLarge
@@ -85,6 +99,7 @@ Rectangle {
                         wrapMode: Text.WordWrap
                     }
                     Label {
+                        Accessible.ignored: true
                         objectName: "settingsSectionDescription"
                         Layout.fillWidth: true
                         text: sectionCard.description
@@ -97,6 +112,7 @@ Rectangle {
             }
 
             Label {
+                Accessible.ignored: true
                 objectName: "settingsSectionChevron"
                 text: "›"
                 font.pixelSize: 26

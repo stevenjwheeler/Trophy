@@ -487,19 +487,36 @@ Page {
                                 spacing: 2
 
                                 Repeater {
+                                    id: fpsChoices
                                     model: [30, 60, 120, 144, 0]
 
-                                    Rectangle {
+                                    RadioButton {
+                                        id: fpsChoice
                                         objectName: "recordingFps" + modelData
                                         property bool isChecked: settingsManager ? settingsManager.fps === modelData : false
+                                        // Display the saved FPS without a second local selection.
+                                        checkable: false
+                                        checked: isChecked
+                                        Accessible.checkable: true
+                                        Accessible.checked: checked
+                                        Accessible.name: modelData === 0 ? qsTr("Uncapped frame rate")
+                                            : qsTr("%1 frames per second").arg(modelData)
 
                                         Layout.preferredWidth: 56
                                         Layout.preferredHeight: 28
-                                        radius: 14
-                                        color: isChecked ? Theme.primaryColor : "transparent"
+                                        padding: 0
+                                        indicator: null
+                                        background: Rectangle {
+                                            radius: 14
+                                            color: fpsChoice.checked ? Theme.primaryColor : "transparent"
+                                            border.width: fpsChoice.visualFocus ? 2 : 0
+                                            border.color: Theme.accentColor
+                                        }
 
-                                        Label {
-                                            anchors.centerIn: parent
+                                        contentItem: Label {
+                                            Accessible.ignored: true
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
                                             text: modelData === 0 ? "∞" : modelData
                                             font.pixelSize: Theme.fontSizeSmall
                                             font.weight: isChecked ? Font.Medium : Font.Normal
@@ -509,13 +526,18 @@ Page {
                                         HoverHandler {
                                             cursorShape: Qt.PointingHandCursor
                                         }
-                                        TapHandler {
-                                            enabled: !(recordingManager && recordingManager.isRecording)
-                                            onTapped: {
-                                                if (settingsManager)
-                                                    settingsManager.fps = modelData;
-                                            }
+                                        onClicked: {
+                                            if (enabled && settingsManager && !checked)
+                                                settingsManager.fps = modelData;
                                         }
+                                        function selectAdjacent(step) {
+                                            const next = fpsChoices.itemAt(
+                                                (index + step + fpsChoices.count) % fpsChoices.count);
+                                            next.forceActiveFocus(Qt.TabFocusReason);
+                                            next.clicked();
+                                        }
+                                        Keys.onLeftPressed: selectAdjacent(-1)
+                                        Keys.onRightPressed: selectAdjacent(1)
                                     }
                                 }
                             }

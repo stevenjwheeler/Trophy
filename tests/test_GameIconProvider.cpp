@@ -4,6 +4,7 @@
 #include "detection/GameIconProvider.h"
 #include "detection/GameListModel.h"
 
+#include <QAccessible>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -916,6 +917,24 @@ QtObject {
     ASSERT_TRUE(prompt->parentItem()->parentItem()->setProperty("blocked", true));
     EXPECT_EQ(prompt->property("color").value<QColor>().alpha(), 0);
     EXPECT_GT(block->property("color").value<QColor>().alpha(), 0);
+    auto *blockAccess = QAccessible::queryAccessibleInterface(block);
+    auto *promptAccess = QAccessible::queryAccessibleInterface(prompt);
+    ASSERT_NE(blockAccess, nullptr);
+    ASSERT_NE(promptAccess, nullptr);
+    EXPECT_EQ(blockAccess->role(), QAccessible::RadioButton);
+    EXPECT_EQ(promptAccess->role(), QAccessible::RadioButton);
+    EXPECT_EQ(blockAccess->text(QAccessible::Name), "Deny capture for Game");
+    EXPECT_TRUE(blockAccess->state().checked);
+    EXPECT_FALSE(promptAccess->state().checked);
+    block->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Left);
+    EXPECT_TRUE(prompt->hasActiveFocus());
+    EXPECT_TRUE(prompt->property("visualFocus").toBool());
+    EXPECT_EQ(detector->property("promptCalls").toInt(), 2);
+    EXPECT_TRUE(blockAccess->state().checked); // The fake has not confirmed the policy change.
+    ASSERT_NE(promptAccess->actionInterface(), nullptr);
+    promptAccess->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    EXPECT_EQ(detector->property("promptCalls").toInt(), 3);
     for (const auto &warning : warnings)
         EXPECT_FALSE(warning.contains("ReferenceError") || warning.contains("TypeError"))
             << warning.toStdString();

@@ -485,6 +485,7 @@ TrophyDialog {
                 Layout.fillWidth: true
                 spacing: Theme.spacingSmall
                 ModeOption {
+                    id: copyMode
                     objectName: "shareCopyMode"
                     title: qsTr("Copy")
                     subtitle: root.anyUncopyable
@@ -492,16 +493,19 @@ TrophyDialog {
                         : qsTr("Lossless, merges audio tracks without re-encoding video.")
                     selected: !root.converting
                     disabled: root.anyUncopyable
-                    onClicked: root.exportMode = 0
+                    onClicked: if (enabled) root.exportMode = 0
+                    Keys.onRightPressed: convertMode.selectFromKeyboard()
                 }
                 ModeOption {
+                    id: convertMode
                     objectName: "shareConvertMode"
                     title: qsTr("Convert")
                     subtitle: root.allShareable
                         ? qsTr("This recording is already H.264, conversion is not needed — but it can still be used to resize the video.")
                         : qsTr("Merges audio tracks and re-encodes video to H.264 for the widest compatibility")
                     selected: root.converting
-                    onClicked: root.exportMode = 1
+                    onClicked: if (enabled) root.exportMode = 1
+                    Keys.onLeftPressed: copyMode.selectFromKeyboard()
                 }
             }
             Rule { objectName: "shareDivider" }
@@ -603,14 +607,25 @@ TrophyDialog {
                     anchors.leftMargin: Theme.spacingMedium
                     anchors.rightMargin: Theme.spacingMedium
                     spacing: Theme.spacingSmall
-            Rectangle {
+            Button {
+                id: audioToggle
                 objectName: "shareAudioToggle"
                 Layout.fillWidth: true
                 implicitHeight: audioHeader.implicitHeight + Theme.spacingTiny * 2
-                radius: Theme.radiusSmall
-                color: audioHover.hovered ? Theme.cardHoverColor : "transparent"
+                padding: 0
+                contentItem: null
+                Accessible.name: qsTr("Audio")
+                Accessible.description: root.audioSummary
+                Accessible.expandable: true
+                Accessible.expanded: root.audioExpanded
+                background: Rectangle {
+                    radius: Theme.radiusSmall
+                    color: audioHover.hovered ? Theme.cardHoverColor : "transparent"
+                    border.width: audioToggle.visualFocus ? 2 : 0
+                    border.color: Theme.accentColor
+                }
                 HoverHandler { id: audioHover }
-                TapHandler { onTapped: root.audioExpanded = !root.audioExpanded }
+                onClicked: root.audioExpanded = !root.audioExpanded
                 RowLayout {
                     id: audioHeader
                     // No extra horizontal inset: the card padding alone keeps
@@ -622,11 +637,13 @@ TrophyDialog {
                     anchors.rightMargin: 0
                     spacing: Theme.spacingSmall
                     Label {
+                        Accessible.ignored: true
                         text: qsTr("Audio")
                         color: Theme.textColor
                         Layout.fillWidth: false
                     }
                     Label {
+                        Accessible.ignored: true
                         Layout.fillWidth: true
                         text: root.audioSummary
                         color: Theme.textSecondaryColor
@@ -634,6 +651,7 @@ TrophyDialog {
                         horizontalAlignment: Text.AlignRight
                     }
                     Label {
+                        Accessible.ignored: true
                         text: "›"
                         color: Theme.textSecondaryColor
                         rotation: root.audioExpanded ? 90 : 0
@@ -668,6 +686,7 @@ TrophyDialog {
                         Layout.bottomMargin: Theme.spacingTiny
                         spacing: Theme.spacingSmall
                         Label {
+                            Accessible.ignored: true
                             Layout.fillWidth: true
                             text: trackRow.text
                             textFormat: Text.PlainText
@@ -680,6 +699,7 @@ TrophyDialog {
                         // mix, exactly like the player's lane volume.
                         TrophySlider {
                             objectName: "shareAudioSlider" + trackRow.modelData.index
+                            Accessible.name: qsTr("%1 volume").arg(trackRow.text)
                             Layout.preferredWidth: 120
                             Layout.alignment: Qt.AlignVCenter
                             from: 0
@@ -757,7 +777,7 @@ TrophyDialog {
 
                 // Flush segment: the card's own clip keeps the outer corners
                 // round while the action runs edge to edge.
-                Rectangle {
+                Button {
                     id: changeButton
                     objectName: "shareChangeFolder"
                     anchors.right: parent.right
@@ -766,7 +786,9 @@ TrophyDialog {
                     anchors.margins: 1
                     // Same width as the resolution segment above it.
                     width: changeLabel.implicitWidth + Theme.spacingMedium * 2
-                    radius: Math.max(0, saveToCard.radius - 1)
+                    padding: 0
+                    contentItem: null
+                    Accessible.name: changeLabel.text
                     // Opaque, pre-blended against the card: the square-corner
                     // patch paints the same colour on top, and a translucent
                     // fill would composite twice and read brighter there.
@@ -774,16 +796,19 @@ TrophyDialog {
                         saveToCard.color,
                         Qt.rgba(Theme.textColor.r, Theme.textColor.g,
                                 Theme.textColor.b, changeHover.hovered ? 0.10 : 0.05))
-                    color: fill
+                    background: Rectangle {
+                        radius: Math.max(0, saveToCard.radius - 1)
+                        color: changeButton.fill
+                    }
                     HoverHandler { id: changeHover }
-                    TapHandler { onTapped: destinationPicker.open() }
+                    onClicked: destinationPicker.open()
                     // Square off the corners that meet the path, so only the
                     // card's own corners stay round.
                     Rectangle {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        width: parent.radius
+                        width: Math.max(0, saveToCard.radius - 1)
                         color: changeButton.fill
                     }
                     Rectangle {
@@ -795,9 +820,18 @@ TrophyDialog {
                     }
                     Label {
                         id: changeLabel
+                        Accessible.ignored: true
                         anchors.centerIn: parent
                         text: root.destination ? qsTr("Change folder…") : qsTr("Choose folder…")
                         color: Theme.textColor
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        radius: Math.max(0, saveToCard.radius - 1)
+                        visible: changeButton.visualFocus
+                        border.width: 2
+                        border.color: Theme.accentColor
                     }
                 }
             }
@@ -889,14 +923,23 @@ TrophyDialog {
     }
 
     // One square, accent-outlined choice, matching Settings' option buttons.
-    component ModeOption: Rectangle {
+    component ModeOption: RadioButton {
         id: option
         property string title: ""
         property string subtitle: ""
         property bool selected: false
         // Shown but unavailable, with the subtitle explaining why.
         property bool disabled: false
-        signal clicked()
+        checked: selected
+        // The export mode owns the selection, including forced conversion.
+        checkable: false
+        Accessible.checkable: true
+        Accessible.checked: checked
+        Accessible.name: title
+        Accessible.description: subtitle
+        padding: 0
+        indicator: null
+        contentItem: null
 
         Layout.fillWidth: true
         // Big enough to be the primary control on the panel.
@@ -905,15 +948,24 @@ TrophyDialog {
         // pair rather than two differently sized boxes.
         Layout.fillHeight: true
         // Same corner radius as the app's normal buttons.
-        radius: Theme.radiusSmall
         enabled: !option.disabled
         opacity: option.disabled ? 0.55 : 1.0
-        color: option.selected && !option.disabled
-            ? Theme.withOpacity(Theme.accentColor, 0.14) : Theme.cardColor
-        border.width: 1
-        border.color: option.disabled ? Theme.borderColor
-            : option.selected ? Theme.accentColor
-            : optionHover.hovered ? Theme.textMutedColor : Theme.borderColor
+        background: Rectangle {
+            radius: Theme.radiusSmall
+            color: option.selected && !option.disabled
+                ? Theme.withOpacity(Theme.accentColor, 0.14) : Theme.cardColor
+            border.width: option.visualFocus ? 2 : 1
+            border.color: option.disabled ? Theme.borderColor
+                : option.selected || option.visualFocus ? Theme.accentColor
+                : optionHover.hovered ? Theme.textMutedColor : Theme.borderColor
+        }
+
+        function selectFromKeyboard() {
+            if (enabled) {
+                forceActiveFocus(Qt.TabFocusReason);
+                clicked();
+            }
+        }
 
         ColumnLayout {
             id: optionText
@@ -923,12 +975,14 @@ TrophyDialog {
             anchors.margins: Theme.spacingNormal
             spacing: Theme.spacingTiny
             Label {
+                Accessible.ignored: true
                 text: option.title
                 color: Theme.textColor
                 font.pixelSize: Theme.fontSizeMedium
                 font.bold: true
             }
             Label {
+                Accessible.ignored: true
                 Layout.fillWidth: true
                 text: option.subtitle
                 color: Theme.textSecondaryColor
@@ -937,7 +991,6 @@ TrophyDialog {
             }
         }
         HoverHandler { id: optionHover }
-        TapHandler { onTapped: option.clicked() }
     }
 
     // Flat separation between groups; the panel is a single flow, not a stack

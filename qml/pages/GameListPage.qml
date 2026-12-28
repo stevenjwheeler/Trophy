@@ -673,6 +673,7 @@ Page {
 
         // false = Prompt (detection decides, portal asks), true = Block.
         property bool blocked: false
+        property string gameName: ""
 
         signal promptSelected()
         signal blockSelected()
@@ -690,27 +691,45 @@ Page {
             spacing: 2
 
             Repeater {
+                id: poles
                 model: [
                     { blocked: false, label: qsTr("Prompt") },
                     { blocked: true, label: qsTr("Deny") },
                 ]
 
-                Rectangle {
+                RadioButton {
                     id: pole
                     required property var modelData
+                    required property int index
                     objectName: modelData.blocked ? "blockPole" : "promptPole"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 4
-                    color: {
+                    padding: 0
+                    indicator: null
+                    contentItem: null
+                    // The game policy model confirms the selection.
+                    checkable: false
+                    checked: duoSwitch.blocked === modelData.blocked
+                    Accessible.checkable: true
+                    Accessible.checked: checked
+                    Accessible.name: modelData.blocked ? qsTr("Deny capture for %1").arg(duoSwitch.gameName)
+                        : qsTr("Prompt for capture approval for %1").arg(duoSwitch.gameName)
+                    readonly property color color: {
                         const active = (duoSwitch.blocked === pole.modelData.blocked)
                         if (!active)
                             return "transparent"
                         return pole.modelData.blocked ? Qt.alpha(Theme.errorColor, 0.25)
                                                  : Qt.alpha(Theme.warningColor, 0.15)
                     }
+                    background: Rectangle {
+                        radius: 4
+                        color: pole.color
+                        border.width: pole.visualFocus ? 2 : 0
+                        border.color: Theme.accentColor
+                    }
 
                     Label {
+                        Accessible.ignored: true
                         anchors.centerIn: parent
                         text: pole.modelData.label
                         font.pixelSize: Theme.fontSizeSmall
@@ -731,14 +750,21 @@ Page {
                     ToolTip.text: pole.modelData.blocked
                         ? qsTr("Prevent automatic capture of this game. Launcher files are unchanged.")
                         : qsTr("Allow Trophy to request capture approval. This does not approve or start recording.")
-                    TapHandler {
-                        onTapped: {
+                    onClicked: {
+                        if (enabled) {
                             if (pole.modelData.blocked)
                                 duoSwitch.blockSelected()
                             else
                                 duoSwitch.promptSelected()
                         }
                     }
+                    function selectOther() {
+                        const other = poles.itemAt(1 - index);
+                        other.forceActiveFocus(Qt.TabFocusReason);
+                        other.clicked();
+                    }
+                    Keys.onLeftPressed: if (index === 1) selectOther()
+                    Keys.onRightPressed: if (index === 0) selectOther()
 
                 }
 
@@ -942,6 +968,7 @@ Page {
                     Layout.minimumWidth: Layout.preferredWidth
                     Layout.maximumWidth: Layout.preferredWidth
                     blocked: gameItem.entryListed === 2
+                    gameName: gameItem.entryDisplay || gameItem.entryKey
                     onPromptSelected: {
                         root.promptGame(gameItem.entryKey, gameItem.entryBlockKey,
                             gameItem.entryDisplay || gameItem.entryKey)
