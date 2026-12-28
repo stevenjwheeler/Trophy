@@ -585,7 +585,8 @@ TEST_F(RecordingLibraryTest, RangeClipPinsItsInputUntilWorkerSettles) {
 
 TEST_F(RecordingLibraryTest, ScanRemovesOrphanCachesButKeepsLiveAndUnknownFiles) {
     ASSERT_TRUE(QDir(tempDir.path()).mkpath(".thumbnails"));
-    const QStringList suffixes = {".jpg", ".peaks", ".strip-0.jpg", ".strip-32-0.jpg"};
+    const QStringList suffixes = {".jpg", ".peaks", ".strip-0.jpg", ".strip-32-0.jpg",
+                                  ".strip-32.index"};
     createFile("Live.mkv");
     for (const QString &suffix : suffixes) {
         createFile(".thumbnails/Live" + suffix);

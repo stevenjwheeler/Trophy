@@ -1481,6 +1481,15 @@ Page {
             }
         }
 
+        Connections {
+            target: playerPage.library
+            ignoreUnknownSignals: true
+            function onRecordingRecovered(path) {
+                if (path === lane.filePath)
+                    lane.refreshPeaks()
+            }
+        }
+
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: Theme.spacingSmall
@@ -2059,6 +2068,8 @@ Page {
                         width: (vlane.viewSpanMs > 0 ? thumbSpan / vlane.viewSpanMs * stripArea.width : 0) - 2
                         height: stripArea.height
                         source: playerPage.library.localFileUrl(modelData)
+                        // Recovery can replace the JPEG at the same URL.
+                        cache: false
                         fillMode: Image.PreserveAspectCrop
                         visible: vlane.viewSpanMs > 0 && x + width > 0 && x < stripArea.width
                     }

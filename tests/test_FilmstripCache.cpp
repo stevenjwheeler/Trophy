@@ -5,13 +5,16 @@
  */
 
 #include "library/FilmstripCache.h"
+#include "library/RecordingSidecars.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QProcess>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -19,7 +22,20 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <cstdio>
+#include <memory>
+
 using namespace TrophyBackend;
+
+namespace TrophyBackend {
+class FilmstripCacheTestPeer {
+public:
+    static void beforePublish(FilmstripCache &cache, std::function<void()> hook) {
+        cache.m_beforePublish = std::move(hook);
+    }
+};
+} // namespace TrophyBackend
 
 class FilmstripCacheTestEnvironment : public ::testing::Environment {
 public:
@@ -60,6 +76,19 @@ protected:
                               "testsrc=size=320x240:rate=10:duration=2", "-f", "lavfi", "-i",
                               "sine=frequency=440:duration=2", "-c:v", "mpeg4", "-pix_fmt",
                               "yuv420p", "-c:a", "aac", path});
+        if (!proc.waitForFinished(30000) || proc.exitCode() != 0 || !QFile::exists(path))
+            return QString();
+        return path;
+    }
+
+    QString renderSolid(const QString &name, const QString &color) {
+        if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
+            return QString();
+        const QString path = tempDir.path() + "/" + name;
+        QProcess proc;
+        proc.start("ffmpeg", {"-y", "-v", "error", "-f", "lavfi", "-i",
+                              QString("color=c=%1:size=64x48:rate=30:duration=1").arg(color),
+                              "-c:v", "rawvideo", "-pix_fmt", "yuv420p", path});
         if (!proc.waitForFinished(30000) || proc.exitCode() != 0 || !QFile::exists(path))
             return QString();
         return path;
@@ -189,7 +218,7 @@ TEST_F(FilmstripCacheTest, NativeSidecarWriteFailureIsNotACacheHitAndRetries) {
     if (path.isEmpty())
         GTEST_SKIP() << "ffmpeg unavailable or render failed";
     const QString blocked = tempDir.path() + "/.thumbnails/write-failure.strip-2-1.jpg";
-    // A directory at a JPEG destination forces an actual filesystem open
+    // A directory at a JPEG destination forces an actual publication
     // failure, including as root. No permissions/ambient files are changed.
     ASSERT_TRUE(QDir().mkpath(blocked));
     FilmstripCache cache;
@@ -199,6 +228,7 @@ TEST_F(FilmstripCacheTest, NativeSidecarWriteFailureIsNotACacheHitAndRetries) {
         ASSERT_TRUE(spy.wait(10000));
         ASSERT_EQ(spy.size(), 1);
         EXPECT_TRUE(spy.first()[1].toStringList().isEmpty());
+        EXPECT_TRUE(QDir(tempDir.filePath(".thumbnails")).entryList(QDir::Files).isEmpty());
         spy.clear();
     }
     ASSERT_TRUE(QDir().rmdir(blocked));
@@ -249,4 +279,144 @@ TEST_F(FilmstripCacheTest, BoundedTruncatedMediaCorpusSettlesAndRecovers) {
         ASSERT_EQ(spy.size(), 1);
         ASSERT_EQ(spy.first()[1].toStringList().size(), 2);
     }
+}
+
+TEST_F(FilmstripCacheTest, ChangedMediaCannotPublishOrDeliverStaleStrip) {
+    const QString path = renderSolid("changing-strip.mkv", "red");
+    const QString replacement = renderSolid("replacement-strip.mkv", "green");
+    if (path.isEmpty() || replacement.isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable or render failed";
+    const auto timestamp = QDateTime::fromString("2023-11-14T22:13:20Z", Qt::ISODate);
+    for (const QString &fixture : {path, replacement}) {
+        QFile file(fixture);
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(file.setFileTime(timestamp, QFileDevice::FileModificationTime));
+    }
+    const auto original = mediaFingerprint(path);
+    const auto next = mediaFingerprint(replacement);
+    ASSERT_EQ(original.size, next.size);
+    ASSERT_EQ(original.mtimeSeconds, next.mtimeSeconds);
+    ASSERT_EQ(original.mtimeNanoseconds, next.mtimeNanoseconds);
+
+    struct Gate {
+        QSemaphore staged;
+        QSemaphore resume;
+    };
+    const auto gate = std::make_shared<Gate>();
+    FilmstripCache cache;
+    QSignalSpy spy(&cache, &FilmstripCache::filmstripReady);
+    FilmstripCacheTestPeer::beforePublish(cache, [gate] {
+        gate->staged.release();
+        gate->resume.tryAcquire(1, 15000);
+    });
+    cache.requestThumbs(path, 2);
+    ASSERT_TRUE(gate->staged.tryAcquire(1, 5000));
+    const QDir cacheDir = RecordingSidecars::directory(path);
+    EXPECT_TRUE(cacheDir.entryList({"*.jpg", "*.index"}, QDir::Files).isEmpty());
+    ASSERT_EQ(::rename(QFile::encodeName(replacement).constData(),
+                       QFile::encodeName(path).constData()), 0);
+    EXPECT_TRUE(mediaFingerprint(path).sameFileAndMtime(next));
+
+    FilmstripCache newer;
+    QSignalSpy fresh(&newer, &FilmstripCache::filmstripReady);
+    newer.requestThumbs(path, 2);
+    ASSERT_TRUE(fresh.wait(10000));
+    gate->resume.release();
+    ASSERT_TRUE(spy.wait(10000));
+    EXPECT_FALSE(gate->staged.tryAcquire()) << "the stale worker should reuse the replacement cache";
+    ASSERT_EQ(spy.size(), 1);
+    const QStringList thumbs = spy.first().at(1).toStringList();
+    ASSERT_EQ(thumbs.size(), 2);
+    EXPECT_EQ(thumbs, fresh.first().at(1).toStringList());
+    EXPECT_TRUE(cacheDir.entryList({"*.part"}, QDir::Files).isEmpty());
+    for (const QString &thumb : thumbs) {
+        const QImage image(thumb);
+        ASSERT_FALSE(image.isNull());
+        const QColor pixel = image.pixelColor(80, 60);
+        EXPECT_NEAR(pixel.green(), 127, 12);
+        EXPECT_LE(pixel.red(), 12);
+        EXPECT_LE(pixel.blue(), 12);
+    }
+}
+
+TEST_F(FilmstripCacheTest, DeletedMediaCannotPublishOrDeliverStaleStrip) {
+    if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable";
+    const QString path = renderSolid("deleted-strip.mkv", "red");
+    ASSERT_FALSE(path.isEmpty());
+    FilmstripCache cache;
+    QSignalSpy spy(&cache, &FilmstripCache::filmstripReady);
+    FilmstripCacheTestPeer::beforePublish(cache, [path] { QFile::remove(path); });
+    cache.requestThumbs(path, 2);
+    ASSERT_TRUE(spy.wait(10000));
+    ASSERT_EQ(spy.size(), 1);
+    EXPECT_TRUE(spy.first().at(1).toStringList().isEmpty());
+    EXPECT_FALSE(QFileInfo::exists(path));
+    EXPECT_TRUE(RecordingSidecars::directory(path).entryList(QDir::Files).isEmpty());
+}
+
+TEST_F(FilmstripCacheTest, QueuedCacheHitRegeneratesAfterSamePathReplacement) {
+    if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable";
+    const QString path = renderSolid("queued-strip.mkv", "red");
+    const QString replacement = renderSolid("queued-replacement.mkv", "green");
+    ASSERT_FALSE(path.isEmpty());
+    ASSERT_FALSE(replacement.isEmpty());
+    FilmstripCache cache;
+    QSignalSpy spy(&cache, &FilmstripCache::filmstripReady);
+    cache.requestThumbs(path, 2);
+    ASSERT_TRUE(spy.wait(10000));
+    const QStringList original = spy.first().at(1).toStringList();
+    ASSERT_EQ(original.size(), 2);
+    EXPECT_GT(QImage(original.first()).pixelColor(80, 60).red(), 240);
+    spy.clear();
+
+    cache.requestThumbs(path, 2); // A hit queued before the replacement.
+    ASSERT_EQ(::rename(QFile::encodeName(replacement).constData(),
+                       QFile::encodeName(path).constData()), 0);
+    ASSERT_TRUE(spy.wait(10000));
+    ASSERT_EQ(spy.size(), 1);
+    const QStringList updated = spy.first().at(1).toStringList();
+    ASSERT_EQ(updated, original);
+    for (const QString &thumb : updated) {
+        const QImage image(thumb);
+        ASSERT_FALSE(image.isNull());
+        EXPECT_NEAR(image.pixelColor(80, 60).green(), 127, 12);
+        EXPECT_LE(image.pixelColor(80, 60).red(), 12);
+    }
+}
+
+TEST_F(FilmstripCacheTest, RenameAndDeleteReuseExistingSidecarLifecycle) {
+    const QString oldPath = renderSolid("old-strip.mkv", "blue");
+    if (oldPath.isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable or render failed";
+    FilmstripCache cache;
+    QSignalSpy initial(&cache, &FilmstripCache::filmstripReady);
+    cache.requestThumbs(oldPath, 2);
+    ASSERT_TRUE(initial.wait(10000));
+    const QString newPath = tempDir.path() + "/new-strip.mkv";
+    const auto before = mediaFingerprint(oldPath);
+    ASSERT_TRUE(QFile::rename(oldPath, newPath));
+    RecordingSidecars::renameForVideo(oldPath, newPath, before);
+    EXPECT_FALSE(QFile::exists(tempDir.path() + "/.thumbnails/old-strip.strip-2-0.jpg"));
+    EXPECT_FALSE(QFile::exists(tempDir.filePath(".thumbnails/old-strip.strip-2.index")));
+
+    const auto jobs = std::make_shared<std::atomic<int>>(0);
+    FilmstripCacheTestPeer::beforePublish(cache, [jobs] { ++*jobs; });
+    QSignalSpy cached(&cache, &FilmstripCache::filmstripReady);
+    cache.requestThumbs(newPath, 2);
+    ASSERT_TRUE(cached.wait(10000));
+    const QStringList thumbs = cached.first().at(1).toStringList();
+    ASSERT_EQ(thumbs.size(), 2);
+    EXPECT_EQ(jobs->load(), 0);
+    for (const QString &thumb : thumbs) {
+        EXPECT_TRUE(thumb.contains("new-strip"));
+        EXPECT_TRUE(QFile::exists(thumb));
+    }
+
+    ASSERT_TRUE(QFile::remove(newPath));
+    RecordingSidecars::removeForVideo(newPath);
+    for (const QString &thumb : thumbs)
+        EXPECT_FALSE(QFile::exists(thumb));
+    EXPECT_FALSE(QFile::exists(tempDir.filePath(".thumbnails/new-strip.strip-2.index")));
 }

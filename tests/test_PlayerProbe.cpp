@@ -30,10 +30,13 @@ class PlayerWaveformFake : public QObject {
     Q_OBJECT
 public:
     int requests = 0;
+    int peakRequests = 0;
     Q_INVOKABLE void requestAudioTrackCount(const QString &, int) {
         ++requests;
     }
-    Q_INVOKABLE void requestPeaks(const QString &, int) {}
+    Q_INVOKABLE void requestPeaks(const QString &, int) {
+        ++peakRequests;
+    }
     Q_INVOKABLE QString trackLabel(int, int) const {
         return "Audio";
     }
@@ -289,14 +292,18 @@ TEST_F(PlayerProbeTest, BackgroundRecoveryReloadsOnlyCurrentFileAndPreservesUser
     page->setProperty("trackVolumes", QVariantMap{{"1", 0.35}});
     page->setProperty("playbackRate", 1.5);
     const int oldStripRequests = filmstrip.requests;
+    const int oldPeakRequests = waveform.peakRequests;
     emit library.recordingRecovered("/fake/other.mkv");
     EXPECT_TRUE(page->property("recoveryReloadPath").toString().isEmpty());
+    EXPECT_EQ(filmstrip.requests, oldStripRequests);
+    EXPECT_EQ(waveform.peakRequests, oldPeakRequests);
     emit library.recordingRecovered("/fake/recovered.mkv");
     EXPECT_EQ(page->property("recoveryReloadPath").toString(), "/fake/recovered.mkv");
     EXPECT_TRUE(page->property("recoveryReloading").toBool());
     QCoreApplication::processEvents();
     EXPECT_FALSE(page->property("recoveryReloading").toBool());
-    EXPECT_GT(filmstrip.requests, oldStripRequests);
+    EXPECT_EQ(filmstrip.requests, oldStripRequests + 1);
+    EXPECT_EQ(waveform.peakRequests, oldPeakRequests + 3);
     EXPECT_EQ(count(), 3);
     EXPECT_DOUBLE_EQ(page->property("playbackRate").toDouble(), 1.5);
     QVariant gains;
