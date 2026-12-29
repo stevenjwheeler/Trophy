@@ -1,0 +1,23 @@
+name: Resolve Trophy version
+description: Stamp the CI version from packaging/ci_version.py into the job environment and outputs.
+inputs:
+  pr-number:
+    description: Pull request number, empty for pushes
+    required: false
+    default: ""
+outputs:
+  version:
+    description: Resolved version string
+    value: ${{ steps.version.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      env:
+        PR_NUMBER: ${{ inputs.pr-number }}
+      run: |
+        VERSION=$(python3 packaging/ci_version.py --event "$GITHUB_EVENT_NAME" \
+          --ref "$GITHUB_REF" --pr "$PR_NUMBER" --sha "$GITHUB_SHA")
+        echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"

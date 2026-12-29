@@ -113,12 +113,16 @@ and **draft** release, but publication is always manual. See the complete
 [release procedure](../README.md#drafting-a-release), including existing-tag and
 published-version safeguards. These containers do not create releases themselves.
 
-CI builds the Qt SDK application/tests once, transfers that build in a
-mode/symlink-preserving tar.zst, then runs tests without recompiling. After tests
-pass, AppImage packaging and the Ubuntu/Fedora native package jobs run in
-parallel. Each uploads its own packages immediately; a final job verifies all
-five formats and uploads a small combined checksum manifest only after every
-required check passes. Package bytes are not uploaded again as a duplicate ZIP.
+The Qt SDK build runs once for the commit's build+`format-check` verdict
+and is transferred in a mode/symlink-preserving tar.zst for the test job,
+which runs without recompiling. Packaging jobs are independent of that
+chain: each links its own Qt/FFmpeg stack (SDK AppImage, Ubuntu/Fedora
+native, rolling Arch), so each builds app-only in its own environment from
+the start, in parallel, and uploads its packages immediately. A final job
+verifies all five formats and uploads a small combined checksum manifest
+only after every required check (including build and test) passes, so no
+untested artifact can reach a release. Package bytes are not uploaded again
+as a duplicate ZIP.
 
 Native jobs restore BuildKit layers from the GitHub Actions cache separately
 for each distro's builder and clean runtime image. The runners/containers are
