@@ -395,6 +395,8 @@ New captures store source history. The player labels the primary lane **System**
 
 The library offers grid/list views, search, capture-type filters, sorting, renaming, and bulk actions. Hover over an item for a short silent preview; older captures may need a moment to prepare one.
 
+Press **Tab** to enter the recording collection, or press **F6** to jump straight there from the Dashboard. A bright outline marks the focused recording. Use the **arrow keys** to move it and **Enter** to open the recording. Press **Tab** again to leave the collection.
+
 Open a capture in the built-in player to use:
 
 - A filmstrip and per-track audio waveforms with shared zoom and pan.

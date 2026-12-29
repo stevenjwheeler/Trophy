@@ -53,6 +53,7 @@ Rectangle {
             requestedController.release(previewSurface);
     }
     property bool isSelected: !!(root.hostWindow && root.hostWindow.selectedRecordings && recording && root.hostWindow.selectedRecordings.indexOf(recording.filePath) !== -1)
+    property bool keyboardCurrent: false
     property bool isSelectionModeActive: !!(root.hostWindow && root.hostWindow.selectedRecordings && root.hostWindow.selectedRecordings.length > 0)
     // Clips read as "<game> Clip" with a badge; full recordings show
     // the game name with a recording badge. The container tag wins and
@@ -71,6 +72,18 @@ Rectangle {
     signal shareRequested
     signal renameRequested
     signal deleteRequested
+
+    Rectangle {
+        objectName: "recordingKeyboardOutline"
+        anchors.fill: parent
+        anchors.margins: 2
+        z: 30
+        color: "transparent"
+        radius: Math.max(0, root.radius - 2)
+        border.width: 3
+        border.color: Theme.textColor
+        visible: root.keyboardCurrent
+    }
 
     function formatDuration(seconds) {
         if (!seconds || seconds <= 0)
@@ -201,6 +214,7 @@ Rectangle {
 
                     RoundButton {
                         id: playButton
+                        focusPolicy: Qt.ClickFocus
                         width: 42
                         height: 42
                         icon.source: "qrc:/icons/play.svg"
@@ -234,6 +248,7 @@ Rectangle {
 
                     RoundButton {
                         id: shareButton
+                        focusPolicy: Qt.ClickFocus
                         objectName: "gridShareExport"
                         width: 42
                         height: 42
@@ -268,6 +283,7 @@ Rectangle {
 
                     RoundButton {
                         id: renameButton
+                        focusPolicy: Qt.ClickFocus
                         width: 42
                         height: 42
                         icon.source: "qrc:/icons/edit.svg"
@@ -301,6 +317,7 @@ Rectangle {
 
                     RoundButton {
                         id: deleteButton
+                        focusPolicy: Qt.ClickFocus
                         width: 42
                         height: 42
                         icon.source: "qrc:/icons/trash.svg"
@@ -475,6 +492,7 @@ Rectangle {
     // Protection stays at the top-left; selection keeps the top-right.
     ToolButton {
         id: protectionButton
+        focusPolicy: Qt.ClickFocus
         objectName: "captureProtectionButton"
         readonly property bool protectionOn: !!root.recording && !!root.recording.protectedFromCleanup
         anchors.top: parent.top

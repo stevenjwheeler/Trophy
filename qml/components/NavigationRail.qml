@@ -91,6 +91,7 @@ Rectangle {
         id: navButton
 
         property url iconSource
+        Accessible.name: navButton.text
 
         implicitHeight: 56
         leftPadding: Theme.spacingMedium
@@ -120,7 +121,10 @@ Rectangle {
         }
 
         background: Rectangle {
+            objectName: "shellKeyboardFocusOutline"
             radius: Theme.radiusNormal
+            border.width: navButton.visualFocus ? 2 : 0
+            border.color: Theme.textColor
             color: {
                 if (navButton.checked)
                     return Theme.withOpacity(Theme.primaryColor, 0.15);

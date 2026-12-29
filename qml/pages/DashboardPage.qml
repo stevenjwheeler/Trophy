@@ -504,6 +504,13 @@ Page {
             libraryView.item.positionViewAtIndex(index + offset, ListView.Beginning);
     }
 
+    Shortcut {
+        sequence: "F6"
+        autoRepeat: false
+        enabled: root.visible && root.enabled && !filterPopup.opened && !!libraryView.item && (libraryView.item as Item).activeFocusOnTab
+        onActivated: (libraryView.item as Item).forceActiveFocus(Qt.ShortcutFocusReason)
+    }
+
     RowLayout {
         anchors.fill: parent
         anchors.margins: Theme.spacingLarge
@@ -950,9 +957,35 @@ Page {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             sourceComponent: root.libraryListView ? listComponent : gridComponent
+                            property string keyboardRecordingPath: ""
+                            Connections {
+                                target: libraryView.item
+                                function onCurrentIndexChanged() {
+                                    libraryView.rememberKeyboardRecording(libraryView.item);
+                                }
+                            }
+                            onLoaded: restoreKeyboardRecording(item)
+
+                            function rememberKeyboardRecording(view) {
+                                const recording = view.model[view.currentIndex];
+                                if (view.activeFocus && recording && !recording.__live)
+                                    keyboardRecordingPath = recording.filePath;
+                            }
+
+                            function restoreKeyboardRecording(view) {
+                                for (let index = view.firstRecording; index < view.count; ++index) {
+                                    if (view.model[index].filePath === keyboardRecordingPath) {
+                                        view.currentIndex = index;
+                                        break;
+                                    }
+                                }
+                                if (activeFocus && view.activeFocusOnTab)
+                                    view.forceActiveFocus(Qt.TabFocusReason);
+                            }
 
                             Rectangle {
                                 id: libraryBottomFade
+                                objectName: "libraryBottomFade"
                                 // The grid surface is translucent; fade to its opaque
                                 // composite so cards actually disappear at the edge.
                                 readonly property color fadeColor: Qt.tint(Theme.backgroundColor, Theme.recordingGridBackgroundColor)
@@ -963,7 +996,7 @@ Page {
                                 height: Theme.spacingLarge * 2
                                 z: 1
                                 opacity: libraryView.item ? Math.max(0, Math.min(1, (libraryView.item.originY + libraryView.item.contentHeight + libraryView.item.bottomMargin - libraryView.item.height - libraryView.item.contentY) / height)) : 0
-                                visible: opacity > 0
+                                visible: opacity > 0 && libraryView.item && !(libraryView.item as Item).activeFocus
                                 gradient: Gradient {
                                     GradientStop {
                                         position: 0
@@ -1107,9 +1140,11 @@ Page {
                             Button {
                                 id: recordBtn
                                 objectName: "recordButton"
-                                readonly property bool canStop: !!recordingManager && (recordingManager.isRecording || (app && app.recordingPhase === "waiting-game") || (app && app.recordingPhase === "initializing"))
+                                readonly property bool waitingForGame: !!app && app.recordingPhase === "waiting-game"
+                                readonly property bool canStop: !!recordingManager && (recordingManager.isRecording || waitingForGame || (app && app.recordingPhase === "initializing"))
                                 readonly property color idleIconColor: gameDetector && gameDetector.currentGameName ? Theme.primaryColor : Theme.mutedDecorationColor
                                 enabled: canStop || (app && app.canStartRecording)
+                                Accessible.name: waitingForGame ? qsTr("Cancel pending capture") : canStop ? qsTr("Stop recording") : qsTr("Record")
                                 Layout.preferredWidth: 44
                                 Layout.preferredHeight: 44
                                 Layout.alignment: Qt.AlignVCenter
@@ -1119,7 +1154,7 @@ Page {
                                 icon.color: canStop || recordBtn.hovered ? "white" : enabled ? Theme.readableColor(idleIconColor, Theme.cardColor, 3) : idleIconColor
                                 flat: true
                                 onClicked: {
-                                    if (app && app.recordingPhase === "waiting-game")
+                                    if (recordBtn.waitingForGame)
                                         app.cancelPendingCapture();
                                     else if (canStop)
                                         recordingManager.stopRecording();
@@ -1127,10 +1162,11 @@ Page {
                                         window.openWindowPicker();
                                 }
                                 background: Rectangle {
+                                    objectName: "shellKeyboardFocusOutline"
                                     radius: 22
                                     color: recordBtn.hovered ? (recordBtn.canStop ? "#40FFFFFF" : Theme.primaryColor) : (recordBtn.canStop ? "#20FFFFFF" : "transparent")
-                                    border.color: (recordBtn.canStop ? "white" : Theme.primaryColor)
-                                    border.width: 2
+                                    border.color: recordBtn.visualFocus ? Theme.textColor : (recordBtn.canStop ? "white" : Theme.primaryColor)
+                                    border.width: recordBtn.visualFocus ? 3 : 2
                                 }
                             }
                         }
@@ -1361,7 +1397,9 @@ Page {
                             Layout.fillWidth: true
                         }
                         TrophyButton {
+                            objectName: "editRecordingSettingsButton"
                             text: qsTr("Edit")
+                            Accessible.name: qsTr("Edit recording settings")
                             implicitHeight: 28
                             implicitWidth: 70
                             radius: 14

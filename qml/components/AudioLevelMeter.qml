@@ -134,7 +134,10 @@ Item {
             }
 
             background: Rectangle {
+                objectName: "shellKeyboardFocusOutline"
                 radius: Theme.radiusSmall
+                border.width: verticalMuteButton.visualFocus ? 2 : 0
+                border.color: Theme.textColor
                 color: verticalMuteButton.hovered ? Theme.withOpacity(Theme.textColor, 0.1) : "transparent"
             }
         }
@@ -177,7 +180,10 @@ Item {
             }
 
             background: Rectangle {
+                objectName: "shellKeyboardFocusOutline"
                 radius: Theme.radiusSmall
+                border.width: horizontalMuteButton.visualFocus ? 2 : 0
+                border.color: Theme.textColor
                 color: horizontalMuteButton.hovered ? Theme.withOpacity(Theme.textColor, 0.1) : "transparent"
             }
         }

@@ -21,6 +21,7 @@ ItemDelegate {
 
     property var recording: null
     property bool live: false
+    property bool keyboardCurrent: false
     property int cardIndex: -1
     property HoverPreview previewController: null
     property HoverPreview requestedController: null
@@ -123,6 +124,7 @@ ItemDelegate {
     padding: 10
     horizontalPadding: 12
     hoverEnabled: !root.live
+    focusPolicy: Qt.ClickFocus
     onClicked: root.activate(0)
 
     MouseArea {
@@ -133,6 +135,18 @@ ItemDelegate {
     background: Rectangle {
         color: Theme.cardColor
         radius: Theme.radiusMedium
+    }
+
+    Rectangle {
+        objectName: "recordingKeyboardOutline"
+        anchors.fill: parent
+        anchors.margins: 2
+        z: 30
+        color: "transparent"
+        radius: Math.max(0, Theme.radiusMedium - 2)
+        border.width: 3
+        border.color: Theme.textColor
+        visible: root.keyboardCurrent
     }
 
     contentItem: RowLayout {
@@ -202,6 +216,7 @@ ItemDelegate {
 
             ToolButton {
                 id: protectionButton
+                focusPolicy: Qt.ClickFocus
                 objectName: "captureProtectionButton"
                 width: 18
                 height: 18
@@ -372,6 +387,7 @@ ItemDelegate {
 
             RoundButton {
                 id: playButton
+                focusPolicy: Qt.ClickFocus
                 width: 32
                 height: 32
                 icon.source: "qrc:/icons/play.svg"
@@ -409,6 +425,7 @@ ItemDelegate {
 
             RoundButton {
                 id: shareButton
+                focusPolicy: Qt.ClickFocus
                 objectName: "listShareExport"
                 width: 32
                 height: 32
@@ -446,6 +463,7 @@ ItemDelegate {
 
             RoundButton {
                 id: renameButton
+                focusPolicy: Qt.ClickFocus
                 width: 32
                 height: 32
                 icon.source: "qrc:/icons/edit.svg"
@@ -483,6 +501,7 @@ ItemDelegate {
 
             RoundButton {
                 id: deleteButton
+                focusPolicy: Qt.ClickFocus
                 width: 32
                 height: 32
                 icon.source: "qrc:/icons/trash.svg"

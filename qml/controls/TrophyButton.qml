@@ -24,6 +24,18 @@ T.Button {
     font.pixelSize: Theme.fontSizeNormal
     font.weight: Font.Medium
 
+    Rectangle {
+        objectName: "shellKeyboardFocusOutline"
+        anchors.fill: parent
+        anchors.margins: 1
+        z: 1
+        radius: Math.max(0, control.radius - 1)
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.textColor
+        visible: control.visualFocus
+    }
+
     contentItem: Item {
         implicitWidth: contentRow.implicitWidth
         implicitHeight: contentRow.implicitHeight

@@ -721,20 +721,23 @@ ApplicationWindow {
 
                     TrophyWindowButton {
                         iconSource: "qrc:/icons/window-bug.svg"
+                        Accessible.name: qsTr("Report a bug")
                         hoverColor: Theme.withOpacity(Theme.textColor, 0.1)
-                        ToolTip.text: qsTr("Report a bug")
+                        ToolTip.text: Accessible.name
                         ToolTip.visible: hovered
                         onClicked: window.app.reportBug()
                     }
 
                     TrophyWindowButton {
                         iconSource: "qrc:/icons/window-minimize.svg"
+                        Accessible.name: qsTr("Minimize window")
                         hoverColor: Theme.withOpacity(Theme.textColor, 0.1)
                         onClicked: window.showMinimized()
                     }
 
                     TrophyWindowButton {
                         iconSource: window.visibility === Window.Maximized ? "qrc:/icons/window-restore.svg" : "qrc:/icons/window-maximize.svg"
+                        Accessible.name: window.visibility === Window.Maximized ? qsTr("Restore window") : qsTr("Maximize window")
                         hoverColor: Theme.withOpacity(Theme.textColor, 0.1)
                         onClicked: {
                             if (window.visibility === Window.Maximized)
@@ -746,6 +749,7 @@ ApplicationWindow {
 
                     TrophyWindowButton {
                         iconSource: "qrc:/icons/window-close.svg"
+                        Accessible.name: qsTr("Close window")
                         hoverColor: Theme.errorColor
                         hoverIconColor: "white"
                         isCloseButton: true

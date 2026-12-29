@@ -20,6 +20,32 @@ GridView {
 
     property int skip: 0
     property HoverPreview previewController: null
+    readonly property int firstRecording: root.recorder && root.recorder.isRecording ? 1 : 0
+
+    // Leave an emptied view focused until the next Tab. Qt cannot remove
+    // the current focus item's tab stop before focus has left it.
+    activeFocusOnTab: count > firstRecording || activeFocus
+    keyNavigationEnabled: activeFocus
+    onActiveFocusChanged: {
+        if (activeFocus && count > firstRecording)
+            positionViewAtIndex(currentIndex, GridView.Contain);
+    }
+    onCurrentIndexChanged: {
+        if (count > firstRecording && currentIndex < firstRecording)
+            currentIndex = firstRecording;
+    }
+    onCountChanged: {
+        if (count > firstRecording && currentIndex < firstRecording)
+            currentIndex = firstRecording;
+    }
+    Keys.onReturnPressed: openCurrentRecording()
+    Keys.onEnterPressed: openCurrentRecording()
+
+    function openCurrentRecording() {
+        const recording = model[currentIndex];
+        if (root.hostWindow && recording && !recording.__live)
+            root.hostWindow.openPlayer(recording.filePath);
+    }
 
     property int minCellWidth: 340
     cellWidth: {
@@ -73,6 +99,7 @@ GridView {
         property var recData: modelData
         property int recIdx: index
         property bool isLive: modelData && modelData.__live === true
+        readonly property bool keyboardCurrent: root.activeFocus && GridView.isCurrentItem
         sourceComponent: isLive ? liveCardComponent : recordingCardComponent
     }
 
@@ -94,6 +121,7 @@ GridView {
             previewController: root.previewController
             previewAllowed: !root.moving && root.visible && (!root.hostWindow || typeof root.hostWindow.hoverPreviewsAllowed === "undefined" || root.hostWindow.hoverPreviewsAllowed)
             recording: cell ? cell.recData : null
+            keyboardCurrent: !!cell && cell.keyboardCurrent
             // Delegate index includes the live sentinel while recording
             // (scrollToRecording adds the same offset in reverse): subtract
             // it so shift-select ranges index into recordingLibrary.
