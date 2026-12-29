@@ -36,6 +36,36 @@ Page {
 
     property var scrollTargetCard: null
 
+    function revealFocusedControl() {
+        if (!root.visible || !root.Window.window || settingsFlick.height <= 0)
+            return;
+        const focused = root.Window.window.activeFocusItem;
+        let ancestor = focused;
+        while (ancestor && ancestor !== settingsFlick.contentItem)
+            ancestor = ancestor.parent;
+        if (!ancestor || focused === ancestor)
+            return;
+
+        const margin = Theme.spacingSmall;
+        const top = focused.mapToItem(settingsFlick.contentItem, 0, 0).y - margin;
+        const bottom = top + focused.height + 2 * margin;
+        const current = settingsFlick.contentY;
+        const target = top < current ? top : Math.max(current, bottom - settingsFlick.height);
+        const destination = Math.max(0, Math.min(target, settingsFlick.contentHeight - settingsFlick.height));
+        if (Math.abs(current - destination) > 0.5) {
+            sectionScrollAnimation.stop();
+            settingsFlick.cancelFlick();
+            settingsFlick.contentY = destination;
+        }
+    }
+
+    Connections {
+        target: root.Window.window
+        function onActiveFocusItemChanged() {
+            Qt.callLater(root.revealFocusedControl);
+        }
+    }
+
     function scrollSectionIntoView(card) {
         var target = Math.max(0, card.y - Theme.spacingSmall);
         var maxY = Math.max(0, settingsFlick.contentHeight - settingsFlick.height);
@@ -229,6 +259,8 @@ Page {
             contentWidth: width
             contentHeight: contentCol.implicitHeight + Theme.spacingLarge
             clip: true
+            onContentHeightChanged: Qt.callLater(root.revealFocusedControl)
+            onHeightChanged: Qt.callLater(root.revealFocusedControl)
 
             // Section jumps animate explicitly (scrollSectionIntoView) instead
             // of using `Behavior on contentY`: a Behavior would also animate
@@ -252,43 +284,8 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 rowSpacing: Theme.spacingLarge
 
-                // ================= CUSTOMIZATION =================
-                SectionCard {
-                    id: customizationCard
-                    Layout.row: 9
-                    sectionTitle: qsTr("Customization")
-                    iconSource: "qrc:/icons/paintbrush.svg"
-                    description: qsTr("Choose a theme and accent color. Changes apply immediately.")
-
-                    SettingRow {
-                        label: qsTr("Theme")
-                        help: qsTr("Original keeps the classic navy palette. Charcoal is neutral gray. AMOLED is the default and uses a pure-black background.")
-
-                        TrophyComboBox {
-                            id: themeModeBox
-                            objectName: "themeModeBox"
-                            Layout.preferredWidth: 200
-                            property var values: ["dark", "charcoal", "amoled"]
-                            model: [qsTr("Original"), qsTr("Charcoal"), qsTr("AMOLED")]
-                            currentIndex: settingsManager ? Math.max(0, values.indexOf(settingsManager.themeMode)) : 2
-                            onActivated: settingsManager.themeMode = values[currentIndex]
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Accent color")
-                        help: qsTr("Used for buttons, switches and selections. Recording and warning colors stay distinct.")
-
-                        AccentColorPicker {
-                            selectedKey: settingsManager ? settingsManager.accentColor : "rose"
-                            onColorSelected: function (key) {
-                                if (settingsManager)
-                                    settingsManager.accentColor = key;
-                            }
-                        }
-                    }
-                }
-
+                // Keep declaration order aligned with visual rows so the
+                // native forward and reverse focus chains agree with the layout.
                 // ================= VIDEO =================
                 SectionCard {
                     id: videoCard
@@ -619,138 +616,6 @@ Page {
                     }
                 }
 
-                // ================= BACKGROUND CLIPS =================
-                SectionCard {
-                    id: clipsCard
-                    Layout.row: 2
-                    sectionTitle: qsTr("Background Clips")
-                    iconSource: "qrc:/icons/scissors.svg"
-                    description: qsTr("Quiet background buffering for instant clips. Longer clips need time to fill the buffer.")
-
-                    SettingRow {
-                        label: qsTr("Background Clips")
-                        help: (globalShortcuts && globalShortcuts.boundShortcuts["save-clip"]) ? qsTr("Quietly record while you game, then press %1 to keep the last moments as a clip.").arg(globalShortcuts.boundShortcuts["save-clip"]) : qsTr("Quietly record while you game, then press your clip key to keep the last moments as a clip.")
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.instantReplayEnabled : true
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.instantReplayEnabled = checked;
-                            }
-                        }
-                    }
-
-                    SettingStack {
-                        label: qsTr("Clip Length")
-                        help: qsTr("How much recent gameplay the Clip / Bookmark shortcut saves when Background Clips is running.")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
-
-                            TrophySlider {
-                                id: clipBufferSlider
-                                enabled: !(recordingManager && recordingManager.isRecording)
-                                opacity: enabled ? 1 : 0.5
-                                Layout.fillWidth: true
-                                from: 5
-                                to: 120
-                                stepSize: 5
-                                value: settingsManager ? settingsManager.clipBufferSeconds : 30
-                                onMoved: {
-                                    if (!pressed && settingsManager)
-                                        settingsManager.clipBufferSeconds = value;
-                                }
-                                onPressedChanged: {
-                                    if (!pressed && settingsManager)
-                                        settingsManager.clipBufferSeconds = value;
-                                }
-                            }
-
-                            ValuePill {
-                                pillText: clipBufferSlider.value.toFixed(0) + " s"
-                            }
-                        }
-                    }
-
-                    SettingStack {
-                        label: qsTr("Second Clip Length")
-                        help: qsTr("Use an optional second shortcut for a different length, such as the last two minutes. Both lengths share one replay buffer. Set the key in Keyboard Shortcuts.")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
-
-                            TrophySwitch {
-                                Accessible.name: qsTr("Enable second clip length")
-                                checked: root.preferences ? root.preferences.secondClipEnabled === true : false
-                                onToggled: {
-                                    if (root.preferences)
-                                        root.preferences.secondClipEnabled = checked;
-                                }
-                            }
-                            TrophySlider {
-                                id: secondClipSlider
-                                Accessible.name: qsTr("Second clip length in seconds")
-                                Layout.fillWidth: true
-                                enabled: root.preferences ? root.preferences.secondClipEnabled === true : false
-                                opacity: enabled ? 1 : 0.5
-                                from: 5
-                                to: 120
-                                stepSize: 5
-                                value: (root.preferences && root.preferences.secondClipSeconds) || 120
-                                onMoved: {
-                                    if (!pressed && root.preferences)
-                                        root.preferences.secondClipSeconds = value;
-                                }
-                                onPressedChanged: {
-                                    if (!pressed && enabled && root.preferences)
-                                        root.preferences.secondClipSeconds = value;
-                                }
-                            }
-                            ValuePill {
-                                pillText: secondClipSlider.value.toFixed(0) + " s"
-                            }
-                        }
-                    }
-
-                    SettingStack {
-                        label: qsTr("Clip Cache Folder")
-                        help: qsTr("Where background recording chunks live before you save a clip. Empty means /tmp (RAM, cleared on reboot); pick a folder to keep them on disk instead.")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingSmall
-
-                            TrophyTextField {
-                                id: replayCachePathField
-
-                                Layout.fillWidth: true
-                                text: settingsManager ? settingsManager.replayCachePath : ""
-                                placeholderText: qsTr("Default (/tmp, RAM-backed)")
-                                readOnly: true
-                            }
-
-                            TrophyButton {
-                                text: qsTr("Browse")
-                                enabled: !(replayManager && replayManager.active)
-                                onClicked: replayFolderDialog.open()
-                            }
-
-                            TrophyButton {
-                                text: qsTr("Default")
-                                visible: replayCachePathField.text !== ""
-                                enabled: !(replayManager && replayManager.active)
-                                onClicked: {
-                                    if (settingsManager)
-                                        settingsManager.replayCachePath = "";
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // ================= AUDIO =================
                 SectionCard {
                     id: audioCard
@@ -935,6 +800,290 @@ Page {
                     }
                 }
 
+                // ================= BACKGROUND CLIPS =================
+                SectionCard {
+                    id: clipsCard
+                    Layout.row: 2
+                    sectionTitle: qsTr("Background Clips")
+                    iconSource: "qrc:/icons/scissors.svg"
+                    description: qsTr("Quiet background buffering for instant clips. Longer clips need time to fill the buffer.")
+
+                    SettingRow {
+                        label: qsTr("Background Clips")
+                        help: (globalShortcuts && globalShortcuts.boundShortcuts["save-clip"]) ? qsTr("Quietly record while you game, then press %1 to keep the last moments as a clip.").arg(globalShortcuts.boundShortcuts["save-clip"]) : qsTr("Quietly record while you game, then press your clip key to keep the last moments as a clip.")
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.instantReplayEnabled : true
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.instantReplayEnabled = checked;
+                            }
+                        }
+                    }
+
+                    SettingStack {
+                        label: qsTr("Clip Length")
+                        help: qsTr("How much recent gameplay the Clip / Bookmark shortcut saves when Background Clips is running.")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingMedium
+
+                            TrophySlider {
+                                id: clipBufferSlider
+                                enabled: !(recordingManager && recordingManager.isRecording)
+                                opacity: enabled ? 1 : 0.5
+                                Layout.fillWidth: true
+                                from: 5
+                                to: 120
+                                stepSize: 5
+                                value: settingsManager ? settingsManager.clipBufferSeconds : 30
+                                onMoved: {
+                                    if (!pressed && settingsManager)
+                                        settingsManager.clipBufferSeconds = value;
+                                }
+                                onPressedChanged: {
+                                    if (!pressed && settingsManager)
+                                        settingsManager.clipBufferSeconds = value;
+                                }
+                            }
+
+                            ValuePill {
+                                pillText: clipBufferSlider.value.toFixed(0) + " s"
+                            }
+                        }
+                    }
+
+                    SettingStack {
+                        label: qsTr("Second Clip Length")
+                        help: qsTr("Use an optional second shortcut for a different length, such as the last two minutes. Both lengths share one replay buffer. Set the key in Keyboard Shortcuts.")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingMedium
+
+                            TrophySwitch {
+                                Accessible.name: qsTr("Enable second clip length")
+                                checked: root.preferences ? root.preferences.secondClipEnabled === true : false
+                                onToggled: {
+                                    if (root.preferences)
+                                        root.preferences.secondClipEnabled = checked;
+                                }
+                            }
+                            TrophySlider {
+                                id: secondClipSlider
+                                Accessible.name: qsTr("Second clip length in seconds")
+                                Layout.fillWidth: true
+                                enabled: root.preferences ? root.preferences.secondClipEnabled === true : false
+                                opacity: enabled ? 1 : 0.5
+                                from: 5
+                                to: 120
+                                stepSize: 5
+                                value: (root.preferences && root.preferences.secondClipSeconds) || 120
+                                onMoved: {
+                                    if (!pressed && root.preferences)
+                                        root.preferences.secondClipSeconds = value;
+                                }
+                                onPressedChanged: {
+                                    if (!pressed && enabled && root.preferences)
+                                        root.preferences.secondClipSeconds = value;
+                                }
+                            }
+                            ValuePill {
+                                pillText: secondClipSlider.value.toFixed(0) + " s"
+                            }
+                        }
+                    }
+
+                    SettingStack {
+                        label: qsTr("Clip Cache Folder")
+                        help: qsTr("Where background recording chunks live before you save a clip. Empty means /tmp (RAM, cleared on reboot); pick a folder to keep them on disk instead.")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+
+                            TrophyTextField {
+                                id: replayCachePathField
+
+                                Layout.fillWidth: true
+                                text: settingsManager ? settingsManager.replayCachePath : ""
+                                placeholderText: qsTr("Default (/tmp, RAM-backed)")
+                                readOnly: true
+                            }
+
+                            TrophyButton {
+                                text: qsTr("Browse")
+                                enabled: !(replayManager && replayManager.active)
+                                onClicked: replayFolderDialog.open()
+                            }
+
+                            TrophyButton {
+                                text: qsTr("Default")
+                                visible: replayCachePathField.text !== ""
+                                enabled: !(replayManager && replayManager.active)
+                                onClicked: {
+                                    if (settingsManager)
+                                        settingsManager.replayCachePath = "";
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ================= DETECTION =================
+                SectionCard {
+                    id: detectionCard
+                    objectName: "gameDetectionCard"
+                    Layout.row: 3
+                    sectionTitle: qsTr("Game Detection & Libraries")
+                    iconSource: "qrc:/icons/gamepad.svg"
+                    description: qsTr("Choose whether Trophy detects games and records sessions automatically.")
+
+                    SettingRow {
+                        label: qsTr("Auto-detect Games")
+                        help: qsTr("Trophy will try to detect when you launch a game.")
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.autoDetectGames : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.autoDetectGames = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Auto-record")
+                        help: qsTr("Automatically record the full session when an authorized game is detected.")
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.autoRecordEnabled : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.autoRecordEnabled = checked;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.borderColor
+                    }
+
+                    ColumnLayout {
+                        objectName: "gameLibrariesSection"
+                        Layout.fillWidth: true
+                        spacing: Theme.spacingMedium
+
+                        RowLayout {
+                            spacing: Theme.spacingSmall
+                            TrophyIcon {
+                                source: "qrc:/icons/folder.svg"
+                                color: Theme.textSecondaryColor
+                            }
+                            Label {
+                                text: qsTr("Game Libraries")
+                                font.pixelSize: Theme.fontSizeNormal
+                                font.weight: Font.Medium
+                                color: Theme.textColor
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Trophy uses local launcher metadata to recognize running games and show their names. Standard native and supported Flatpak locations are checked automatically; use Manage to add custom metadata folders. File changes trigger a refresh, with a 30-second fallback check.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.textSecondaryColor
+                        }
+                        GameLibrariesTable {
+                            Layout.fillWidth: true
+                            detector: root.libraryDetector
+                            onAddLocationRequested: function (launcherId) {
+                                libraryFolderDialog.launcherId = launcherId;
+                                libraryFolderDialog.open();
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("If a game is not recognized or does not use a supported launcher, start the game, then use Add Game in the Games tab to add it manually.\n\nDetected means local metadata was found, not that the launcher is running. An empty game list can mean no supported launch tasks were found. Trophy does not launch games or modify these files, and listing a game here does not authorize recording.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.textSecondaryColor
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                    }
+                }
+
+                // ================= SHORTCUTS =================
+                SectionCard {
+                    id: shortcutsCard
+                    Layout.row: 4
+                    sectionTitle: qsTr("Keyboard Shortcuts")
+                    iconSource: "qrc:/icons/keyboard.svg"
+                    description: qsTr("System-wide keys that work even while you're in-game.")
+
+                    SettingRow {
+                        label: qsTr("Enable global shortcuts")
+                        help: (globalShortcuts && globalShortcuts.lastError.length > 0) ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError) : ((globalShortcuts && globalShortcuts.bound) ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.") : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.globalShortcutsEnabled : true
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.globalShortcutsEnabled = checked;
+                                if (checked && globalShortcuts)
+                                    globalShortcuts.requestShortcuts();
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Record (global)")
+                        help: ((globalShortcuts && globalShortcuts.bound && globalShortcuts.boundShortcuts["toggle-recording"]) ? qsTr("Press %1 anywhere — even in-game — to start or stop recording.").arg(globalShortcuts.boundShortcuts["toggle-recording"]) : qsTr("System-wide recording key. The system asks for approval on first launch.")) + " " + qsTr("Or bind trophy --toggle-record in your compositor.")
+
+                        ValuePill {
+                            pillText: (globalShortcuts && globalShortcuts.boundShortcuts["toggle-recording"]) || qsTr("Not bound")
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Clip / bookmark (global)")
+                        help: ((globalShortcuts && globalShortcuts.bound && globalShortcuts.boundShortcuts["save-clip"]) ? qsTr("Press %1 to save a replay clip in DVR mode, or add a bookmark during a full recording.").arg(globalShortcuts.boundShortcuts["save-clip"]) : qsTr("One key saves DVR clips or bookmarks full recordings.")) + " " + qsTr("Or bind trophy --save-clip in your compositor.")
+
+                        ValuePill {
+                            pillText: (globalShortcuts && globalShortcuts.boundShortcuts["save-clip"]) || qsTr("Not bound")
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Second clip (global)")
+                        help: qsTr("Enable Second Clip Length in Background Clips. Assign a key with Configure, if your desktop supports it, or bind trophy --save-second-clip in your compositor. This key only saves replays.")
+
+                        ValuePill {
+                            pillText: (root.shortcutController && root.shortcutController.boundShortcuts["save-second-clip"]) || qsTr("Not bound")
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Change keys")
+                        help: (globalShortcuts && !globalShortcuts.canConfigure) ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.") : qsTr("Opens the system dialog to remap Trophy's global keys.")
+                        rowEnabled: globalShortcuts ? (globalShortcuts.bound && globalShortcuts.canConfigure) : false
+
+                        TrophyButton {
+                            Layout.alignment: Qt.AlignVCenter
+                            text: qsTr("Configure")
+                            onClicked: {
+                                if (globalShortcuts)
+                                    globalShortcuts.reconfigureShortcuts();
+                            }
+                        }
+                    }
+                }
+
                 // ================= STORAGE =================
                 SectionCard {
                     id: storageCard
@@ -1074,6 +1223,60 @@ Page {
                             // Backend state is display state; only a real click is user intent.
                             checked: autoCleanupConfirmPending ? false : (settingsManager ? settingsManager.autoDeleteOldest : false)
                             onClicked: setAutoCleanupEnabled(checked)
+                        }
+                    }
+                }
+
+                // ================= TRAY =================
+                SectionCard {
+                    id: trayCard
+                    Layout.row: 6
+                    sectionTitle: qsTr("System Tray")
+                    iconSource: "qrc:/icons/tray.svg"
+                    description: (app && !app.trayAvailable && app.runWithoutTraySupported) ? qsTr("No legacy system tray host was detected. Trophy can still keep running when closed; launch Trophy again to bring the window back. For a tray icon on GNOME, install the “AppIndicator and KStatusNotifierItem Support” extension.") : ((app && !app.trayAvailable && !app.runWithoutTraySupported) ? qsTr("No system tray host was detected on this desktop. The options below stay disabled until one is available.") : qsTr("How Trophy behaves when you close it or log in."))
+
+                    SettingRow {
+                        label: qsTr("Minimize to tray on close")
+                        help: (app && app.trayAvailable) ? qsTr("Closing the window keeps Trophy (and any recording) running in the system tray instead of quitting.") : qsTr("Closing the window keeps Trophy (and any recording) running in the background instead of quitting. Launch Trophy again to show the window.")
+                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.minimizeToTray : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.minimizeToTray = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Start minimized")
+                        help: (app && app.trayAvailable) ? qsTr("Launch Trophy directly into the system tray without showing the window.") : qsTr("Launch Trophy in the background without showing the window. Launch Trophy again to show it.")
+                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.startMinimized : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.startMinimized = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Start on login")
+                        help: qsTr("Launch Trophy automatically when you log in. Pairs well with Start minimized.")
+                        rowEnabled: true
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.startOnLogin : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.startOnLogin = checked;
+                            }
                         }
                     }
                 }
@@ -1230,207 +1433,38 @@ Page {
                     }
                 }
 
-                // ================= DETECTION =================
+                // ================= CUSTOMIZATION =================
                 SectionCard {
-                    id: detectionCard
-                    objectName: "gameDetectionCard"
-                    Layout.row: 3
-                    sectionTitle: qsTr("Game Detection & Libraries")
-                    iconSource: "qrc:/icons/gamepad.svg"
-                    description: qsTr("Choose whether Trophy detects games and records sessions automatically.")
+                    id: customizationCard
+                    Layout.row: 9
+                    sectionTitle: qsTr("Customization")
+                    iconSource: "qrc:/icons/paintbrush.svg"
+                    description: qsTr("Choose a theme and accent color. Changes apply immediately.")
 
                     SettingRow {
-                        label: qsTr("Auto-detect Games")
-                        help: qsTr("Trophy will try to detect when you launch a game.")
+                        label: qsTr("Theme")
+                        help: qsTr("Original keeps the classic navy palette. Charcoal is neutral gray. AMOLED is the default and uses a pure-black background.")
 
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.autoDetectGames : false
-                            onToggled: {
+                        TrophyComboBox {
+                            id: themeModeBox
+                            objectName: "themeModeBox"
+                            Layout.preferredWidth: 200
+                            property var values: ["dark", "charcoal", "amoled"]
+                            model: [qsTr("Original"), qsTr("Charcoal"), qsTr("AMOLED")]
+                            currentIndex: settingsManager ? Math.max(0, values.indexOf(settingsManager.themeMode)) : 2
+                            onActivated: settingsManager.themeMode = values[currentIndex]
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Accent color")
+                        help: qsTr("Used for buttons, switches and selections. Recording and warning colors stay distinct.")
+
+                        AccentColorPicker {
+                            selectedKey: settingsManager ? settingsManager.accentColor : "rose"
+                            onColorSelected: function (key) {
                                 if (settingsManager)
-                                    settingsManager.autoDetectGames = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Auto-record")
-                        help: qsTr("Automatically record the full session when an authorized game is detected.")
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.autoRecordEnabled : false
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.autoRecordEnabled = checked;
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 1
-                        color: Theme.borderColor
-                    }
-
-                    ColumnLayout {
-                        objectName: "gameLibrariesSection"
-                        Layout.fillWidth: true
-                        spacing: Theme.spacingMedium
-
-                        RowLayout {
-                            spacing: Theme.spacingSmall
-                            TrophyIcon {
-                                source: "qrc:/icons/folder.svg"
-                                color: Theme.textSecondaryColor
-                            }
-                            Label {
-                                text: qsTr("Game Libraries")
-                                font.pixelSize: Theme.fontSizeNormal
-                                font.weight: Font.Medium
-                                color: Theme.textColor
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Trophy uses local launcher metadata to recognize running games and show their names. Standard native and supported Flatpak locations are checked automatically; use Manage to add custom metadata folders. File changes trigger a refresh, with a 30-second fallback check.")
-                            wrapMode: Text.WordWrap
-                            color: Theme.textSecondaryColor
-                        }
-                        GameLibrariesTable {
-                            Layout.fillWidth: true
-                            detector: root.libraryDetector
-                            onAddLocationRequested: function (launcherId) {
-                                libraryFolderDialog.launcherId = launcherId;
-                                libraryFolderDialog.open();
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("If a game is not recognized or does not use a supported launcher, start the game, then use Add Game in the Games tab to add it manually.\n\nDetected means local metadata was found, not that the launcher is running. An empty game list can mean no supported launch tasks were found. Trophy does not launch games or modify these files, and listing a game here does not authorize recording.")
-                            wrapMode: Text.WordWrap
-                            color: Theme.textSecondaryColor
-                            font.pixelSize: Theme.fontSizeSmall
-                        }
-                    }
-                }
-
-                // ================= TRAY =================
-                SectionCard {
-                    id: trayCard
-                    Layout.row: 6
-                    sectionTitle: qsTr("System Tray")
-                    iconSource: "qrc:/icons/tray.svg"
-                    description: (app && !app.trayAvailable && app.runWithoutTraySupported) ? qsTr("No legacy system tray host was detected. Trophy can still keep running when closed; launch Trophy again to bring the window back. For a tray icon on GNOME, install the “AppIndicator and KStatusNotifierItem Support” extension.") : ((app && !app.trayAvailable && !app.runWithoutTraySupported) ? qsTr("No system tray host was detected on this desktop. The options below stay disabled until one is available.") : qsTr("How Trophy behaves when you close it or log in."))
-
-                    SettingRow {
-                        label: qsTr("Minimize to tray on close")
-                        help: (app && app.trayAvailable) ? qsTr("Closing the window keeps Trophy (and any recording) running in the system tray instead of quitting.") : qsTr("Closing the window keeps Trophy (and any recording) running in the background instead of quitting. Launch Trophy again to show the window.")
-                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.minimizeToTray : false
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.minimizeToTray = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Start minimized")
-                        help: (app && app.trayAvailable) ? qsTr("Launch Trophy directly into the system tray without showing the window.") : qsTr("Launch Trophy in the background without showing the window. Launch Trophy again to show it.")
-                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.startMinimized : false
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.startMinimized = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Start on login")
-                        help: qsTr("Launch Trophy automatically when you log in. Pairs well with Start minimized.")
-                        rowEnabled: true
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.startOnLogin : false
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.startOnLogin = checked;
-                            }
-                        }
-                    }
-                }
-
-                // ================= SHORTCUTS =================
-                SectionCard {
-                    id: shortcutsCard
-                    Layout.row: 4
-                    sectionTitle: qsTr("Keyboard Shortcuts")
-                    iconSource: "qrc:/icons/keyboard.svg"
-                    description: qsTr("System-wide keys that work even while you're in-game.")
-
-                    SettingRow {
-                        label: qsTr("Enable global shortcuts")
-                        help: (globalShortcuts && globalShortcuts.lastError.length > 0) ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError) : ((globalShortcuts && globalShortcuts.bound) ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.") : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.globalShortcutsEnabled : true
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.globalShortcutsEnabled = checked;
-                                if (checked && globalShortcuts)
-                                    globalShortcuts.requestShortcuts();
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Record (global)")
-                        help: ((globalShortcuts && globalShortcuts.bound && globalShortcuts.boundShortcuts["toggle-recording"]) ? qsTr("Press %1 anywhere — even in-game — to start or stop recording.").arg(globalShortcuts.boundShortcuts["toggle-recording"]) : qsTr("System-wide recording key. The system asks for approval on first launch.")) + " " + qsTr("Or bind trophy --toggle-record in your compositor.")
-
-                        ValuePill {
-                            pillText: (globalShortcuts && globalShortcuts.boundShortcuts["toggle-recording"]) || qsTr("Not bound")
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Clip / bookmark (global)")
-                        help: ((globalShortcuts && globalShortcuts.bound && globalShortcuts.boundShortcuts["save-clip"]) ? qsTr("Press %1 to save a replay clip in DVR mode, or add a bookmark during a full recording.").arg(globalShortcuts.boundShortcuts["save-clip"]) : qsTr("One key saves DVR clips or bookmarks full recordings.")) + " " + qsTr("Or bind trophy --save-clip in your compositor.")
-
-                        ValuePill {
-                            pillText: (globalShortcuts && globalShortcuts.boundShortcuts["save-clip"]) || qsTr("Not bound")
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Second clip (global)")
-                        help: qsTr("Enable Second Clip Length in Background Clips. Assign a key with Configure, if your desktop supports it, or bind trophy --save-second-clip in your compositor. This key only saves replays.")
-
-                        ValuePill {
-                            pillText: (root.shortcutController && root.shortcutController.boundShortcuts["save-second-clip"]) || qsTr("Not bound")
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Change keys")
-                        help: (globalShortcuts && !globalShortcuts.canConfigure) ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.") : qsTr("Opens the system dialog to remap Trophy's global keys.")
-                        rowEnabled: globalShortcuts ? (globalShortcuts.bound && globalShortcuts.canConfigure) : false
-
-                        TrophyButton {
-                            Layout.alignment: Qt.AlignVCenter
-                            text: qsTr("Configure")
-                            onClicked: {
-                                if (globalShortcuts)
-                                    globalShortcuts.reconfigureShortcuts();
+                                    settingsManager.accentColor = key;
                             }
                         }
                     }
