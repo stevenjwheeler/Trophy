@@ -37,9 +37,10 @@ Rectangle {
     Button {
         objectName: "settingsSectionHeader"
         Accessible.name: sectionCard.sectionTitle
-        Accessible.description: sectionCard.description
-        Accessible.expandable: true
-        Accessible.expanded: sectionCard.expanded
+        Accessible.description: {
+            const state = sectionCard.expanded ? qsTr("Expanded") : qsTr("Collapsed");
+            return sectionCard.description ? qsTr("%1. %2").arg(state).arg(sectionCard.description) : state;
+        }
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right

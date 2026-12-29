@@ -602,9 +602,7 @@ TrophyDialog {
                             padding: 0
                             contentItem: null
                             Accessible.name: qsTr("Audio")
-                            Accessible.description: root.audioSummary
-                            Accessible.expandable: true
-                            Accessible.expanded: root.audioExpanded
+                            Accessible.description: qsTr("%1. %2").arg(root.audioExpanded ? qsTr("Expanded") : qsTr("Collapsed")).arg(root.audioSummary)
                             background: Rectangle {
                                 radius: Theme.radiusSmall
                                 color: audioHover.hovered ? Theme.cardHoverColor : "transparent"

@@ -903,8 +903,10 @@ TEST_F(SharingUiTest, FrameRateOffersUncappedAndRetainsRecordingLock) {
 }
 
 TEST_F(SharingUiTest, SettingsSectionHeaderExposesItsExpansionAndActivatesOnce) {
-    create("../controls/SettingsSectionCard.qml",
-           {{"sectionTitle", "Video Recording"}, {"width", 360}, {"height", 80}});
+    create("../controls/SettingsSectionCard.qml", {{"sectionTitle", "Video Recording"},
+                                                   {"description", "Choose recording defaults"},
+                                                   {"width", 360},
+                                                   {"height", 80}});
     ASSERT_TRUE(object);
     auto *header = object->findChild<QQuickItem *>("settingsSectionHeader");
     ASSERT_NE(header, nullptr);
@@ -912,20 +914,23 @@ TEST_F(SharingUiTest, SettingsSectionHeaderExposesItsExpansionAndActivatesOnce) 
     ASSERT_NE(access, nullptr);
     EXPECT_EQ(access->role(), QAccessible::Button);
     EXPECT_EQ(access->text(QAccessible::Name), "Video Recording");
-    EXPECT_TRUE(access->state().expandable);
-    EXPECT_FALSE(access->state().expanded);
+    EXPECT_EQ(access->text(QAccessible::Description), "Collapsed. Choose recording defaults");
     QSignalSpy changes(object.get(), SIGNAL(expandedChanged()));
     header->forceActiveFocus(Qt::TabFocusReason);
     QTest::keyClick(&window, Qt::Key_Space);
-    EXPECT_TRUE(access->state().expanded);
+    EXPECT_TRUE(object->property("expanded").toBool());
+    EXPECT_EQ(access->text(QAccessible::Description), "Expanded. Choose recording defaults");
     EXPECT_EQ(changes.size(), 1);
     ASSERT_NE(access->actionInterface(), nullptr);
     access->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
-    EXPECT_FALSE(access->state().expanded);
+    EXPECT_FALSE(object->property("expanded").toBool());
+    EXPECT_EQ(access->text(QAccessible::Description), "Collapsed. Choose recording defaults");
     EXPECT_EQ(changes.size(), 2);
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
-    EXPECT_TRUE(access->state().expanded);
+    EXPECT_TRUE(object->property("expanded").toBool());
     EXPECT_EQ(changes.size(), 3);
+    object->setProperty("description", QString{});
+    EXPECT_EQ(access->text(QAccessible::Description), "Expanded");
 }
 
 TEST_F(SharingUiTest, ShareDialogHasVisibleControlsAndPassesAudioSelection) {
@@ -1823,11 +1828,14 @@ TEST_F(SharingUiTest, PanelStaysCompactUntilAudioIsOpened) {
     EXPECT_EQ(modeChanges.size(), 2);
     EXPECT_EQ(audioAccess->role(), QAccessible::Button);
     EXPECT_EQ(audioAccess->text(QAccessible::Name), "Audio");
-    EXPECT_TRUE(audioAccess->state().expandable);
+    const QString summary = object->property("audioSummary").toString();
+    ASSERT_FALSE(summary.isEmpty());
+    EXPECT_EQ(audioAccess->text(QAccessible::Description), "Collapsed. " + summary);
     toggle->forceActiveFocus(Qt::TabFocusReason);
     QSignalSpy audioChanges(object.get(), SIGNAL(audioExpandedChanged()));
     QTest::keyClick(&window, Qt::Key_Space);
-    EXPECT_TRUE(audioAccess->state().expanded);
+    EXPECT_TRUE(object->property("audioExpanded").toBool());
+    EXPECT_EQ(audioAccess->text(QAccessible::Description), "Expanded. " + summary);
     EXPECT_EQ(audioChanges.size(), 1);
     auto *slider = findItem(content, "shareAudioSlider1");
     ASSERT_NE(slider, nullptr);
@@ -1836,7 +1844,8 @@ TEST_F(SharingUiTest, PanelStaysCompactUntilAudioIsOpened) {
     EXPECT_EQ(sliderAccess->role(), QAccessible::Slider);
     EXPECT_TRUE(sliderAccess->text(QAccessible::Name).endsWith(" volume"));
     QTest::keyClick(&window, Qt::Key_Space);
-    EXPECT_FALSE(audioAccess->state().expanded);
+    EXPECT_FALSE(object->property("audioExpanded").toBool());
+    EXPECT_EQ(audioAccess->text(QAccessible::Description), "Collapsed. " + summary);
     EXPECT_EQ(audioChanges.size(), 2);
     QTest::mouseClick(
         &window, Qt::LeftButton, Qt::NoModifier,

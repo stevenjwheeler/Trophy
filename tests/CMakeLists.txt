@@ -3,6 +3,12 @@ find_package(GTest REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
 include(GoogleTest)
+
+if(TARGET Qt6::qmltestrunner)
+    add_test(NAME DisclosureCompatibility COMMAND Qt6::qmltestrunner
+        -platform offscreen -input ${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_DisclosureCompatibility.qml)
+endif()
+
 add_executable(test_DmaBufTroubleshooter test_DmaBufTroubleshooter.cpp)
 target_include_directories(test_DmaBufTroubleshooter PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(test_DmaBufTroubleshooter PRIVATE
