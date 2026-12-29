@@ -119,19 +119,6 @@ jobs:
           restore-keys: ubuntu24-sdk-ccache
           max-size: 2G
           save-always: true
-      - name: Restore GTest
-        id: cache-gtest
-        uses: actions/cache@v4
-        with:
-          path: ${{ github.workspace }}/gtest_install
-          key: ubuntu24-gtest-6.12.0-${{ hashFiles('**/CMakeLists.txt') }}
-          restore-keys: ubuntu24-gtest-6.12.0-
-      - name: Prepare GTest if not cached
-        if: steps.cache-gtest.outputs.cache-hit != 'true'
-        run: |
-          git clone --depth 1 --branch v1.14.0 https://github.com/google/googletest.git gtest_src
-          cmake -GNinja -S gtest_src -B gtest_build -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/gtest_install"
-          cmake --build gtest_build --target install
       - name: Configure and build
         run: |
           cmake -B build -GNinja \
@@ -140,7 +127,6 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
             -DTROPHY_ENABLE_DEVELOPMENT_CHECKS=ON \
             -DAPP_VERSION="$VERSION" \
-            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/gtest_install" \
             -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build
       - name: Generate and smoke-test AppImage
