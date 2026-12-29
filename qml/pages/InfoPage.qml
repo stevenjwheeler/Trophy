@@ -222,7 +222,7 @@ Page {
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: qsTr("Install method: %1").arg(root.installKindValue === 0 ? qsTr("AppImage") : root.installKindValue === 1 ? qsTr("Debian package") : root.installKindValue === 2 ? qsTr("RPM package") : root.installKindValue === 3 ? qsTr("Portable install") : qsTr("Unknown"))
+                            text: qsTr("Install method: %1").arg(root.installKindValue === 0 ? qsTr("AppImage") : root.installKindValue === 1 ? qsTr("Debian package") : root.installKindValue === 2 ? qsTr("RPM package") : root.installKindValue === 5 ? qsTr("Arch package") : root.installKindValue === 3 ? qsTr("Portable install") : qsTr("Unknown"))
                             color: Theme.textMutedColor
                             font.pixelSize: Theme.fontSizeSmall
                             horizontalAlignment: Text.AlignHCenter
@@ -252,7 +252,7 @@ Page {
                         Label {
                             Layout.alignment: Qt.AlignHCenter
                             visible: root.installKindValue !== 0 && root.updateAssetFileName !== ""
-                            text: root.installKindValue === 1 ? qsTr("Then run: sudo apt install ./%1").arg(root.updateAssetFileName) : root.installKindValue === 2 ? qsTr("Then run: sudo dnf install ./%1").arg(root.updateAssetFileName) : qsTr("Extract with: tar -xf %1").arg(root.updateAssetFileName)
+                            text: root.installKindValue === 1 ? qsTr("Then run: sudo apt install ./%1").arg(root.updateAssetFileName) : root.installKindValue === 2 ? qsTr("Then run: sudo dnf install ./%1").arg(root.updateAssetFileName) : root.installKindValue === 5 ? qsTr("Then run: sudo pacman -U ./%1").arg(root.updateAssetFileName) : qsTr("Extract with: tar -xf %1").arg(root.updateAssetFileName)
                             color: Theme.textMutedColor
                             font.pixelSize: Theme.fontSizeSmall
                             horizontalAlignment: Text.AlignHCenter

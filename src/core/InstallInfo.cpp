@@ -38,6 +38,8 @@ InstallKind InstallInfo::detect() {
             return InstallKind::DebianPackage;
         if (k == "rpm")
             return InstallKind::RpmPackage;
+        if (k == "arch" || k == "pacman")
+            return InstallKind::ArchPackage;
         if (k == "tar" || k == "portable" || k == "tar.xz")
             return InstallKind::PortablePrefix;
         if (k == "unknown")
@@ -66,6 +68,8 @@ InstallKind InstallInfo::detect() {
         return InstallKind::DebianPackage;
     if (runQuery("rpm", QStringList() << "-qf" << appPath))
         return InstallKind::RpmPackage;
+    if (runQuery("pacman", QStringList() << "-Qo" << appPath))
+        return InstallKind::ArchPackage;
 
     // Not owned by a package manager and not an AppImage: a manually
     // extracted prefix (tar.xz or ~/.local install).
@@ -80,6 +84,8 @@ QString InstallInfo::name(InstallKind kind) {
         return QStringLiteral("Debian package");
     case InstallKind::RpmPackage:
         return QStringLiteral("RPM package");
+    case InstallKind::ArchPackage:
+        return QStringLiteral("Arch package");
     case InstallKind::PortablePrefix:
         return QStringLiteral("Portable install");
     case InstallKind::Unknown:

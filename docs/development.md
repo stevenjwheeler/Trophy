@@ -114,6 +114,12 @@ sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-multimedia
     libdrm mesa gtest
 ```
 
+On Arch, `packaging/arch/trophy-recorder/PKGBUILD` is the maintained package
+definition: `makepkg -si` in that directory installs the declared
+dependencies, builds, runs the test suite and installs Trophy as
+`trophy-recorder` (a distinct name from the unrelated AUR racing game called
+`trophy`, whose files it would otherwise collide with).
+
 Fedora (FFmpeg development package availability depends on enabled repositories):
 
 ```bash

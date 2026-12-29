@@ -361,8 +361,93 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  package-arch:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: docker/setup-buildx-action@v3
+      - name: Refresh dependency layers weekly
+        id: dependency-cache
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Reuse Arch builder image layers
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/containers
+          file: packaging/containers/arch.Dockerfile
+          load: true
+          tags: trophy-native-arch:ci
+          build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
+          cache-from: type=gha,scope=trophy-native-arch
+          cache-to: type=gha,mode=max,scope=trophy-native-arch
+      - name: Reuse clean Arch runtime image layers
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/containers
+          file: packaging/containers/arch-runtime.Dockerfile
+          load: true
+          tags: trophy-runtime-arch:ci
+          build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
+          cache-from: type=gha,scope=trophy-runtime-arch
+          cache-to: type=gha,mode=max,scope=trophy-runtime-arch
+      - name: Build, check and smoke-test the Arch package
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/trophy-native-arch"
+          mkdir -p "$work/runtime" "$work/pkg" "$GITHUB_WORKSPACE/dist"
+          # The builder user (uid 1000) inside the image writes here.
+          chmod 777 "$work" "$work/pkg" "$GITHUB_WORKSPACE/dist"
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+            --user 1000:1000 --env "VERSION=$VERSION" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            --mount "type=bind,src=$work,dst=/work" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/dist,dst=/dist" \
+            trophy-native-arch:ci bash /source/packaging/containers/arch.sh \
+            > "$work/build.log" 2>&1
+          packages=()
+          for package in "$work/pkg"/*.pkg.tar.zst; do
+            case "$package" in
+              *-debug-*) ;; # the automatic -debug split is not the release asset
+              *) packages+=("$package") ;;
+            esac
+          done
+          test "${#packages[@]}" -eq 1
+          docker run --rm --env TROPHY_PACKAGE_TEST_CONTAINER=1 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            --mount "type=bind,src=$work/pkg,dst=/artifacts,readonly" \
+            --mount "type=bind,src=$work/runtime,dst=/evidence" \
+            trophy-runtime-arch:ci python3 /source/packaging/test_native_install.py \
+            "/artifacts/$(basename "${packages[0]}")" --logs /evidence
+          sha256sum dist/* > SHA256SUMS.arch
+      - name: Upload Arch package immediately
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trophy-${{ env.VERSION }}-package-arch
+          path: |
+            dist/*
+            SHA256SUMS.arch
+          compression-level: 0
+          retention-days: 14
+      - name: Upload Arch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trophy-arch-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/trophy-native-arch/build.log
+            ${{ runner.temp }}/trophy-native-arch/namcap.log
+            ${{ runner.temp }}/trophy-native-arch/arch-startup.log
+            ${{ runner.temp }}/trophy-native-arch/runtime/*.log
+            ${{ runner.temp }}/trophy-native-arch/runtime/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   verify-packages:
-    needs: [build, test, package-appimage, package-native]
+    needs: [build, test, package-appimage, package-native, package-arch]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.build.outputs.version }}
@@ -378,9 +463,11 @@ jobs:
           test -f "dist/Trophy-${VERSION}.tar.xz"
           test -f "dist/Trophy-${VERSION}-amd64.deb"
           test -f "dist/Trophy-${VERSION}-x86_64.rpm"
+          test -f "dist/Trophy-${VERSION}-x86_64.pkg.tar.zst"
           sha256sum --check SHA256SUMS.appimage
           sha256sum --check SHA256SUMS.ubuntu
           sha256sum --check SHA256SUMS.fedora
+          sha256sum --check SHA256SUMS.arch
           sha256sum Trophy-*-x86_64.AppImage dist/* > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:

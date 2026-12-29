@@ -67,6 +67,36 @@ packages can still receive updates. These are not bit-for-bit reproducible
 builds or claims of compatibility with older distributions. No host services,
 GPU devices, detection sockets or configuration directories are mounted.
 
+## Arch package builds
+
+`arch.Dockerfile` is a pinned `archlinux:base-devel` builder with `namcap`
+and the smoke-test tools; `arch.sh` runs inside it as an unprivileged
+builder and builds the maintained `packaging/arch/trophy-recorder/PKGBUILD`
+from the checkout. For pull requests the script stages the checkout as
+`Trophy-<VERSION>` and rewrites only `pkgver`/`source`/`sha256sums` in its
+throwaway copy, so the real packaging logic (dependencies, `check()`, the
+`trophy-recorder` renames) is exercised on unreleased code. It also verifies
+the committed `.SRCINFO` matches the PKGBUILD, runs `namcap` (failing on
+errors), and smokes the exact package payload. `arch-runtime.Dockerfile` is
+the clean runtime used for the `pacman -U`/reinstall/`pacman -R` lifecycle
+check via `test_native_install.py`.
+
+```sh
+work=$(mktemp -d)
+mkdir -p "$work/dist"
+docker build -t trophy-native-arch - < packaging/containers/arch.Dockerfile
+docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+    --env VERSION=0.13.1 \
+    --mount "type=bind,src=$PWD,dst=/source,readonly" \
+    --mount "type=bind,src=$work,dst=/work" \
+    --mount "type=bind,src=$work/dist,dst=/dist" \
+    trophy-native-arch bash /source/packaging/containers/arch.sh
+```
+
+The finished package lands at `dist/Trophy-0.13.1-x86_64.pkg.tar.zst`. A
+local install from the same PKGBUILD is simply `makepkg -si` in
+`packaging/arch/trophy-recorder/`; see the [Arch packaging notes](../README.md#arch-linux-aur).
+
 ## CI parallelism and caches
 
 CI runs for pull requests targeting `main` and pushes to `main`, not standalone
@@ -81,7 +111,7 @@ CI builds the Qt SDK application/tests once, transfers that build in a
 mode/symlink-preserving tar.zst, then runs tests without recompiling. After tests
 pass, AppImage packaging and the Ubuntu/Fedora native package jobs run in
 parallel. Each uploads its own packages immediately; a final job verifies all
-four formats and uploads a small combined checksum manifest only after every
+five formats and uploads a small combined checksum manifest only after every
 required check passes. Package bytes are not uploaded again as a duplicate ZIP.
 
 Native jobs restore BuildKit layers from the GitHub Actions cache separately

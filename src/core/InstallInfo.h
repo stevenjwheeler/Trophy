@@ -16,7 +16,9 @@ enum class InstallKind {
     DebianPackage = 1,
     RpmPackage = 2,
     PortablePrefix = 3,
-    Unknown = 4
+    Unknown = 4,
+    // Appended so the QML-side enum mapping for existing kinds is unchanged.
+    ArchPackage = 5
 };
 
 class InstallInfo {

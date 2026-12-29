@@ -13,7 +13,7 @@ Check the [system requirements and package compatibility](#requirements) before 
 
 For a native prefix install, see [building from source](development.md).
 
-CI also generates `.tar.xz`, `.deb` (amd64), and `.rpm` (x86_64) packages. When included in a release, choose the native package matching your distribution, or unpack the archive. Native packages still require compatible system dependencies; see [packaging notes](../packaging/README.md).
+CI also generates `.tar.xz`, `.deb` (amd64), `.rpm` (x86_64) and Arch `.pkg.tar.zst` (x86_64) packages. When included in a release, choose the native package matching your distribution, or unpack the archive. Native packages still require compatible system dependencies; see [packaging notes](../packaging/README.md).
 
 Choose the package for your system using the [requirements table](#package-compatibility).
 
@@ -55,6 +55,7 @@ packages, a compiler and Python are not needed to run the ordinary application.
 | **DEB** | **Ubuntu 26.04 amd64** | Compatible Ubuntu runtime packages, including Qt, FFmpeg, QML modules, PipeWire and `xdg-desktop-portal`. The package manager installs declared dependencies. Other Debian-based distros and newer Ubuntu releases are not automatically guaranteed compatible. |
 | **RPM** | **Fedora 44 x86_64** | Compatible Fedora Qt, FFmpeg, Wayland, PipeWire and `xdg-desktop-portal` runtime packages, installed through the package manager. Other RPM-based distros and newer Fedora releases are not automatically guaranteed compatible. |
 | **tar.xz** | **Ubuntu 26.04-compatible x86_64 environment** | Compatible native Qt/FFmpeg and desktop dependencies (including `xdg-desktop-portal` and a backend), supplied by you. Preserve the extracted directory layout. This is a native install-tree archive, **not a self-contained AppImage**. |
+| **Arch package** | **Arch rolling x86_64**, built in a clean container | Installable with `pacman -U`, or build from the maintained AUR package (`trophy-recorder`) with `makepkg -si`. The binary is named `trophy-recorder` to avoid clashing with the unrelated AUR racing game called `trophy`; declared dependencies (Qt 6, FFmpeg, PipeWire, a portal backend) come from the repositories. |
 
 **Not sure which download to choose? Start with the AppImage.** It includes
 Trophy's application libraries and is the recommended option if your system

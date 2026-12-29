@@ -52,6 +52,16 @@ class NativeInstallSafetyTest(unittest.TestCase):
                 install.test_package(Path("not-real.deb"), None, Path(directory))
             run.assert_not_called()
 
+    def test_only_arch_packages_are_accepted(self):
+        root = "/tmp/opencode" if Path("/tmp/opencode").is_dir() else None
+        with tempfile.TemporaryDirectory(dir=root) as directory, \
+                patch.object(install, "require_container"), \
+                patch.object(install.subprocess, "check_output", return_value="unrelated\n"), \
+                patch.object(install.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "non-Trophy"):
+                install.test_package(Path("not-real.pkg.tar.zst"), None, Path(directory))
+            run.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -104,6 +104,19 @@ TEST_F(AutostartTest, NativeLauncherUsesExecutablePath) {
               QStringLiteral("/usr/bin/trophy --minimized"));
 }
 
+TEST_F(AutostartTest, ArchPackageUsesRecorderIcon) {
+    // The Arch package installs trophy-recorder + trophy-recorder.svg to
+    // avoid the unrelated AUR "trophy" racing game.
+    AutostartManager mgr(tempDir.path());
+    ASSERT_TRUE(mgr.setEnabled(true, "/usr/bin/trophy-recorder"));
+
+    QFile f(mgr.filePath());
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString content = QString::fromUtf8(f.readAll());
+    EXPECT_TRUE(content.contains("Exec=/usr/bin/trophy-recorder --minimized"));
+    EXPECT_TRUE(content.contains("Icon=trophy-recorder"));
+}
+
 TEST_F(AutostartTest, AppImageLauncherUsesPersistentImagePath) {
     EXPECT_EQ(AutostartManager::launchCommand("/tmp/.mount_Trophy/usr/bin/trophy",
                                               "/home/user/My Games/Trophy.AppImage"),
