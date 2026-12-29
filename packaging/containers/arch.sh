@@ -23,7 +23,8 @@ tar -C /source --exclude=.git --exclude=build --exclude=AppDir --exclude=dist \
     --exclude='.qtcreator' \
     -cf - . | tar -C "/work/stage/src/Trophy-$ver" -xf -
 tar -czf "/work/pkg/Trophy-$ver.tar.gz" -C /work/stage/src "Trophy-$ver"
-cp -a /source/packaging/arch/trophy-recorder/. /work/pkg/
+cp /source/packaging/arch/trophy-recorder/PKGBUILD \
+   /source/packaging/arch/trophy-recorder/.SRCINFO /work/pkg/
 
 cd /work/pkg
 makepkg --printsrcinfo | diff - .SRCINFO
