@@ -4,7 +4,7 @@ FolderDialog {
     id: root
     required property var exporter
     property var sourcePaths: []
-    signal queued()
+    signal queued
     signal copyFailed(string message)
     title: qsTr("Copy original captures to folder")
     options: typeof app !== "undefined" && app && !app.useNativeDialogs ? FolderDialog.DontUseNativeDialog : 0

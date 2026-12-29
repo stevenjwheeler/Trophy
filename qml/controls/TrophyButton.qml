@@ -24,6 +24,18 @@ T.Button {
     font.pixelSize: Theme.fontSizeNormal
     font.weight: Font.Medium
 
+    Rectangle {
+        objectName: "shellKeyboardFocusOutline"
+        anchors.fill: parent
+        anchors.margins: 1
+        z: 1
+        radius: Math.max(0, control.radius - 1)
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.textColor
+        visible: control.visualFocus
+    }
+
     contentItem: Item {
         implicitWidth: contentRow.implicitWidth
         implicitHeight: contentRow.implicitHeight
@@ -58,7 +70,6 @@ T.Button {
                     opacity: 0
                     visible: false
                 }
-
             }
 
             Text {
@@ -72,13 +83,9 @@ T.Button {
                     ColorAnimation {
                         duration: 100
                     }
-
                 }
-
             }
-
         }
-
     }
 
     background: Rectangle {
@@ -131,16 +138,12 @@ T.Button {
             NumberAnimation {
                 duration: 50
             }
-
         }
 
         Behavior on color {
             ColorAnimation {
                 duration: 120
             }
-
         }
-
     }
-
 }

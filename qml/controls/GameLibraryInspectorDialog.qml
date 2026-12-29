@@ -19,17 +19,14 @@ TrophyDialog {
     title: qsTr("Game Library Inspector")
     width: Math.min(760, parent ? parent.width - Theme.spacingLarge * 2 : 760)
     padding: Theme.spacingLarge
-    implicitHeight: Math.min(body.implicitHeight + topPadding + bottomPadding,
-                             parent ? parent.height - Theme.spacingLarge * 2 : 800)
+    implicitHeight: Math.min(body.implicitHeight + topPadding + bottomPadding, parent ? parent.height - Theme.spacingLarge * 2 : 800)
     closePolicy: Popup.CloseOnEscape
 
     property bool started: false
     readonly property bool scanning: inspector ? inspector.scanning : false
     readonly property bool ready: inspector ? inspector.ready : false
     readonly property bool finished: started && ready && !scanning
-    readonly property string summaryText: inspector
-        ? (inspector.summaryText || "")
-        : qsTr("Library data is unavailable in this build.")
+    readonly property string summaryText: inspector ? (inspector.summaryText || "") : qsTr("Library data is unavailable in this build.")
     // One flat, virtualized list so a large Steam library stays responsive.
     readonly property var rows: inspector ? (inspector.rows || []) : []
 
@@ -52,11 +49,7 @@ TrophyDialog {
         TroubleshooterSteps {
             Layout.fillWidth: true
             visible: !wizard.started && wizard.inspector !== null
-            steps: [
-                qsTr("Click Inspect Library to read Trophy’s current launcher catalogue."),
-                qsTr("If a scan is already running, wait for it to finish."),
-                qsTr("Review the game count, merged entries, and recorded metadata together.")
-            ]
+            steps: [qsTr("Click Inspect Library to read Trophy’s current launcher catalogue."), qsTr("If a scan is already running, wait for it to finish."), qsTr("Review the game count, merged entries, and recorded metadata together.")]
         }
 
         Label {
@@ -122,8 +115,7 @@ TrophyDialog {
                         objectName: "gameLibraryInspectorEmpty"
                         Layout.fillWidth: true
                         visible: entry.modelData.kind === "empty"
-                        text: entry.modelData.kind === "empty"
-                            ? (entry.modelData.text || "") : ""
+                        text: entry.modelData.kind === "empty" ? (entry.modelData.text || "") : ""
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
                         color: Theme.textMutedColor
@@ -150,8 +142,7 @@ TrophyDialog {
                             Label {
                                 objectName: "gameLibraryInspectorEntryName"
                                 Layout.fillWidth: true
-                                text: entry.modelData.kind === "entry"
-                                    ? (entry.modelData.title || "") : ""
+                                text: entry.modelData.kind === "entry" ? (entry.modelData.title || "") : ""
                                 color: Theme.textColor
                                 font.pixelSize: Theme.fontSizeNormal
                                 font.weight: Font.Medium
@@ -159,8 +150,7 @@ TrophyDialog {
                             }
                             Label {
                                 objectName: "gameLibraryInspectorEntrySource"
-                                text: entry.modelData.kind === "entry"
-                                    ? (entry.modelData.source || "") : ""
+                                text: entry.modelData.kind === "entry" ? (entry.modelData.source || "") : ""
                                 color: Theme.textMutedColor
                                 font.pixelSize: Theme.fontSizeSmall
                                 elide: Text.ElideRight
@@ -168,8 +158,7 @@ TrophyDialog {
                         }
 
                         Repeater {
-                            model: entry.modelData.kind === "entry"
-                                ? entry.modelData.fields : []
+                            model: entry.modelData.kind === "entry" ? entry.modelData.fields : []
                             delegate: RowLayout {
                                 id: fieldRow
                                 required property var modelData
@@ -206,7 +195,9 @@ TrophyDialog {
             objectName: "gameLibraryInspectorActions"
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             TrophyButton {
                 objectName: "closeGameLibraryInspector"
                 text: qsTr("Close")

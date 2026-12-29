@@ -12,9 +12,11 @@ Item {
     property alias searchResults: resultsModel
     property alias dropdown: dropdown
     signal searchTextChanged(string text)
-    signal searchAccepted()
+    signal searchAccepted
 
-    ListModel { id: resultsModel }
+    ListModel {
+        id: resultsModel
+    }
 
     implicitWidth: 300
     implicitHeight: 40
@@ -54,8 +56,8 @@ Item {
 
         anchors.fill: parent
         onTextChanged: {
-            root.searchTextChanged(textField.text)
-            resultsList.currentIndex = 0
+            root.searchTextChanged(textField.text);
+            resultsList.currentIndex = 0;
         }
         onAccepted: {
             if (dropdown.visible && resultsList.currentIndex !== -1) {
@@ -72,7 +74,7 @@ Item {
             }
         }
 
-        Keys.onPressed: function(event) {
+        Keys.onPressed: function (event) {
             if (dropdown.visible) {
                 if (event.key === Qt.Key_Down) {
                     resultsList.currentIndex = Math.min(resultsList.currentIndex + 1, resultsModel.count - 1);
@@ -94,7 +96,7 @@ Item {
         anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
         source: "qrc:/icons/search.svg"
-        
+
         width: 16
         height: 16
         opacity: 0.6
@@ -180,11 +182,8 @@ Item {
                                 color: Theme.textSecondaryColor
                                 elide: Text.ElideRight
                             }
-
                         }
-
                     }
-
                 }
 
                 MouseArea {
@@ -201,14 +200,9 @@ Item {
                         });
                     }
                 }
-
             }
 
             ScrollBar.vertical: TrophyScrollBar {}
-
         }
-
     }
-
-
 }

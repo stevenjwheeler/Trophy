@@ -3,6 +3,12 @@ find_package(GTest REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
 include(GoogleTest)
+
+if(TARGET Qt6::qmltestrunner)
+    add_test(NAME DisclosureCompatibility COMMAND Qt6::qmltestrunner
+        -platform offscreen -input ${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_DisclosureCompatibility.qml)
+endif()
+
 add_executable(test_DmaBufTroubleshooter test_DmaBufTroubleshooter.cpp)
 target_include_directories(test_DmaBufTroubleshooter PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(test_DmaBufTroubleshooter PRIVATE
@@ -525,6 +531,26 @@ gtest_discover_tests(test_PipeWireBufferLease)
 target_include_directories(test_WaylandPortalCapture PRIVATE ${TEST_INCLUDE_DIRS})
 target_link_libraries(test_WaylandPortalCapture PRIVATE test_RecordingBackend Qt6::DBus Qt6::Test PkgConfig::PIPEWIRE)
 find_program(TROPHY_DBUS_RUN_SESSION dbus-run-session)
+if(TROPHY_DBUS_RUN_SESSION)
+    add_executable(test_ApplicationKeyboard test_ApplicationKeyboard.cpp)
+    target_include_directories(test_ApplicationKeyboard PRIVATE ${TEST_INCLUDE_DIRS})
+    target_link_libraries(test_ApplicationKeyboard PRIVATE Trophy GTest::GTest Qt6::Quick
+        Qt6::Test Qt6::Widgets)
+    foreach(case PlayerShortcutsFollowTheOverlayAndRespectControlFocus
+        RecordingsUseOneTabStopAndNavigateBothLayouts
+        SettingsTraversalFollowsVisualSectionsAndReverses
+        GamesRowsAndProcessPickerHaveKeyboardNavigation
+        InfoPageActionsAreReachableAndScrolledIntoView
+        ArrowKeysMoveKeyboardFocusBetweenButtons
+        SetupWizardKeepsKeyboardFocusAboveTheDashboard)
+        add_test(NAME ApplicationKeyboardTest.${case}
+            COMMAND "${TROPHY_DBUS_RUN_SESSION}"
+            "--config-file=${CMAKE_CURRENT_SOURCE_DIR}/private-session-bus.conf" --
+            $<TARGET_FILE:test_ApplicationKeyboard> "--gtest_filter=ApplicationKeyboardTest.${case}")
+        set_tests_properties(ApplicationKeyboardTest.${case} PROPERTIES
+            TIMEOUT 60 SKIP_REGULAR_EXPRESSION "\\[  SKIPPED \\]")
+    endforeach()
+endif()
 if(TROPHY_DBUS_RUN_SESSION AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.29)
     # Construction subscribes to the session bus, so run on a private bus
     # rather than the developer's (or none, in CI without a session bus).

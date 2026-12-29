@@ -1,4 +1,5 @@
 /* Real PlayerPage engine load with controlled probe delivery, no media I/O. */
+#include <QAccessible>
 #include <QColor>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -6,6 +7,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QJSValue>
+#include <QKeyEvent>
 #include <QProcess>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -30,10 +32,13 @@ class PlayerWaveformFake : public QObject {
     Q_OBJECT
 public:
     int requests = 0;
+    int peakRequests = 0;
     Q_INVOKABLE void requestAudioTrackCount(const QString &, int) {
         ++requests;
     }
-    Q_INVOKABLE void requestPeaks(const QString &, int) {}
+    Q_INVOKABLE void requestPeaks(const QString &, int) {
+        ++peakRequests;
+    }
     Q_INVOKABLE QString trackLabel(int, int) const {
         return "Audio";
     }
@@ -289,14 +294,18 @@ TEST_F(PlayerProbeTest, BackgroundRecoveryReloadsOnlyCurrentFileAndPreservesUser
     page->setProperty("trackVolumes", QVariantMap{{"1", 0.35}});
     page->setProperty("playbackRate", 1.5);
     const int oldStripRequests = filmstrip.requests;
+    const int oldPeakRequests = waveform.peakRequests;
     emit library.recordingRecovered("/fake/other.mkv");
     EXPECT_TRUE(page->property("recoveryReloadPath").toString().isEmpty());
+    EXPECT_EQ(filmstrip.requests, oldStripRequests);
+    EXPECT_EQ(waveform.peakRequests, oldPeakRequests);
     emit library.recordingRecovered("/fake/recovered.mkv");
     EXPECT_EQ(page->property("recoveryReloadPath").toString(), "/fake/recovered.mkv");
     EXPECT_TRUE(page->property("recoveryReloading").toBool());
     QCoreApplication::processEvents();
     EXPECT_FALSE(page->property("recoveryReloading").toBool());
-    EXPECT_GT(filmstrip.requests, oldStripRequests);
+    EXPECT_EQ(filmstrip.requests, oldStripRequests + 1);
+    EXPECT_EQ(waveform.peakRequests, oldPeakRequests + 3);
     EXPECT_EQ(count(), 3);
     EXPECT_DOUBLE_EQ(page->property("playbackRate").toDouble(), 1.5);
     QVariant gains;
@@ -563,6 +572,153 @@ TEST_F(PlayerProbeTest, SeekAfterEndResumesButPausedSeekStaysPaused) {
     QTest::qWait(150);
     EXPECT_FALSE(video->property("playing").toBool());
     close();
+}
+
+TEST_F(PlayerProbeTest, TimelineKeyboardAndPointerSharePlaybackAndClipBounds) {
+    const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+    if (ffmpeg.isEmpty())
+        GTEST_SKIP() << "ffmpeg fixture tool unavailable";
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.filePath("timeline.mkv");
+    QProcess generate;
+    generate.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=15",
+                            "-t", "16", "-c:v", "mpeg4", path});
+    ASSERT_TRUE(generate.waitForFinished(15000));
+    ASSERT_EQ(generate.exitCode(), 0) << generate.readAllStandardError().toStdString();
+
+    window.resize(1024, 720);
+    window.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&window));
+    auto *timeline = findVisual(page.get(), "playerTimelinePosition");
+    auto *start = findVisual(page.get(), "playerTimelineClipStart");
+    auto *end = findVisual(page.get(), "playerTimelineClipEnd");
+    ASSERT_NE(timeline, nullptr);
+    ASSERT_NE(start, nullptr);
+    ASSERT_NE(end, nullptr);
+    EXPECT_FALSE(timeline->isEnabled());
+    EXPECT_FALSE(start->isVisible());
+    EXPECT_FALSE(end->isVisible());
+    library.realMedia = true;
+    open(path);
+    emit waveform.audioTrackCountReady(path, requestId(), 0);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return page->property("playDuration").toInt() == 16000; }));
+    ASSERT_TRUE(QMetaObject::invokeMethod(page.get(), "pauseAll"));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !page->property("playRunning").toBool(); }));
+    ASSERT_TRUE(QMetaObject::invokeMethod(page.get(), "seekAll", Q_ARG(QVariant, QVariant(3000))));
+    auto position = [&] { return page->property("playPosition").toInt(); };
+    ASSERT_TRUE(QTest::qWaitFor([&] { return position() == 3000; }));
+    auto *positionAccess = QAccessible::queryAccessibleInterface(timeline);
+    ASSERT_NE(positionAccess, nullptr);
+    EXPECT_EQ(positionAccess->role(), QAccessible::Slider);
+    EXPECT_EQ(positionAccess->text(QAccessible::Name), "Playback position");
+    auto *range = positionAccess->valueInterface();
+    ASSERT_NE(range, nullptr);
+    EXPECT_DOUBLE_EQ(range->currentValue().toDouble(), 3);
+    EXPECT_DOUBLE_EQ(range->maximumValue().toDouble(), 16);
+    EXPECT_DOUBLE_EQ(range->minimumStepSize().toDouble(), 1);
+    const int strips = filmstrip.requests;
+    auto *video = page->findChild<QObject *>("playerVideo");
+    ASSERT_NE(video, nullptr);
+    QSignalSpy seeks(video, SIGNAL(positionChanged()));
+    ASSERT_TRUE(seeks.isValid());
+    timeline->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Right);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return position() == 4000; }));
+    EXPECT_EQ(seeks.size(), 1);
+    QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier, QString(), true);
+    QCoreApplication::sendEvent(&window, &repeat);
+    QTest::keyClick(&window, Qt::Key_Right, Qt::ControlModifier);
+    EXPECT_EQ(position(), 4000);
+    EXPECT_EQ(seeks.size(), 1);
+    QTest::keyClick(&window, Qt::Key_PageUp);
+    EXPECT_EQ(position(), 14000);
+    QTest::keyClick(&window, Qt::Key_End);
+    EXPECT_EQ(position(), 16000);
+    QTest::keyClick(&window, Qt::Key_Home);
+    EXPECT_EQ(position(), 0);
+    ASSERT_TRUE(QMetaObject::invokeMethod(page.get(), "pauseAll"));
+    range->setCurrentValue(2.0);
+    EXPECT_EQ(position(), 2000);
+    EXPECT_DOUBLE_EQ(range->currentValue().toDouble(), 2);
+
+    ASSERT_TRUE(QMetaObject::invokeMethod(page.get(), "toggleClipMode"));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return start->isVisible() && end->isVisible(); }));
+    QTest::keyClick(&window, Qt::Key_Tab);
+    EXPECT_TRUE(start->hasActiveFocus());
+    auto *startAccess = QAccessible::queryAccessibleInterface(start);
+    auto *endAccess = QAccessible::queryAccessibleInterface(end);
+    ASSERT_NE(startAccess, nullptr);
+    ASSERT_NE(endAccess, nullptr);
+    EXPECT_EQ(startAccess->role(), QAccessible::Slider);
+    EXPECT_EQ(startAccess->text(QAccessible::Name), "Clip start");
+    EXPECT_EQ(endAccess->text(QAccessible::Name), "Clip end");
+    auto *startValue = startAccess->valueInterface();
+    auto *endValue = endAccess->valueInterface();
+    ASSERT_NE(startValue, nullptr);
+    ASSERT_NE(endValue, nullptr);
+    QSignalSpy edits(page.get(), SIGNAL(clipStartMsChanged()));
+    QTest::keyClick(&window, Qt::Key_Right);
+    EXPECT_DOUBLE_EQ(startValue->currentValue().toDouble(), 0.1);
+    EXPECT_EQ(edits.size(), 1);
+    QTest::keyClick(&window, Qt::Key_PageUp);
+    EXPECT_DOUBLE_EQ(startValue->currentValue().toDouble(), 1.1);
+    ASSERT_NE(startAccess->actionInterface(), nullptr);
+    startAccess->actionInterface()->doAction(QAccessibleActionInterface::increaseAction());
+    EXPECT_DOUBLE_EQ(startValue->currentValue().toDouble(), 1.2);
+    QTest::keyClick(&window, Qt::Key_End);
+    EXPECT_DOUBLE_EQ(startValue->currentValue().toDouble(), 15.5);
+    QTest::keyClick(&window, Qt::Key_Tab);
+    EXPECT_TRUE(end->hasActiveFocus());
+    QTest::keyClick(&window, Qt::Key_Home);
+    QTest::keyClick(&window, Qt::Key_Left);
+    EXPECT_DOUBLE_EQ(endValue->minimumValue().toDouble(), 16);
+    EXPECT_DOUBLE_EQ(endValue->currentValue().toDouble(), 16);
+    EXPECT_EQ(position(), 2000);
+
+    // Pointer scrubbing and handle dragging still belong to the original mouse areas.
+    startValue->setCurrentValue(4.0);
+    EXPECT_DOUBLE_EQ(startValue->currentValue().toDouble(), 4);
+    const auto grab = start->mapToScene(QPointF(start->width() / 2, start->height() / 2)).toPoint();
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, grab);
+    QTest::mouseMove(&window, grab + QPoint(timeline->width() / 4, 0));
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier,
+                        grab + QPoint(timeline->width() / 4, 0));
+    EXPECT_NEAR(startValue->currentValue().toDouble(), 8, 0.1);
+    const auto point = timeline->mapToScene(QPointF(timeline->width() / 4, timeline->height() / 2));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+    EXPECT_NEAR(position(), 4000, 100);
+    EXPECT_EQ(filmstrip.requests, strips);
+    timeline->forceActiveFocus(Qt::TabFocusReason);
+    page->setProperty("playerFullscreen", true);
+    QTest::keyClick(&window, Qt::Key_Escape);
+    EXPECT_FALSE(page->property("playerFullscreen").toBool());
+    EXPECT_TRUE(page->isVisible());
+    QTest::keyClick(&window, Qt::Key_Escape);
+    EXPECT_FALSE(page->isVisible());
+
+    const QString shortPath = dir.filePath("short.mkv");
+    generate.start(ffmpeg, {"-v", "error", "-i", path, "-t", "0.3", "-c", "copy", shortPath});
+    ASSERT_TRUE(generate.waitForFinished(15000));
+    ASSERT_EQ(generate.exitCode(), 0) << generate.readAllStandardError().toStdString();
+    page->setVisible(true);
+    open(shortPath);
+    EXPECT_FALSE(timeline->isEnabled());
+    ASSERT_TRUE(QMetaObject::invokeMethod(page.get(), "toggleClipMode"));
+    emit waveform.audioTrackCountReady(shortPath, requestId(), 0);
+    ASSERT_TRUE(QTest::qWaitFor([&] {
+        const int duration = page->property("playDuration").toInt();
+        return timeline->isEnabled() && duration > 0 && duration < 500 && start->isVisible();
+    }));
+    const int shortDuration = page->property("playDuration").toInt();
+    ASSERT_GT(shortDuration, 0);
+    ASSERT_LT(shortDuration, 500);
+    start->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_End);
+    end->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Home);
+    EXPECT_EQ(page->property("clipStartMs").toInt(), 0);
+    EXPECT_EQ(page->property("clipEndMs").toInt(), shortDuration);
 }
 
 TEST_F(PlayerProbeTest, RecoveredOpenMediaGainsASeekableTimelineWithoutLosingPauseState) {

@@ -35,8 +35,7 @@ Row {
                 radius: width / 2
                 color: "transparent"
                 border.width: swatch.selected || swatch.activeFocus ? 2 : 1
-                border.color: swatch.selected || swatch.activeFocus ? Theme.textColor
-                             : swatch.hovered ? Theme.textSecondaryColor : "transparent"
+                border.color: swatch.selected || swatch.activeFocus ? Theme.textColor : swatch.hovered ? Theme.textSecondaryColor : "transparent"
 
                 Rectangle {
                     anchors.centerIn: parent

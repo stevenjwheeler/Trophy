@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QDataStream>
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -14,12 +15,14 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QThreadPool>
 
 #include <gtest/gtest.h>
 
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 
@@ -27,6 +30,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 }
 
+#include "library/RecordingSidecars.h"
 #include "library/WaveformCache.h"
 
 using namespace TrophyBackend;
@@ -331,7 +335,7 @@ TEST_F(WaveformCacheTest, LegacyNormalizedCacheIsRegenerated) {
                               "-c:a", "pcm_f32le"});
     if (path.isEmpty())
         GTEST_SKIP() << "ffmpeg unavailable or render failed";
-    for (quint32 legacyVersion : {1u, 2u, 3u}) {
+    for (quint32 legacyVersion : {1u, 2u, 3u, 4u}) {
         SCOPED_TRACE(legacyVersion);
         const QString sidecar = tempDir.path() + "/.thumbnails/legacy.peaks";
         ASSERT_TRUE(QDir().mkpath(QFileInfo(sidecar).absolutePath()));
@@ -362,7 +366,7 @@ TEST_F(WaveformCacheTest, LegacyNormalizedCacheIsRegenerated) {
         quint32 magic = 0, version = 0;
         updated >> magic >> version;
         EXPECT_EQ(magic, 0x54504b31u);
-        EXPECT_EQ(version, 4u);
+        EXPECT_EQ(version, RecordingSidecars::peaksVersion);
     }
 }
 
@@ -501,7 +505,6 @@ TEST_F(WaveformCacheTest, BoundedMalformedPeakCacheCorpusRegeneratesFinitePeaks)
         GTEST_SKIP() << "ffmpeg unavailable or render failed";
     const QString sidecar = tempDir.path() + "/.thumbnails/malformed-cache.peaks";
     ASSERT_TRUE(QDir().mkpath(QFileInfo(sidecar).absolutePath()));
-    const QFileInfo source(path);
     const QList<float> invalid = {std::numeric_limits<float>::quiet_NaN(),
                                   std::numeric_limits<float>::infinity(), -0.5f, 2.0f};
     WaveformCache cache;
@@ -512,9 +515,8 @@ TEST_F(WaveformCacheTest, BoundedMalformedPeakCacheCorpusRegeneratesFinitePeaks)
         data.setVersion(QDataStream::Qt_6_0);
         data.setFloatingPointPrecision(QDataStream::SinglePrecision);
         const qint32 count = variant == 0 ? 0 : variant == 1 ? -1 : variant == 2 ? 33 : 1;
-        data << quint32(0x54504b31) << quint32(3) << source.size()
-             << source.lastModified().toSecsSinceEpoch() << count
-             << qint32(WaveformCache::kBuckets);
+        data << RecordingSidecars::peaksMagic << RecordingSidecars::peaksVersion
+             << mediaFingerprint(path) << count << qint32(WaveformCache::kBuckets);
         for (int b = 0; b < WaveformCache::kBuckets; ++b)
             data << ((variant >= 6 && b == 0) ? invalid[variant - 6] : 0.25f);
         if (variant >= 3 && variant <= 5)
@@ -772,4 +774,159 @@ TEST_F(WaveformCacheTest, NonEofReadFailureSettlesAllTracksWithoutDrainOrCache) 
     retry.requestPeaks(path, 0);
     ASSERT_TRUE(spy.wait(10000));
     EXPECT_EQ(spy.first()[2].toList().size(), WaveformCache::kBuckets);
+}
+
+TEST_F(WaveformCacheTest, ChangedMediaCannotPublishOrDeliverStalePeaks) {
+    const QString path =
+        render("changing.mkv", {"-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=1",
+                                "-c:a", "pcm_f32le"});
+    const QString replacement =
+        render("replacement.mkv", {"-f", "lavfi", "-i", "aevalsrc=0.05*sin(2*PI*440*t):s=48000:d=1",
+                                   "-c:a", "pcm_f32le"});
+    if (path.isEmpty() || replacement.isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable or render failed";
+    const auto timestamp = QDateTime::fromString("2023-11-14T22:13:20Z", Qt::ISODate);
+    for (const QString &fixture : {path, replacement}) {
+        QFile file(fixture);
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(file.setFileTime(timestamp, QFileDevice::FileModificationTime));
+    }
+    const auto original = mediaFingerprint(path);
+    const auto next = mediaFingerprint(replacement);
+    ASSERT_EQ(original.size, next.size);
+    ASSERT_EQ(original.mtimeSeconds, next.mtimeSeconds);
+    ASSERT_EQ(original.mtimeNanoseconds, next.mtimeNanoseconds);
+    qint64 sampleCount = 0;
+    const QVariantList expected = reference(replacement, 0, &sampleCount);
+    ASSERT_EQ(expected.size(), WaveformCache::kBuckets);
+    ASSERT_NEAR(listMax(expected), 0.5, 0.00001);
+    EXPECT_GT(listMax(reference(path, 0, &sampleCount)), 0.99);
+
+    WaveformCache cache;
+    QSignalSpy spy(&cache, &WaveformCache::peaksReady);
+    WaveformCacheTestPeer::overrideRead(cache, [path, replacement](int result, qint64 reads) {
+        if (reads == 1 && QFileInfo::exists(replacement))
+            ::rename(QFile::encodeName(replacement).constData(),
+                     QFile::encodeName(path).constData());
+        return result;
+    });
+    cache.requestPeaks(path, 0);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !spy.isEmpty(); }, 15000));
+    ASSERT_EQ(spy.size(), 1);
+    EXPECT_TRUE(mediaFingerprint(path).sameFileAndMtime(next));
+    const QVariantList actual = spy.first().at(2).toList();
+    const double actualMax = listMax(actual);
+    const double expectedMax = listMax(expected);
+    EXPECT_NEAR(actualMax, expectedMax, 0.00001);
+    EXPECT_EQ(actual.size(), expected.size());
+
+    // Once the replacement has settled, an unchanged recording is still a
+    // cache hit rather than another decode job.
+    ASSERT_TRUE(QThreadPool::globalInstance()->waitForDone(15000));
+    QCoreApplication::processEvents();
+    WaveformCache reopened;
+    std::atomic<int> jobs = 0;
+    WaveformCacheTestPeer::observe(reopened, [&](const auto &) { ++jobs; });
+    QSignalSpy cached(&reopened, &WaveformCache::peaksReady);
+    reopened.requestPeaks(path, 0);
+    ASSERT_TRUE(cached.wait(10000));
+    EXPECT_EQ(cached.first().at(2).toList(), actual);
+    EXPECT_EQ(jobs.load(), 0);
+}
+
+TEST_F(WaveformCacheTest, QueuedCacheHitRejectsInPlaceRewriteWithPreservedMtime) {
+    if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable";
+    const QString path =
+        render("queued-peaks.mkv", {"-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=1",
+                                    "-c:a", "pcm_f32le"});
+    const QString replacement = render(
+        "queued-replacement.mkv",
+        {"-f", "lavfi", "-i", "aevalsrc=0.05*sin(2*PI*440*t):s=48000:d=1", "-c:a", "pcm_f32le"});
+    ASSERT_FALSE(path.isEmpty());
+    ASSERT_FALSE(replacement.isEmpty());
+    const auto timestamp = QDateTime::fromString("2023-11-14T22:13:20Z", Qt::ISODate);
+    {
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(file.setFileTime(timestamp, QFileDevice::FileModificationTime));
+    }
+    const auto original = mediaFingerprint(path);
+    WaveformCache cache;
+    QSignalSpy spy(&cache, &WaveformCache::peaksReady);
+    cache.requestPeaks(path, 0);
+    ASSERT_TRUE(spy.wait(10000));
+    ASSERT_GT(listMax(spy.first().at(2).toList()), 0.99);
+    ASSERT_TRUE(QFileInfo::exists(tempDir.filePath(".thumbnails/queued-peaks.peaks")));
+    spy.clear();
+
+    cache.requestPeaks(path, 0); // Queues the cached loud waveform.
+    QFile source(replacement);
+    ASSERT_TRUE(source.open(QIODevice::ReadOnly));
+    const auto bytes = source.readAll();
+    ASSERT_EQ(bytes.size(), original.size);
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+    ASSERT_EQ(file.write(bytes), bytes.size());
+    ASSERT_TRUE(file.flush());
+    ASSERT_TRUE(file.setFileTime(timestamp, QFileDevice::FileModificationTime));
+    file.close();
+    EXPECT_TRUE(mediaFingerprint(path).sameFileAndMtime(original));
+    EXPECT_NE(mediaFingerprint(path), original);
+
+    ASSERT_TRUE(spy.wait(10000));
+    ASSERT_EQ(spy.size(), 1);
+    const auto peaks = spy.first().at(2).toList();
+    EXPECT_EQ(peaks.size(), WaveformCache::kBuckets);
+    EXPECT_NEAR(listMax(peaks), 0.5, 0.00001);
+}
+
+TEST_F(WaveformCacheTest, DeletedMediaCannotDeliverStalePeaks) {
+    const QString path = renderTone("deleted-in-flight.mkv");
+    if (path.isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable or render failed";
+    WaveformCache cache;
+    QSignalSpy spy(&cache, &WaveformCache::peaksReady);
+    WaveformCacheTestPeer::overrideRead(cache, [path](int result, qint64 reads) {
+        if (reads == 1)
+            QFile::remove(path);
+        return result;
+    });
+    cache.requestPeaks(path, 0);
+    ASSERT_TRUE(spy.wait(10000));
+    ASSERT_EQ(spy.size(), 1);
+    EXPECT_TRUE(spy.last().at(2).toList().isEmpty());
+    EXPECT_FALSE(QFileInfo::exists(path));
+    EXPECT_TRUE(QDir(tempDir.filePath(".thumbnails")).entryList(QDir::Files).isEmpty());
+}
+
+TEST_F(WaveformCacheTest, RenameAndDeleteReuseExistingSidecarLifecycle) {
+    const QString oldPath = renderTone("old-name.mkv");
+    if (oldPath.isEmpty())
+        GTEST_SKIP() << "ffmpeg unavailable or render failed";
+    WaveformCache cache;
+    QSignalSpy initial(&cache, &WaveformCache::peaksReady);
+    cache.requestPeaks(oldPath, 0);
+    ASSERT_TRUE(initial.wait(10000));
+    const QVariantList peaks = initial.first().at(2).toList();
+    const QString newPath = tempDir.path() + "/new-name.mkv";
+    const auto before = mediaFingerprint(oldPath);
+    ASSERT_TRUE(QFile::rename(oldPath, newPath));
+    RecordingSidecars::renameForVideo(oldPath, newPath, before);
+    const QString newSidecar = tempDir.path() + "/.thumbnails/new-name.peaks";
+    EXPECT_TRUE(QFile::exists(newSidecar));
+    EXPECT_FALSE(QFile::exists(tempDir.path() + "/.thumbnails/old-name.peaks"));
+
+    WaveformCache reopened;
+    std::atomic<int> jobs = 0;
+    WaveformCacheTestPeer::observe(reopened, [&](const auto &) { ++jobs; });
+    QSignalSpy cached(&reopened, &WaveformCache::peaksReady);
+    reopened.requestPeaks(newPath, 0);
+    ASSERT_TRUE(cached.wait(10000));
+    EXPECT_EQ(cached.first().at(2).toList(), peaks);
+    EXPECT_EQ(jobs.load(), 0);
+
+    ASSERT_TRUE(QFile::remove(newPath));
+    RecordingSidecars::removeForVideo(newPath);
+    EXPECT_FALSE(QFile::exists(newSidecar));
 }

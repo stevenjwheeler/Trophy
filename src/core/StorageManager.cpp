@@ -680,6 +680,7 @@ QString StorageManager::renameRecording(const QString &filePath, const QString &
         qWarning() << "Cannot move recording protection/bookmarks:" << oldAbsolute;
         return {};
     }
+    const auto sourceFingerprint = mediaFingerprint(oldAbsolute);
     if (!QFile::rename(oldAbsolute, newAbsolute)) {
         RecordingAnnotations::remove(newAbsolute);
         qWarning() << "Failed to rename recording:" << oldAbsolute << "->" << newAbsolute;
@@ -687,7 +688,7 @@ QString StorageManager::renameRecording(const QString &filePath, const QString &
     }
 
     RecordingAnnotations::remove(oldAbsolute);
-    RecordingSidecars::renameForVideo(oldAbsolute, newAbsolute);
+    RecordingSidecars::renameForVideo(oldAbsolute, newAbsolute, sourceFingerprint);
 
     qDebug() << "Renamed recording:" << oldAbsolute << "->" << newAbsolute;
     emit recordingRenamed(oldAbsolute, newAbsolute);

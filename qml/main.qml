@@ -8,6 +8,7 @@
 import TrophyBackend
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import QtQuick.Window
 
@@ -41,6 +42,7 @@ ApplicationWindow {
 
     // --- QML-DEFINED PROPERTIES ---
     property int currentPage: 0
+    property Item playerReturnFocus: null
     readonly property bool hoverPreviewsAllowed: window.active && !playerPage.visible
     property bool skipDeleteConfirmation: false
     property var selectedRecordings: []
@@ -75,14 +77,14 @@ ApplicationWindow {
         // (its own keybinding): keep the player's flag in
         // sync so the header and tracks come back.
         if (window.visibility !== Window.FullScreen && playerPage.playerFullscreen)
-            playerPage.playerFullscreen = false
+            playerPage.playerFullscreen = false;
     }
 
     onCurrentPageChanged: {
         // Other navigation paths (global search results)
         // also close the overlay player.
         if (playerPage.visible)
-            playerPage.close()
+            playerPage.close();
     }
 
     function toggleSelection(filePath) {
@@ -233,7 +235,8 @@ ApplicationWindow {
     }
 
     function openFolder(path) {
-        if (!path) return;
+        if (!path)
+            return;
 
         Qt.openUrlExternally(recordingLibrary.localFileUrl(path));
     }
@@ -243,6 +246,8 @@ ApplicationWindow {
     function openPlayer(filePath) {
         if (!filePath)
             return;
+        if (!playerPage.visible)
+            window.playerReturnFocus = window.activeFocusItem;
         var title = filePath;
         var dateStr = "";
         if (window.recordingLibrary) {
@@ -317,17 +322,22 @@ ApplicationWindow {
             var dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
             var monthNames = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
-            if (query === "today" && d >= today) return true;
-            if (query === "yesterday" && d >= yesterday && d < today) return true;
-            if (dayNames[d.getDay()] === query) return true;
-            if (monthNames[d.getMonth()].includes(query)) return true;
-            
+            if (query === "today" && d >= today)
+                return true;
+            if (query === "yesterday" && d >= yesterday && d < today)
+                return true;
+            if (dayNames[d.getDay()] === query)
+                return true;
+            if (monthNames[d.getMonth()].includes(query))
+                return true;
+
             // Format: 2024-05-03 or 03/05/2024 etc.
             var dateStr = d.toLocaleDateString().toLowerCase();
             var timeStr = d.toLocaleTimeString().toLowerCase();
             var isoStr = d.toISOString().toLowerCase(); // e.g. 2026-05-03T14:10...
 
-            if (dateStr.includes(query) || timeStr.includes(query) || isoStr.includes(query)) return true;
+            if (dateStr.includes(query) || timeStr.includes(query) || isoStr.includes(query))
+                return true;
 
             return false;
         }
@@ -336,14 +346,13 @@ ApplicationWindow {
         if (recordingLibrary) {
             for (let i = 0; i < recordingLibrary.count; i++) {
                 const clip = recordingLibrary.get(i);
-                if (!clip) continue;
+                if (!clip)
+                    continue;
 
                 const gameName = (clip.gameName || "").toLowerCase();
                 const fileName = (clip.fileName || "").toLowerCase();
-                
-                const match = gameName.includes(lowerQuery) ||
-                            fileName.includes(lowerQuery) ||
-                            matchesDate(clip.date, lowerQuery);
+
+                const match = gameName.includes(lowerQuery) || fileName.includes(lowerQuery) || matchesDate(clip.date, lowerQuery);
 
                 if (match) {
                     globalSearchBox.searchResults.append({
@@ -358,29 +367,99 @@ ApplicationWindow {
 
         // Search settings (names must match SettingsPage sections)
         var settings = [
-            { name: "Video Recording", section: "Video Recording", keywords: ["video", "encoder", "auto", "av1", "nvenc", "vaapi", "h264", "hevc", "x264", "quality", "bitrate", "fps", "frame", "resolution", "720p", "1080p", "1440p", "4k", "preset", "container", "mkv", "mp4", "zero-copy", "dma-buf"] },
-            { name: "Audio Recording", section: "Audio Recording", keywords: ["audio", "sound", "microphone", "mic", "voice", "chat", "tracks", "single track", "separate tracks", "desktop mode", "game mode", "system audio", "device", "input", "output"] },
-            { name: "Background Clips", section: "Background Clips", keywords: ["background clips", "clip buffer", "clip cache", "instant clips", "replay", "buffer", "cache folder", "second clip length", "long clip"] },
-            { name: "Game Detection & Libraries", section: "Game Detection & Libraries", keywords: ["detection", "detect", "auto-detect", "auto-record", "auto", "record", "launch", "game", "libraries"] },
-            { name: "Game Libraries", section: "Game Libraries", keywords: ["launcher", "steam", "heroic", "legendary", "nile", "lutris", "faugus", "itch", "itch.io", "library", "metadata", "rescan"] },
-            { name: "Keyboard Shortcuts", section: "Keyboard Shortcuts", keywords: ["shortcut", "shortcuts", "global", "hotkey", "keys", "keybind", "record key", "clip key", "save clip", "configure", "bind", "remap"] },
-            { name: "Storage Management", section: "Storage Management", keywords: ["storage", "path", "folder", "recordings folder", "limit", "cleanup", "auto-cleanup", "size", "delete", "usage", "library", "unlimited"] },
-            { name: "System Tray", section: "System Tray", keywords: ["tray", "system tray", "minimize", "close", "start minimized", "login", "autostart", "background"] },
-            { name: "Notifications", section: "Notifications", keywords: ["notification", "notices", "alerts", "popup", "clips", "notify", "recording notices", "clip notices", "storage notices", "sound", "chime", "ping", "test", "update", "updates", "automatic checks"] },
-            { name: "Discord Rich Presence", section: "Discord Rich Presence", keywords: ["discord", "rich presence", "activity", "profile", "privacy", "game names", "idle"] },
-            { name: "Customization", section: "Customization", keywords: ["theme", "appearance", "customization", "color", "accent", "default", "original", "navy", "dark", "charcoal", "amoled", "black", "rose", "blue", "purple", "teal", "orange", "cyan", "pink"] },
-            { name: "Storage and Output Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "storage", "output", "disk", "space", "free space", "recording folder", "permissions", "writable", "write test", "limit", "cleanup", "finalize", "test"] },
-            { name: "Audio Routing Troubleshooter", section: "Troubleshooters", keywords: ["audio routing", "sound", "microphone", "voice chat", "pipewire", "muted", "silent", "desktop fallback"] },
-            { name: "Capture and Permissions Troubleshooter", section: "Troubleshooters", keywords: ["capture", "permissions", "wayland", "portal", "screen sharing", "window sharing", "picker"] },
-            { name: "Encoder Health Troubleshooter", section: "Troubleshooters", keywords: ["encoder", "encoding", "fps", "drops", "gpu", "nvenc", "vaapi", "x264", "timing"] },
-            { name: "DMA-BUF Tester", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "diagnostics", "dma-buf", "dmabuf", "zero-copy", "single-plane", "multi-plane", "gpu", "capture", "test"] },
-            { name: "Game Library Inspector", section: "Troubleshooters", keywords: ["troubleshooter", "troubleshooters", "internal library", "game library", "library contents", "launcher", "steam", "heroic", "legendary", "nile", "lutris", "faugus", "itch", "detected games", "metadata", "diagnostics"] }
+            {
+                name: "Video Recording",
+                section: "Video Recording",
+                keywords: ["video", "encoder", "auto", "av1", "nvenc", "vaapi", "h264", "hevc", "x264", "quality", "bitrate", "fps", "frame", "resolution", "720p", "1080p", "1440p", "4k", "preset", "container", "mkv", "mp4", "zero-copy", "dma-buf"]
+            },
+            {
+                name: "Audio Recording",
+                section: "Audio Recording",
+                keywords: ["audio", "sound", "microphone", "mic", "voice", "chat", "tracks", "single track", "separate tracks", "desktop mode", "game mode", "system audio", "device", "input", "output"]
+            },
+            {
+                name: "Background Clips",
+                section: "Background Clips",
+                keywords: ["background clips", "clip buffer", "clip cache", "instant clips", "replay", "buffer", "cache folder", "second clip length", "long clip"]
+            },
+            {
+                name: "Game Detection & Libraries",
+                section: "Game Detection & Libraries",
+                keywords: ["detection", "detect", "auto-detect", "auto-record", "auto", "record", "launch", "game", "libraries"]
+            },
+            {
+                name: "Game Libraries",
+                section: "Game Libraries",
+                keywords: ["launcher", "steam", "heroic", "legendary", "nile", "lutris", "faugus", "itch", "itch.io", "library", "metadata", "rescan"]
+            },
+            {
+                name: "Keyboard Shortcuts",
+                section: "Keyboard Shortcuts",
+                keywords: ["shortcut", "shortcuts", "global", "hotkey", "keys", "keybind", "record key", "clip key", "save clip", "configure", "bind", "remap"]
+            },
+            {
+                name: "Storage Management",
+                section: "Storage Management",
+                keywords: ["storage", "path", "folder", "recordings folder", "limit", "cleanup", "auto-cleanup", "size", "delete", "usage", "library", "unlimited"]
+            },
+            {
+                name: "System Tray",
+                section: "System Tray",
+                keywords: ["tray", "system tray", "minimize", "close", "start minimized", "login", "autostart", "background"]
+            },
+            {
+                name: "Notifications",
+                section: "Notifications",
+                keywords: ["notification", "notices", "alerts", "popup", "clips", "notify", "recording notices", "clip notices", "storage notices", "sound", "chime", "ping", "test", "update", "updates", "automatic checks"]
+            },
+            {
+                name: "Discord Rich Presence",
+                section: "Discord Rich Presence",
+                keywords: ["discord", "rich presence", "activity", "profile", "privacy", "game names", "idle"]
+            },
+            {
+                name: "Customization",
+                section: "Customization",
+                keywords: ["theme", "appearance", "customization", "color", "accent", "default", "original", "navy", "dark", "charcoal", "amoled", "black", "rose", "blue", "purple", "teal", "orange", "cyan", "pink"]
+            },
+            {
+                name: "Storage and Output Tester",
+                section: "Troubleshooters",
+                keywords: ["troubleshooter", "troubleshooters", "diagnostics", "storage", "output", "disk", "space", "free space", "recording folder", "permissions", "writable", "write test", "limit", "cleanup", "finalize", "test"]
+            },
+            {
+                name: "Audio Routing Troubleshooter",
+                section: "Troubleshooters",
+                keywords: ["audio routing", "sound", "microphone", "voice chat", "pipewire", "muted", "silent", "desktop fallback"]
+            },
+            {
+                name: "Capture and Permissions Troubleshooter",
+                section: "Troubleshooters",
+                keywords: ["capture", "permissions", "wayland", "portal", "screen sharing", "window sharing", "picker"]
+            },
+            {
+                name: "Encoder Health Troubleshooter",
+                section: "Troubleshooters",
+                keywords: ["encoder", "encoding", "fps", "drops", "gpu", "nvenc", "vaapi", "x264", "timing"]
+            },
+            {
+                name: "DMA-BUF Tester",
+                section: "Troubleshooters",
+                keywords: ["troubleshooter", "troubleshooters", "diagnostics", "dma-buf", "dmabuf", "zero-copy", "single-plane", "multi-plane", "gpu", "capture", "test"]
+            },
+            {
+                name: "Game Library Inspector",
+                section: "Troubleshooters",
+                keywords: ["troubleshooter", "troubleshooters", "internal library", "game library", "library contents", "launcher", "steam", "heroic", "legendary", "nile", "lutris", "faugus", "itch", "detected games", "metadata", "diagnostics"]
+            }
         ];
 
         for (let j = 0; j < settings.length; j++) {
             const setting = settings[j];
-            const settingMatch = (setting.name || "").toLowerCase().includes(lowerQuery) ||
-                               (setting.keywords || []).some(k => { const kw = (k || "").toLowerCase(); return kw.includes(lowerQuery) || lowerQuery.includes(kw); });
+            const settingMatch = (setting.name || "").toLowerCase().includes(lowerQuery) || (setting.keywords || []).some(k => {
+                const kw = (k || "").toLowerCase();
+                return kw.includes(lowerQuery) || lowerQuery.includes(kw);
+            });
 
             if (settingMatch) {
                 globalSearchBox.searchResults.append({
@@ -405,7 +484,8 @@ ApplicationWindow {
     }
 
     function navigateToResult(result) {
-        if (!result) return;
+        if (!result)
+            return;
         if (result.type === "clip") {
             window.currentPage = 0; // Dashboard
             dashboardPage.scrollToRecording(result.targetIndex);
@@ -450,7 +530,7 @@ ApplicationWindow {
     title: qsTr("Trophy - Game recording and clipping for Linux")
     palette.window: "transparent"
 
-    onClosing: function(close) {
+    onClosing: function (close) {
         // Close-to-tray keeps Trophy (and any recording) running in the
         // background; otherwise confirm when recording, else just quit.
         if (window.app && window.app.minimizeToTray()) {
@@ -470,9 +550,60 @@ ApplicationWindow {
         }
     }
 
+    // Child controls get first chance to handle the key. Use the native Tab
+    // chain as the candidate set so hidden and disabled items stay excluded.
+    function moveKeyboardFocus(scope, event) {
+        if (event.modifiers !== Qt.NoModifier)
+            return;
+        const horizontal = event.key === Qt.Key_Left || event.key === Qt.Key_Right;
+        if (!horizontal && event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
+            return;
+
+        const focused = window.activeFocusItem as T.Control;
+        if (!focused || !focused.visualFocus || (focused as T.Slider) || (focused as T.ComboBox) || (focused as T.SpinBox))
+            return;
+        for (let ancestor = focused.parent; ancestor && ancestor !== scope; ancestor = ancestor.parent) {
+            if ((ancestor as ListView) || (ancestor as GridView))
+                return;
+        }
+
+        const direction = event.key === Qt.Key_Left || event.key === Qt.Key_Up ? -1 : 1;
+        const origin = focused.mapToItem(scope, focused.width / 2, focused.height / 2);
+        let closest = null;
+        let bestScore = Infinity;
+        const visited = new Set([focused]);
+        let candidate = focused.nextItemInFocusChain(true);
+        while (candidate && !visited.has(candidate)) {
+            visited.add(candidate);
+            let ancestor = candidate;
+            while (ancestor && ancestor !== scope)
+                ancestor = ancestor.parent;
+            if (ancestor && candidate.visible && candidate.enabled && candidate.width > 0 && candidate.height > 0) {
+                const center = candidate.mapToItem(scope, candidate.width / 2, candidate.height / 2);
+                const forward = direction * (horizontal ? center.x - origin.x : center.y - origin.y);
+                const sideways = horizontal ? center.y - origin.y : center.x - origin.x;
+                if (forward > 1) {
+                    const score = forward + 2 * Math.abs(sideways);
+                    if (score < bestScore) {
+                        closest = candidate;
+                        bestScore = score;
+                    }
+                }
+            }
+            candidate = candidate.nextItemInFocusChain(true);
+        }
+
+        if (closest) {
+            closest.forceActiveFocus(Qt.TabFocusReason);
+            event.accepted = true;
+        }
+    }
+
     Rectangle {
         id: windowBody
         anchors.fill: parent
+        Keys.onPressed: event => window.moveKeyboardFocus(windowBody, event)
+        enabled: !setupWizard.visible
         // Square and borderless in player fullscreen so
         // the video runs edge-to-edge.
         radius: Theme.windowRadius
@@ -535,9 +666,13 @@ ApplicationWindow {
                     width: 350
                     anchors.centerIn: parent
                     placeholderText: qsTr("Search clips, settings...")
-                    onSearchTextChanged: function(query) { updateGlobalSearchResults(query); }
+                    onSearchTextChanged: function (query) {
+                        updateGlobalSearchResults(query);
+                    }
                     onSearchAccepted: handleSearchResult()
-                    onResultSelected: function(result) { navigateToResult(result); }
+                    onResultSelected: function (result) {
+                        navigateToResult(result);
+                    }
                 }
 
                 // Keep the recording pill in the space below the window controls.
@@ -571,8 +706,16 @@ ApplicationWindow {
 
                                 SequentialAnimation on opacity {
                                     loops: Animation.Infinite
-                                    NumberAnimation { from: 1; to: 0.3; duration: Theme.animationPulse }
-                                    NumberAnimation { from: 0.3; to: 1; duration: Theme.animationPulse }
+                                    NumberAnimation {
+                                        from: 1
+                                        to: 0.3
+                                        duration: Theme.animationPulse
+                                    }
+                                    NumberAnimation {
+                                        from: 0.3
+                                        to: 1
+                                        duration: Theme.animationPulse
+                                    }
                                 }
                             }
 
@@ -630,20 +773,23 @@ ApplicationWindow {
 
                     TrophyWindowButton {
                         iconSource: "qrc:/icons/window-bug.svg"
+                        Accessible.name: qsTr("Report a bug")
                         hoverColor: Theme.withOpacity(Theme.textColor, 0.1)
-                        ToolTip.text: qsTr("Report a bug")
+                        ToolTip.text: Accessible.name
                         ToolTip.visible: hovered
                         onClicked: window.app.reportBug()
                     }
 
                     TrophyWindowButton {
                         iconSource: "qrc:/icons/window-minimize.svg"
+                        Accessible.name: qsTr("Minimize window")
                         hoverColor: Theme.withOpacity(Theme.textColor, 0.1)
                         onClicked: window.showMinimized()
                     }
 
                     TrophyWindowButton {
                         iconSource: window.visibility === Window.Maximized ? "qrc:/icons/window-restore.svg" : "qrc:/icons/window-maximize.svg"
+                        Accessible.name: window.visibility === Window.Maximized ? qsTr("Restore window") : qsTr("Maximize window")
                         hoverColor: Theme.withOpacity(Theme.textColor, 0.1)
                         onClicked: {
                             if (window.visibility === Window.Maximized)
@@ -655,6 +801,7 @@ ApplicationWindow {
 
                     TrophyWindowButton {
                         iconSource: "qrc:/icons/window-close.svg"
+                        Accessible.name: qsTr("Close window")
                         hoverColor: Theme.errorColor
                         hoverIconColor: "white"
                         isCloseButton: true
@@ -675,15 +822,15 @@ ApplicationWindow {
                     // fills the window).
                     visible: !playerPage.playerFullscreen
                     currentIndex: window.currentPage
-                    onNavigate: function(index) {
+                    onNavigate: function (index) {
                         // The player is an overlay on the
                         // content area, not a page: navigating
                         // anywhere closes it (and stops
                         // playback) instead of leaving it
                         // stacked on top of the destination.
                         if (playerPage.visible)
-                            playerPage.close()
-                        window.currentPage = index
+                            playerPage.close();
+                        window.currentPage = index;
                     }
                 }
 
@@ -695,15 +842,20 @@ ApplicationWindow {
                         id: pageStack
                         anchors.fill: parent
                         currentIndex: window.currentPage
+                        enabled: !playerPage.visible
 
-                        DashboardPage { id: dashboardPage }
+                        DashboardPage {
+                            id: dashboardPage
+                        }
                         GameListPage {
                             id: gameListPage
-                            onPolicyNoticeRequested: function(key, heading, detail) {
-                                toastStack.showInformation(key, heading, detail)
+                            onPolicyNoticeRequested: function (key, heading, detail) {
+                                toastStack.showInformation(key, heading, detail);
                             }
                         }
-                        SettingsPage { id: settingsPage }
+                        SettingsPage {
+                            id: settingsPage
+                        }
                         InfoPage {
                             id: infoPage
                             onReportBugRequested: window.app.reportBug()
@@ -712,8 +864,8 @@ ApplicationWindow {
                         Connections {
                             target: window.app
                             function onUpdateDialogRequested() {
-                                window.currentPage = 3
-                                infoPage.showUpdateDialog = true
+                                window.currentPage = 3;
+                                infoPage.showUpdateDialog = true;
                             }
                         }
                     }
@@ -724,6 +876,18 @@ ApplicationWindow {
                         id: playerPage
                         anchors.fill: parent
                         visible: false
+                        onVisibleChanged: {
+                            if (visible) {
+                                playerPage.focusPlayback();
+                            } else {
+                                const previous = window.playerReturnFocus;
+                                window.playerReturnFocus = null;
+                                Qt.callLater(function () {
+                                    if (!playerPage.visible && previous && previous.visible && previous.enabled)
+                                        previous.forceActiveFocus(Qt.OtherFocusReason);
+                                });
+                            }
+                        }
                         // Fullscreen player: the page owns the
                         // flag; the window answers it (a child
                         // file can't reach the window id). The
@@ -731,13 +895,12 @@ ApplicationWindow {
                         // on exit, like any standalone player.
                         onPlayerFullscreenChanged: {
                             if (playerFullscreen) {
-                                wasMaximizedBeforeFullscreen =
-                                    (window.visibility === Window.Maximized)
-                                window.showFullScreen()
+                                wasMaximizedBeforeFullscreen = (window.visibility === Window.Maximized);
+                                window.showFullScreen();
                             } else {
-                                window.showNormal()
+                                window.showNormal();
                                 if (wasMaximizedBeforeFullscreen)
-                                    window.showMaximized()
+                                    window.showMaximized();
                             }
                         }
                         onFullscreenRequested: playerFullscreen = !playerFullscreen
@@ -770,9 +933,7 @@ ApplicationWindow {
     // Non-overlapping edge strips and larger corner targets sit above the
     // content so title-bar dragging cannot swallow a resize press.
     Repeater {
-        model: [Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge,
-                Qt.TopEdge | Qt.LeftEdge, Qt.TopEdge | Qt.RightEdge,
-                Qt.BottomEdge | Qt.LeftEdge, Qt.BottomEdge | Qt.RightEdge]
+        model: [Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge, Qt.TopEdge | Qt.LeftEdge, Qt.TopEdge | Qt.RightEdge, Qt.BottomEdge | Qt.LeftEdge, Qt.BottomEdge | Qt.RightEdge]
 
         delegate: MouseArea {
             required property int modelData
@@ -788,8 +949,7 @@ ApplicationWindow {
             y: topEdge ? 0 : bottomEdge ? parent.height - height : cornerSize
             width: corner ? cornerSize : (leftEdge || rightEdge) ? edgeSize : parent.width - 2 * cornerSize
             height: corner ? cornerSize : (topEdge || bottomEdge) ? edgeSize : parent.height - 2 * cornerSize
-            cursorShape: corner ? (leftEdge === topEdge ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor)
-                                : (leftEdge || rightEdge) ? Qt.SizeHorCursor : Qt.SizeVerCursor
+            cursorShape: corner ? (leftEdge === topEdge ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor) : (leftEdge || rightEdge) ? Qt.SizeHorCursor : Qt.SizeVerCursor
             visible: window.visibility === Window.Windowed && !playerPage.playerFullscreen
             acceptedButtons: Qt.LeftButton
             onPressed: window.startSystemResize(modelData)
@@ -863,7 +1023,6 @@ ApplicationWindow {
         }
     }
 
-
     TrophyDialog {
         id: deleteDialog
         property string filePath: ""
@@ -912,13 +1071,17 @@ ApplicationWindow {
         standardButtons: Dialog.NoButton
         // The title renders in the content like TrophyDialog; suppress the
         // default header so it is not shown twice.
-        header: Item { height: 0 }
+        header: Item {
+            height: 0
+        }
 
         // Dimmed backdrop overlay (matches TrophyDialog)
         Overlay.modal: Rectangle {
             color: Theme.withOpacity("#000000", 0.5)
             Behavior on opacity {
-                NumberAnimation { duration: Theme.animationFast }
+                NumberAnimation {
+                    duration: Theme.animationFast
+                }
             }
         }
 
@@ -1023,7 +1186,9 @@ ApplicationWindow {
                 Layout.margins: Theme.spacingLarge
                 Layout.topMargin: Theme.spacingMedium
                 spacing: 0
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
                 RowLayout {
                     spacing: Theme.spacingMedium
                     TrophyButton {
@@ -1046,16 +1211,17 @@ ApplicationWindow {
         exporter: shareExporter
         sourcePaths: window.selectedRecordings
         onQueued: window.clearSelection()
-        onCopyFailed: function(message) {
+        onCopyFailed: function (message) {
             errorDialog.title = qsTr("Unable to copy captures");
             errorDialog.message = message;
             errorDialog.open();
         }
     }
 
-
     SetupWizard {
         id: setupWizard
+        objectName: "setupWizard"
+        Keys.onPressed: event => window.moveKeyboardFocus(setupWizard, event)
         visible: window.settingsManager ? !window.settingsManager.setupCompleted : false
     }
 }

@@ -32,41 +32,48 @@ Page {
     readonly property var bookmarks: infoRec && infoRec.bookmarks ? infoRec.bookmarks : []
     // Keep storage indices: older annotations may be in insertion order,
     // and removal must target the original entry rather than its sorted row.
-    readonly property var bookmarkMoments: bookmarks.map(function(mark, index) {
-        return { positionMs: mark.positionMs, sourceIndex: index };
-    }).sort(function(a, b) {
+    readonly property var bookmarkMoments: bookmarks.map(function (mark, index) {
+        return {
+            positionMs: mark.positionMs,
+            sourceIndex: index
+        };
+    }).sort(function (a, b) {
         return a.positionMs - b.positionMs || a.sourceIndex - b.sourceIndex;
     })
     readonly property var audioRouting: infoRec && infoRec.audioRouting ? infoRec.audioRouting : ({})
-    readonly property int hiddenVoiceTrack: audioRouting.v === 1 && audioRouting.separate
-        && audioRouting.system && !audioRouting.voice
-        && audioRouting.primary >= 0 && audioRouting.primary < playerPage.audioLanes ? audioRouting.voiceTrack : -1
+    readonly property int hiddenVoiceTrack: audioRouting.v === 1 && audioRouting.separate && audioRouting.system && !audioRouting.voice && audioRouting.primary >= 0 && audioRouting.primary < playerPage.audioLanes ? audioRouting.voiceTrack : -1
     readonly property real trackHeaderWidth: audioRouting.v === 1 && audioRouting.system ? 88 : 64
     readonly property var displayedAudioTracks: {
         let tracks = [];
         for (let i = 0; i < playerPage.audioLanes; ++i)
-            if (i !== playerPage.hiddenVoiceTrack) tracks.push(i);
+            if (i !== playerPage.hiddenVoiceTrack)
+                tracks.push(i);
         return tracks;
     }
     function audioTrackName(ordinal) {
         const routing = playerPage.audioRouting;
-        if (routing.v !== 1) return "";
+        if (routing.v !== 1)
+            return "";
         if (ordinal === routing.primary)
             return routing.system ? (routing.game ? qsTr("Game / System") : qsTr("System")) : qsTr("Game");
-        if (ordinal === routing.voiceTrack) return qsTr("Voice");
-        if (ordinal === routing.micTrack) return qsTr("Mic");
+        if (ordinal === routing.voiceTrack)
+            return qsTr("Voice");
+        if (ordinal === routing.micTrack)
+            return qsTr("Mic");
         return "";
     }
 
     function bookmarkClipRange(ms, durationMs) {
-        if (!isFinite(ms) || !isFinite(durationMs) || durationMs < 500) return [];
+        if (!isFinite(ms) || !isFinite(durationMs) || durationMs < 500)
+            return [];
         const center = Math.max(0, Math.min(ms, durationMs));
         return [Math.max(0, center - 15000), Math.min(durationMs, center + 15000)];
     }
 
     function selectBookmarkClip(ms) {
         const range = playerPage.bookmarkClipRange(ms, playerPage.playDuration);
-        if (range.length !== 2) return;
+        if (range.length !== 2)
+            return;
         playerPage.clipMode = true;
         playerPage.clipStartMs = range[0];
         playerPage.clipEndMs = range[1];
@@ -77,36 +84,43 @@ Page {
 
     function formatInfoSize(bytes) {
         if (!bytes)
-            return "0 B"
-        var kb = 1024
-        var mb = kb * 1024
-        var gb = mb * 1024
+            return "0 B";
+        var kb = 1024;
+        var mb = kb * 1024;
+        var gb = mb * 1024;
         if (bytes >= gb)
-            return (bytes / gb).toFixed(1) + " GB"
+            return (bytes / gb).toFixed(1) + " GB";
         if (bytes >= mb)
-            return (bytes / mb).toFixed(0) + " MB"
+            return (bytes / mb).toFixed(0) + " MB";
         if (bytes >= kb)
-            return (bytes / kb).toFixed(0) + " KB"
-        return bytes + " B"
+            return (bytes / kb).toFixed(0) + " KB";
+        return bytes + " B";
     }
 
     function formatInfoFps(fps) {
         if (!(fps > 0))
-            return "–"
-        var rounded = Math.round(fps)
-        return Math.abs(fps - rounded) < 0.005 ? rounded.toString() : fps.toFixed(2)
+            return "–";
+        var rounded = Math.round(fps);
+        return Math.abs(fps - rounded) < 0.005 ? rounded.toString() : fps.toFixed(2);
     }
 
     function codecDisplayName(codec) {
         if (!codec)
-            return "–"
+            return "–";
         var names = {
-            "h264": "H.264", "hevc": "H.265", "av1": "AV1",
-            "mpeg4": "MPEG-4", "vp9": "VP9",
-            "aac": "AAC", "opus": "Opus", "mp3": "MP3",
-            "flac": "FLAC", "pcm_s16le": "PCM", "vorbis": "Vorbis"
-        }
-        return names[codec.toLowerCase()] || codec
+            "h264": "H.264",
+            "hevc": "H.265",
+            "av1": "AV1",
+            "mpeg4": "MPEG-4",
+            "vp9": "VP9",
+            "aac": "AAC",
+            "opus": "Opus",
+            "mp3": "MP3",
+            "flac": "FLAC",
+            "pcm_s16le": "PCM",
+            "vorbis": "Vorbis"
+        };
+        return names[codec.toLowerCase()] || codec;
     }
 
     // Audio stream count (-1 = unavailable or pending, 0 = no audio).
@@ -123,12 +137,12 @@ Page {
         target: typeof waveformCache !== "undefined" ? waveformCache : null
         function onAudioTrackCountReady(path, requestId, count) {
             if (requestId !== playerPage.audioProbeId || path !== playerPage.filePath)
-                return
-            playerPage.audioProbePending = false
-            playerPage.trackCount = count
+                return;
+            playerPage.audioProbePending = false;
+            playerPage.trackCount = count;
             // Expanding from the video-only pending state must fit every
             // newly discovered lane, without undoing a user's larger card.
-            playerPage.tracksHeight = Math.max(playerPage.tracksHeight, playerPage.minTracksHeight)
+            playerPage.tracksHeight = Math.max(playerPage.tracksHeight, playerPage.minTracksHeight);
         }
     }
 
@@ -186,83 +200,89 @@ Page {
 
     // Clip selection helpers (see the clip bar + lane handles below).
     function clipRangeValid() {
-        return clipMode && clipStartMs >= 0 && clipEndMs > clipStartMs + 400
+        return clipMode && clipStartMs >= 0 && clipEndMs > clipStartMs + 400;
     }
 
     function initClipRange() {
-        if (player.duration > 0) {
-            clipStartMs = 0
-            clipEndMs = player.duration
+        if (player.timelineSeekable && player.duration > 0) {
+            clipStartMs = 0;
+            clipEndMs = player.duration;
         }
     }
 
     function toggleClipMode() {
-        clipMode = !clipMode
-        clipError = ""
+        clipMode = !clipMode;
+        clipError = "";
         if (clipMode)
-            initClipRange()
+            initClipRange();
     }
 
     function clearClipRange() {
-        clipStartMs = -1
-        clipEndMs = -1
+        clipStartMs = -1;
+        clipEndMs = -1;
     }
 
-    // Dragged handle (file clock ms), clamped to the file and to a
-    // 500ms minimum span so the cut always has something to keep.
+    function clipHandleMinimum(which) {
+        return which === 1 && clipStartMs >= 0 ? Math.min(playDuration, clipStartMs + Math.min(500, playDuration)) : 0;
+    }
+
+    function clipHandleMaximum(which) {
+        return which === 0 && clipEndMs >= 0 ? Math.max(0, Math.min(playDuration, clipEndMs) - Math.min(500, playDuration)) : playDuration;
+    }
+
+    // Keep a 500 ms gap, or the entire file for shorter recordings.
     function setClipHandle(which, ms) {
-        if (player.duration <= 0)
-            return
-        var t = Math.max(0, Math.min(player.duration, ms))
-        var gap = 500
+        if (!player.timelineSeekable || playDuration <= 0 || !Number.isFinite(ms))
+            return;
+        const t = Math.max(clipHandleMinimum(which), Math.min(clipHandleMaximum(which), ms));
         if (which === 0)
-            clipStartMs = (clipEndMs >= 0) ? Math.min(t, clipEndMs - gap) : t
+            clipStartMs = t;
         else
-            clipEndMs = (clipStartMs >= 0) ? Math.max(t, clipStartMs + gap) : t
+            clipEndMs = t;
     }
 
     function setRate(r) {
-        playbackRate = r
+        playbackRate = r;
     }
 
     function snipClip() {
         if (!clipRangeValid())
-            return
-        clipError = ""
-        clipSourcePath = filePath
+            return;
+        clipError = "";
+        clipSourcePath = filePath;
         if (typeof recordingLibrary !== "undefined" && recordingLibrary !== null)
-            recordingLibrary.saveClipRange(filePath, clipStartMs / 1000, clipEndMs / 1000)
+            recordingLibrary.saveClipRange(filePath, clipStartMs / 1000, clipEndMs / 1000);
     }
 
     property var pendingSnapshot: null
     property int snapshotRequest: 0
 
     function cancelSnapshot() {
-        ++snapshotRequest
-        snapshotDialog.close()
-        pendingSnapshot = null
+        ++snapshotRequest;
+        snapshotDialog.close();
+        pendingSnapshot = null;
     }
 
     function snapshotCurrent() {
         if (filePath === "" || snapshotDialog.visible)
-            return
-        var slash = filePath.lastIndexOf("/")
-        var dir = slash >= 0 ? filePath.substring(0, slash) : "."
-        var base = slash >= 0 ? filePath.substring(slash + 1) : filePath
-        var stem = base.replace(/\.[^.]*$/, "")
-        var ts = Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss")
-        const suggestedPath = dir + "/" + stem + "_snapshot_" + ts + ".png"
-        const request = ++snapshotRequest
+            return;
+        var slash = filePath.lastIndexOf("/");
+        var dir = slash >= 0 ? filePath.substring(0, slash) : ".";
+        var base = slash >= 0 ? filePath.substring(slash + 1) : filePath;
+        var stem = base.replace(/\.[^.]*$/, "");
+        var ts = Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss");
+        const suggestedPath = dir + "/" + stem + "_snapshot_" + ts + ".png";
+        const request = ++snapshotRequest;
         // Retain the clicked frame, not whatever is playing when the
         // user eventually finishes choosing a destination.
-        if (!player.captureSnapshot(function(result) {
+        if (!player.captureSnapshot(function (result) {
             if (request !== playerPage.snapshotRequest)
-                return
-            playerPage.pendingSnapshot = result
-            snapshotDialog.selectedFile = playerPage.library.localFileUrl(suggestedPath)
-            snapshotDialog.open()
+                return;
+            playerPage.pendingSnapshot = result;
+            snapshotDialog.selectedFile = playerPage.library.localFileUrl(suggestedPath);
+            snapshotDialog.open();
         })) {
-            player.snapshotSaved("", false)
+            player.snapshotSaved("", false);
         }
     }
 
@@ -275,10 +295,10 @@ Page {
         nameFilters: [qsTr("PNG image (*.png)")]
         defaultSuffix: "png"
         onAccepted: {
-            const path = playerPage.library.localFilePath(selectedFile)
-            const frame = playerPage.pendingSnapshot
-            playerPage.pendingSnapshot = null
-            player.snapshotSaved(path, frame !== null && path !== "" && frame.saveToFile(path))
+            const path = playerPage.library.localFilePath(selectedFile);
+            const frame = playerPage.pendingSnapshot;
+            playerPage.pendingSnapshot = null;
+            player.snapshotSaved(path, frame !== null && path !== "" && frame.saveToFile(path));
         }
         onRejected: playerPage.pendingSnapshot = null
     }
@@ -301,11 +321,7 @@ Page {
     // drag can never compress past the point
     // where lanes start disappearing into the
     // bottom of the card.
-    readonly property real minTracksHeight: Theme.spacingMedium * 2
-        + zoomRow.implicitHeight
-        + (playerPage.clipError !== "" ? clipErrorLabel.implicitHeight + Theme.spacingSmall : 0)
-        + (1 + displayedAudioTracks.length) * (minLaneHeight + Theme.spacingSmall)
-        + (trackCount <= 0 ? noAudioLabel.implicitHeight + Theme.spacingSmall : 0)
+    readonly property real minTracksHeight: Theme.spacingMedium * 2 + zoomRow.implicitHeight + (playerPage.clipError !== "" ? clipErrorLabel.implicitHeight + Theme.spacingSmall : 0) + (1 + displayedAudioTracks.length) * (minLaneHeight + Theme.spacingSmall) + (trackCount <= 0 ? noAudioLabel.implicitHeight + Theme.spacingSmall : 0)
 
     // Lane height while the card fits its content;
     // compressing the card shrinks every lane down
@@ -315,10 +331,9 @@ Page {
 
     readonly property real laneHeight: {
         if (tracksHeight <= 0)
-            return fullLaneHeight
-        var interior = tracksHeight - Theme.spacingMedium * 2
-        return Math.max(minLaneHeight, Math.min(fullLaneHeight,
-            (interior - zoomRow.implicitHeight) / (1 + displayedAudioTracks.length) - Theme.spacingSmall))
+            return fullLaneHeight;
+        var interior = tracksHeight - Theme.spacingMedium * 2;
+        return Math.max(minLaneHeight, Math.min(fullLaneHeight, (interior - zoomRow.implicitHeight) / (1 + displayedAudioTracks.length) - Theme.spacingSmall));
     }
 
     // Uncompressed content height, derived from the
@@ -328,34 +343,30 @@ Page {
     // bound: it shrinks along with the lanes once the
     // card is compressed (and a Binding-captured copy
     // reverts when its `when` releases).
-    readonly property real tracksNaturalHeight: Theme.spacingMedium * 2
-        + zoomRow.implicitHeight
-        + (playerPage.clipError !== "" ? clipErrorLabel.implicitHeight + Theme.spacingSmall : 0)
-        + (1 + displayedAudioTracks.length) * (fullLaneHeight + Theme.spacingSmall)
-        + (trackCount <= 0 ? noAudioLabel.implicitHeight + Theme.spacingSmall : 0)
+    readonly property real tracksNaturalHeight: Theme.spacingMedium * 2 + zoomRow.implicitHeight + (playerPage.clipError !== "" ? clipErrorLabel.implicitHeight + Theme.spacingSmall : 0) + (1 + displayedAudioTracks.length) * (fullLaneHeight + Theme.spacingSmall) + (trackCount <= 0 ? noAudioLabel.implicitHeight + Theme.spacingSmall : 0)
 
     function setTracksHeight(height) {
-        var floor = Math.min(minTracksHeight, tracksNaturalHeight)
-        tracksHeight = Math.max(floor, Math.min(tracksNaturalHeight, height))
+        var floor = Math.min(minTracksHeight, tracksNaturalHeight);
+        tracksHeight = Math.max(floor, Math.min(tracksNaturalHeight, height));
     }
 
     function trackVolume(index) {
-        const volume = trackVolumes[index]
-        return volume === undefined ? 1.0 : volume
+        const volume = trackVolumes[index];
+        return volume === undefined ? 1.0 : volume;
     }
 
     function setTrackVolume(index, volume) {
-        var next = Object.assign({}, trackVolumes)
-        next[index] = Math.max(0, Math.min(1, volume))
-        trackVolumes = next
+        var next = Object.assign({}, trackVolumes);
+        next[index] = Math.max(0, Math.min(1, volume));
+        trackVolumes = next;
     }
 
     function isMuted(index) {
-        return trackVolume(index) <= 0.001
+        return trackVolume(index) <= 0.001;
     }
 
     function toggleMute(index) {
-        setTrackVolume(index, isMuted(index) ? 1.0 : 0.0)
+        setTrackVolume(index, isMuted(index) ? 1.0 : 0.0);
     }
 
     // Per-ordinal volumes handed to the share dialog. Only tracks the user
@@ -363,10 +374,10 @@ Page {
     // routing defaults for everything else. The redundant Voice lane hidden
     // by the routing history stays explicitly excluded.
     function shareAudioVolumes() {
-        var volumes = Object.assign({}, trackVolumes)
+        var volumes = Object.assign({}, trackVolumes);
         if (playerPage.hiddenVoiceTrack >= 0)
-            volumes[playerPage.hiddenVoiceTrack] = 0
-        return volumes
+            volumes[playerPage.hiddenVoiceTrack] = 0;
+        return volumes;
     }
 
     // Open a library file (closes any current one first).
@@ -376,84 +387,86 @@ Page {
     property bool recoveryWasPlaying: false
 
     function reloadRecoveredRecording(path) {
-        if (path !== filePath || filePath === "") return
-        cancelScrub()
-        recoveryPosition = player.position
-        recoveryWasPlaying = player.playing
-        recoveryReloadPath = path
-        recoveryReloading = true
-        stopAll()
-        player.source = ""
-        Qt.callLater(function() {
-            if (playerPage.filePath !== path || playerPage.recoveryReloadPath !== path) return
-            playerPage.recoveryReloading = false
-            player.source = recordingLibrary.localFileUrl(path)
-        })
+        if (path !== filePath || filePath === "")
+            return;
+        cancelScrub();
+        recoveryPosition = player.position;
+        recoveryWasPlaying = player.playing;
+        recoveryReloadPath = path;
+        recoveryReloading = true;
+        stopAll();
+        player.source = "";
+        Qt.callLater(function () {
+            if (playerPage.filePath !== path || playerPage.recoveryReloadPath !== path)
+                return;
+            playerPage.recoveryReloading = false;
+            player.source = recordingLibrary.localFileUrl(path);
+        });
     }
 
     function open(path, title, dateStr) {
-        recoveryReloadPath = ""
-        recoveryReloading = false
-        cancelScrub()
-        cancelSnapshot()
-        player.stop()
-        trackVolumes = ({})
-        clipMode = false
-        clearClipRange()
-        clipError = ""
-        clipSourcePath = ""
-        loopClip = true
-        playbackRate = 1.0
-        resetView()
-        filePath = path || ""
-        fileTitle = title || ""
-        fileDate = dateStr || ""
-        audioProbeId++
-        trackCount = -1
-        audioProbePending = filePath !== "" && typeof waveformCache !== "undefined" && waveformCache !== null
+        recoveryReloadPath = "";
+        recoveryReloading = false;
+        cancelScrub();
+        cancelSnapshot();
+        player.stop();
+        trackVolumes = ({});
+        clipMode = false;
+        clearClipRange();
+        clipError = "";
+        clipSourcePath = "";
+        loopClip = true;
+        playbackRate = 1.0;
+        resetView();
+        filePath = path || "";
+        fileTitle = title || "";
+        fileDate = dateStr || "";
+        audioProbeId++;
+        trackCount = -1;
+        audioProbePending = filePath !== "" && typeof waveformCache !== "undefined" && waveformCache !== null;
         if (audioProbePending)
-            waveformCache.requestAudioTrackCount(filePath, audioProbeId)
+            waveformCache.requestAudioTrackCount(filePath, audioProbeId);
         // Start with the tracks at their smallest: the
         // video gets the room, and the card expands on
         // drag (or double-click for full height).
-        tracksHeight = minTracksHeight
-        player.source = filePath !== "" ? recordingLibrary.localFileUrl(filePath) : ""
+        tracksHeight = minTracksHeight;
+        player.source = filePath !== "" ? recordingLibrary.localFileUrl(filePath) : "";
         if (filePath !== "")
-            playAll()
+            playAll();
     }
 
     function close() {
-        recoveryReloadPath = ""
-        recoveryReloading = false
-        cancelScrub()
-        cancelSnapshot()
-        bookmarksDialog.close()
-        stopAll()
-        fileInfoDialog.close()
-        player.source = ""
-        filePath = ""
-        fileTitle = ""
-        fileDate = ""
-        trackCount = 0
-        audioProbeId++
-        audioProbePending = false
-        trackVolumes = ({})
-        clipMode = false
-        clearClipRange()
-        clipError = ""
-        clipSourcePath = ""
-        loopClip = true
-        playbackRate = 1.0
-        resetView()
-        tracksHeight = 0
-        playerFullscreen = false
-        visible = false
+        recoveryReloadPath = "";
+        recoveryReloading = false;
+        cancelScrub();
+        cancelSnapshot();
+        bookmarksDialog.close();
+        stopAll();
+        fileInfoDialog.close();
+        player.source = "";
+        filePath = "";
+        fileTitle = "";
+        fileDate = "";
+        trackCount = 0;
+        audioProbeId++;
+        audioProbePending = false;
+        trackVolumes = ({});
+        clipMode = false;
+        clearClipRange();
+        clipError = "";
+        clipSourcePath = "";
+        loopClip = true;
+        playbackRate = 1.0;
+        resetView();
+        tracksHeight = 0;
+        playerFullscreen = false;
+        visible = false;
     }
 
     function cancelScrub() {
-        scrubTimer.stop()
-        pendingScrubMs = -1
-        lastScrubMs = 0
+        scrubTimer.stop();
+        pendingScrubMs = -1;
+        lastScrubMs = 0;
     }
 
     function seekTo(ms) {
@@ -464,15 +477,15 @@ Page {
         // one seek per 100ms while scrubbing, plus the exact trailing
         // position right after, so the landing frame stays precise.
         // Discrete jumps (±10s, loop wrap) bypass this via seekAll.
-        var now = Date.now()
+        var now = Date.now();
         if (now - lastScrubMs >= 100) {
-            lastScrubMs = now
-            pendingScrubMs = -1
-            scrubTimer.stop()
-            seekAll(ms)
+            lastScrubMs = now;
+            pendingScrubMs = -1;
+            scrubTimer.stop();
+            seekAll(ms);
         } else {
-            pendingScrubMs = ms
-            scrubTimer.restart()
+            pendingScrubMs = ms;
+            scrubTimer.restart();
         }
     }
 
@@ -482,9 +495,9 @@ Page {
         repeat: false
         onTriggered: {
             if (playerPage.pendingScrubMs >= 0) {
-                playerPage.lastScrubMs = Date.now()
-                playerPage.seekAll(playerPage.pendingScrubMs)
-                playerPage.pendingScrubMs = -1
+                playerPage.lastScrubMs = Date.now();
+                playerPage.seekAll(playerPage.pendingScrubMs);
+                playerPage.pendingScrubMs = -1;
             }
         }
     }
@@ -500,45 +513,45 @@ Page {
     // Emitted by the video view's fullscreen button; the
     // page toggles the flag above and main.qml's handler
     // drives the window.
-    signal fullscreenRequested()
+    signal fullscreenRequested
 
     function resetView() {
-        zoomFactor = 1.0
-        viewStartMs = 0
+        zoomFactor = 1.0;
+        viewStartMs = 0;
     }
 
     function centerView(ms) {
-        var span = viewSpanMs
+        var span = viewSpanMs;
         if (span <= 0 || player.duration <= 0) {
-            viewStartMs = 0
-            return
+            viewStartMs = 0;
+            return;
         }
-        viewStartMs = Math.max(0, Math.min(player.duration - span, ms - span / 2))
+        viewStartMs = Math.max(0, Math.min(player.duration - span, ms - span / 2));
     }
 
     function setZoom(f) {
-        zoomFactor = Math.max(1, Math.min(16, f))
-        centerView(player.position)
+        zoomFactor = Math.max(1, Math.min(16, f));
+        centerView(player.position);
     }
 
     // Wheel zoom anchored at the cursor (not the playhead).
     function zoomAt(cursorMs, frac, zoomIn) {
-        var f = Math.max(1, Math.min(16, zoomFactor * (zoomIn ? 2 : 0.5)))
+        var f = Math.max(1, Math.min(16, zoomFactor * (zoomIn ? 2 : 0.5)));
         if (f === zoomFactor)
-            return
-        zoomFactor = f
-        var span = player.duration > 0 ? player.duration / zoomFactor : 0
+            return;
+        zoomFactor = f;
+        var span = player.duration > 0 ? player.duration / zoomFactor : 0;
         if (span <= 0)
-            return
-        viewStartMs = Math.max(0, Math.min(player.duration - span, cursorMs - frac * span))
+            return;
+        viewStartMs = Math.max(0, Math.min(player.duration - span, cursorMs - frac * span));
     }
 
     // Middle-drag pan: moves the window, never the playhead.
     function panViewTo(startMs) {
-        var span = viewSpanMs
+        var span = viewSpanMs;
         if (span <= 0 || player.duration <= 0)
-            return
-        viewStartMs = Math.max(0, Math.min(player.duration - span, startMs))
+            return;
+        viewStartMs = Math.max(0, Math.min(player.duration - span, startMs));
     }
 
     // Called on every position tick; only recenters when the
@@ -546,11 +559,14 @@ Page {
     // repaint continuously (the overlay playhead moves freely
     // inside a settled window).
     function followPlayhead() {
+        revealTimelineTime(player.position);
+    }
+
+    function revealTimelineTime(pos) {
         if (zoomFactor <= 1 || viewSpanMs <= 0)
-            return
-        var pos = player.position
+            return;
         if (pos < viewStartMs || pos > viewStartMs + viewSpanMs)
-            centerView(pos)
+            centerView(pos);
     }
 
     // Loop the clip selection while reviewing it (audition before
@@ -562,55 +578,85 @@ Page {
     // further out escapes the loop and plays on.
     function loopCheck() {
         if (!loopClip || !clipRangeValid() || !player.playing)
-            return
-        var pos = player.position
+            return;
+        var pos = player.position;
         if (pos >= clipEndMs && pos < clipEndMs + 1000)
-            seekAll(clipStartMs)
+            seekAll(clipStartMs);
     }
 
     // Lockstep transport across the video output and every
     // audio pipeline (same event-loop turn, same file clocks).
     function playAll() {
-        player.play()
+        player.play();
         for (var i = 0; i < audioPipelines.count; i++) {
-            var p = audioPipelines.objectAt(i)
+            var p = audioPipelines.objectAt(i);
             if (p)
-                p.play()
+                p.play();
         }
     }
 
     function pauseAll() {
-        player.pause()
+        player.pause();
         for (var i = 0; i < audioPipelines.count; i++) {
-            var p = audioPipelines.objectAt(i)
+            var p = audioPipelines.objectAt(i);
             if (p)
-                p.pause()
+                p.pause();
         }
     }
 
     function stopAll() {
-        player.stop()
+        player.stop();
         for (var i = 0; i < audioPipelines.count; i++) {
-            var p = audioPipelines.objectAt(i)
+            var p = audioPipelines.objectAt(i);
             if (p)
-                p.stop()
+                p.stop();
         }
     }
 
     function seekAll(ms) {
-        scrubTimer.stop()
-        pendingScrubMs = -1
+        scrubTimer.stop();
+        pendingScrubMs = -1;
         // Seeking clears EndOfMedia, so remember it before moving any clock.
         // Restart every pipeline after EOF; an ordinary paused seek stays paused.
-        var resumeAfterEnd = player.atEnd && ms < player.duration
-        player.seek(ms)
+        var resumeAfterEnd = player.atEnd && ms < player.duration;
+        player.seek(ms);
         for (var i = 0; i < audioPipelines.count; i++) {
-            var p = audioPipelines.objectAt(i)
+            var p = audioPipelines.objectAt(i);
             if (p && p.duration > 0)
-                p.position = Math.max(0, Math.min(p.duration, ms))
+                p.position = Math.max(0, Math.min(p.duration, ms));
         }
         if (resumeAfterEnd)
-            playAll()
+            playAll();
+    }
+
+    function focusPlayback() {
+        player.forceActiveFocus(Qt.OtherFocusReason);
+    }
+
+    // Focused buttons and sliders keep their native key handling. Playback
+    // shortcuts are the fallback for the video and other non-consuming items.
+    Keys.onPressed: event => {
+        if (event.modifiers !== Qt.NoModifier || playerPage.filePath === "")
+            return;
+        switch (event.key) {
+        case Qt.Key_Space:
+            if (!event.isAutoRepeat) {
+                if (player.playing)
+                    playerPage.pauseAll();
+                else
+                    playerPage.playAll();
+            }
+            break;
+        case Qt.Key_Left:
+        case Qt.Key_Right:
+            if (!player.timelineSeekable)
+                return;
+            playerPage.seekAll(Math.max(0, Math.min(player.duration, player.position + (event.key === Qt.Key_Left ? -10000 : 10000))));
+            break;
+        default:
+            return;
+        }
+        event.accepted = true;
     }
 
     Shortcut {
@@ -618,9 +664,9 @@ Page {
         enabled: playerPage.visible
         onActivated: {
             if (playerPage.playerFullscreen)
-                playerPage.playerFullscreen = false
+                playerPage.playerFullscreen = false;
             else
-                playerPage.close()
+                playerPage.close();
         }
     }
 
@@ -632,8 +678,14 @@ Page {
         anchors.centerIn: parent
         modal: true
         padding: Theme.spacingMedium
-        background: Rectangle { color: Theme.cardColor; radius: Theme.radiusLarge; border.color: Theme.borderColor }
-        Overlay.modal: Rectangle { color: Theme.withOpacity("#000000", 0.5) }
+        background: Rectangle {
+            color: Theme.cardColor
+            radius: Theme.radiusLarge
+            border.color: Theme.borderColor
+        }
+        Overlay.modal: Rectangle {
+            color: Theme.withOpacity("#000000", 0.5)
+        }
         header: ColumnLayout {
             spacing: Theme.spacingTiny
             Label {
@@ -654,7 +706,12 @@ Page {
         }
         footer: Item {
             implicitHeight: 48
-            TrophyButton { anchors.right: parent.right; anchors.rightMargin: Theme.spacingMedium; text: qsTr("Close"); onClicked: bookmarksDialog.close() }
+            TrophyButton {
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.spacingMedium
+                text: qsTr("Close")
+                onClicked: bookmarksDialog.close()
+            }
         }
         contentItem: ScrollView {
             id: bookmarkScroll
@@ -685,7 +742,10 @@ Page {
                         padding: Theme.spacingNormal
                         hoverEnabled: true
                         Accessible.name: qsTr("Jump to bookmark at %1").arg(player.formatTime(modelData.positionMs))
-                        onClicked: { playerPage.seekAll(modelData.positionMs); bookmarksDialog.close() }
+                        onClicked: {
+                            playerPage.seekAll(modelData.positionMs);
+                            bookmarksDialog.close();
+                        }
                         background: Rectangle {
                             radius: Theme.radiusNormal
                             color: momentRow.hovered || momentRow.activeFocus ? Theme.cardHoverColor : Theme.withOpacity(Theme.textColor, 0.04)
@@ -717,9 +777,7 @@ Page {
                                 Label {
                                     objectName: "bookmarkClipSummary"
                                     Layout.fillWidth: true
-                                    text: momentRow.clipRange.length === 2
-                                        ? qsTr("Clip range · %1–%2").arg(player.formatTime(momentRow.clipRange[0])).arg(player.formatTime(momentRow.clipRange[1]))
-                                        : qsTr("Click to jump to this moment")
+                                    text: momentRow.clipRange.length === 2 ? qsTr("Clip range · %1–%2").arg(player.formatTime(momentRow.clipRange[0])).arg(player.formatTime(momentRow.clipRange[1])) : qsTr("Click to jump to this moment")
                                     color: Theme.textSecondaryColor
                                     font.pixelSize: Theme.fontSizeSmall
                                     elide: Text.ElideRight
@@ -891,9 +949,10 @@ Page {
             id: player
             onMediaLoaded: {
                 if (!playerPage.recoveryReloading && playerPage.recoveryReloadPath !== "" && playerPage.recoveryReloadPath === playerPage.filePath) {
-                    playerPage.recoveryReloadPath = ""
-                    playerPage.seekAll(playerPage.recoveryPosition)
-                    if (playerPage.recoveryWasPlaying) playerPage.playAll()
+                    playerPage.recoveryReloadPath = "";
+                    playerPage.seekAll(playerPage.recoveryPosition);
+                    if (playerPage.recoveryWasPlaying)
+                        playerPage.playAll();
                 }
             }
             objectName: "playerVideo"
@@ -905,36 +964,40 @@ Page {
             playbackRate: playerPage.playbackRate
             rate: playerPage.playbackRate
             onPositionChanged: {
-                playerPage.followPlayhead()
-                playerPage.loopCheck()
+                playerPage.followPlayhead();
+                playerPage.loopCheck();
             }
             onDurationChanged: {
                 // The media clock arrives after open(): arm the full
                 // range when clip mode was entered before it landed.
                 if (playerPage.clipMode && playerPage.clipEndMs < 0)
-                    playerPage.initClipRange()
+                    playerPage.initClipRange();
+            }
+            onTimelineSeekableChanged: {
+                if (timelineSeekable && playerPage.clipMode && playerPage.clipEndMs < 0)
+                    playerPage.initClipRange();
             }
             onPlayRequested: playerPage.playAll()
             onPauseRequested: playerPage.pauseAll()
-            onSeekRequested: function(ms) {
-                playerPage.seekAll(ms)
+            onSeekRequested: function (ms) {
+                playerPage.seekAll(ms);
             }
-            onVolumeRequested: function(v) {
-                playerPage.masterVolume = v
+            onVolumeRequested: function (v) {
+                playerPage.masterVolume = v;
             }
             onMuteRequested: playerPage.masterMuted = !playerPage.masterMuted
             onFullscreenRequested: playerPage.playerFullscreen = !playerPage.playerFullscreen
-            onRateRequested: function(r) {
-                playerPage.setRate(r)
+            onRateRequested: function (r) {
+                playerPage.setRate(r);
             }
             onSnapshotRequested: playerPage.snapshotCurrent()
-            onSnapshotSaved: function(path, ok) {
+            onSnapshotSaved: function (path, ok) {
                 if (typeof notificationService === "undefined" || notificationService === null)
-                    return
+                    return;
                 if (ok)
-                    notificationService.showNotification(qsTr("Snapshot saved"), path.substring(path.lastIndexOf("/") + 1), "trophy", 3000, 1)
+                    notificationService.showNotification(qsTr("Snapshot saved"), path.substring(path.lastIndexOf("/") + 1), "trophy", 3000, 1);
                 else
-                    notificationService.showError(qsTr("Could not save the snapshot."))
+                    notificationService.showError(qsTr("Could not save the snapshot."));
             }
         }
 
@@ -958,11 +1021,13 @@ Page {
                 autoPlay: false
                 playbackRate: playerPage.playbackRate
                 function pinTrack() {
-                    if (audioTracks.length <= audioPipeline.modelData) return;
+                    if (audioTracks.length <= audioPipeline.modelData)
+                        return;
                     if (activeAudioTrack !== audioPipeline.modelData)
                         activeAudioTrack = audioPipeline.modelData;
                     position = playerPage.playPosition;
-                    if (playerPage.playRunning) play();
+                    if (playerPage.playRunning)
+                        play();
                 }
                 onModelDataChanged: audioPipeline.pinTrack()
                 onTracksChanged: audioPipeline.pinTrack()
@@ -971,7 +1036,7 @@ Page {
                         // Track discovery now runs asynchronously: a new
                         // audio pipeline can load after video has started.
                         // Join its current position/state, not time zero.
-                        audioPipeline.pinTrack()
+                        audioPipeline.pinTrack();
                     }
                 }
                 audioOutput: AudioOutput {
@@ -988,7 +1053,7 @@ Page {
         Connections {
             target: recordingLibrary
             function onRecordingRecovered(path) {
-                playerPage.reloadRecoveredRecording(path)
+                playerPage.reloadRecoveredRecording(path);
             }
             function onClipSaved(path, game, secs) {
                 // Switch to the fresh clip while still showing its
@@ -996,16 +1061,16 @@ Page {
                 // lands ready to watch). Otherwise the notice
                 // covers it.
                 if (playerPage.clipSourcePath !== "" && playerPage.filePath === playerPage.clipSourcePath) {
-                    var dateStr = Qt.formatDateTime(new Date(), "MMM d, yyyy HH:mm")
-                    var title = game !== "" ? qsTr("%1 Clip").arg(game) : path.substring(path.lastIndexOf("/") + 1)
-                    playerPage.open(path, title, dateStr)
+                    var dateStr = Qt.formatDateTime(new Date(), "MMM d, yyyy HH:mm");
+                    var title = game !== "" ? qsTr("%1 Clip").arg(game) : path.substring(path.lastIndexOf("/") + 1);
+                    playerPage.open(path, title, dateStr);
                 }
-                playerPage.clipSourcePath = ""
-                playerPage.clipError = ""
+                playerPage.clipSourcePath = "";
+                playerPage.clipError = "";
             }
             function onClipSaveFailed(reason) {
-                playerPage.clipSourcePath = ""
-                playerPage.clipError = reason
+                playerPage.clipSourcePath = "";
+                playerPage.clipError = reason;
             }
         }
 
@@ -1013,9 +1078,7 @@ Page {
         // takes the space).
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: playerPage.tracksHeight > 0
-                ? playerPage.tracksHeight
-                : lanesLayout.implicitHeight + Theme.spacingMedium * 2
+            Layout.preferredHeight: playerPage.tracksHeight > 0 ? playerPage.tracksHeight : lanesLayout.implicitHeight + Theme.spacingMedium * 2
             radius: Theme.radiusMedium
             color: Theme.cardColor
             visible: !playerPage.playerFullscreen && playerPage.filePath !== ""
@@ -1036,17 +1099,15 @@ Page {
                 cursorShape: Qt.SizeVerCursor
                 property double pressSceneY: 0
                 property double pressHeight: 0
-                onPressed: function(mouse) {
-                    pressSceneY = tracksDrag.mapToItem(null, mouse.x, mouse.y).y
-                    pressHeight = playerPage.tracksHeight > 0
-                        ? playerPage.tracksHeight
-                        : playerPage.tracksNaturalHeight
+                onPressed: function (mouse) {
+                    pressSceneY = tracksDrag.mapToItem(null, mouse.x, mouse.y).y;
+                    pressHeight = playerPage.tracksHeight > 0 ? playerPage.tracksHeight : playerPage.tracksNaturalHeight;
                 }
-                onPositionChanged: function(mouse) {
+                onPositionChanged: function (mouse) {
                     if (!pressed)
-                        return
-                    var sceneY = tracksDrag.mapToItem(null, mouse.x, mouse.y).y
-                    playerPage.setTracksHeight(pressHeight - (sceneY - pressSceneY))
+                        return;
+                    var sceneY = tracksDrag.mapToItem(null, mouse.x, mouse.y).y;
+                    playerPage.setTracksHeight(pressHeight - (sceneY - pressSceneY));
                 }
                 onDoubleClicked: playerPage.tracksHeight = 0
 
@@ -1135,7 +1196,7 @@ Page {
                         implicitHeight: 28
                         visible: playerPage.clipMode
                         text: qsTr("Set start")
-                        enabled: playerPage.playDuration > 0
+                        enabled: player.timelineSeekable && playerPage.playDuration > 0
                         onClicked: playerPage.setClipHandle(0, playerPage.playPosition)
                     }
 
@@ -1143,7 +1204,7 @@ Page {
                         implicitHeight: 28
                         visible: playerPage.clipMode
                         text: qsTr("Set end")
-                        enabled: playerPage.playDuration > 0
+                        enabled: player.timelineSeekable && playerPage.playDuration > 0
                         onClicked: playerPage.setClipHandle(1, playerPage.playPosition)
                     }
 
@@ -1155,9 +1216,7 @@ Page {
                         color: Theme.textSecondaryColor
                         font.pixelSize: Theme.fontSizeSmall
                         font.family: "monospace"
-                        text: playerPage.clipRangeValid()
-                            ? player.formatTime(playerPage.clipStartMs) + " – " + player.formatTime(playerPage.clipEndMs) + " · " + player.formatTime(playerPage.clipEndMs - playerPage.clipStartMs)
-                            : qsTr("Drag the handles or use Set start/end")
+                        text: playerPage.clipRangeValid() ? player.formatTime(playerPage.clipStartMs) + " – " + player.formatTime(playerPage.clipEndMs) + " · " + player.formatTime(playerPage.clipEndMs - playerPage.clipStartMs) : qsTr("Drag the handles or use Set start/end")
                     }
 
                     TrophyButton {
@@ -1250,7 +1309,9 @@ Page {
                     headerWidth: playerPage.trackHeaderWidth
                     filePath: playerPage.filePath
                     bookmarks: playerPage.bookmarks
-                    onBookmarkActivated: function(ms) { playerPage.seekAll(ms) }
+                    onBookmarkActivated: function (ms) {
+                        playerPage.seekAll(ms);
+                    }
                     playPosition: playerPage.playPosition
                     playDuration: playerPage.playDuration
                     viewStartMs: playerPage.viewStartMs
@@ -1258,17 +1319,17 @@ Page {
                     clipActive: playerPage.clipMode
                     clipStartMs: playerPage.clipStartMs
                     clipEndMs: playerPage.clipEndMs
-                    onSeekRequested: function(ms) {
-                        playerPage.seekTo(ms)
+                    onSeekRequested: function (ms) {
+                        playerPage.seekTo(ms);
                     }
-                    onClipHandleMoved: function(which, ms) {
-                        playerPage.setClipHandle(which, ms)
+                    onClipHandleMoved: function (which, ms) {
+                        playerPage.setClipHandle(which, ms);
                     }
-                    onViewZoomRequested: function(t, frac, zoomIn) {
-                        playerPage.zoomAt(t, frac, zoomIn)
+                    onViewZoomRequested: function (t, frac, zoomIn) {
+                        playerPage.zoomAt(t, frac, zoomIn);
                     }
-                    onViewPanRequested: function(startMs) {
-                        playerPage.panViewTo(startMs)
+                    onViewPanRequested: function (startMs) {
+                        playerPage.panViewTo(startMs);
                     }
                 }
 
@@ -1283,7 +1344,9 @@ Page {
                         headerWidth: playerPage.trackHeaderWidth
                         filePath: playerPage.filePath
                         bookmarks: playerPage.bookmarks
-                        onBookmarkActivated: function(ms) { playerPage.seekAll(ms) }
+                        onBookmarkActivated: function (ms) {
+                            playerPage.seekAll(ms);
+                        }
                         trackIndex: modelData
                         trackLabelOverride: playerPage.audioTrackName(modelData)
                         trackTotal: playerPage.audioLanes
@@ -1295,20 +1358,20 @@ Page {
                         clipActive: playerPage.clipMode
                         clipStartMs: playerPage.clipStartMs
                         clipEndMs: playerPage.clipEndMs
-                        onSeekRequested: function(ms) {
-                            playerPage.seekTo(ms)
+                        onSeekRequested: function (ms) {
+                            playerPage.seekTo(ms);
                         }
-                        onClipHandleMoved: function(which, ms) {
-                            playerPage.setClipHandle(which, ms)
+                        onClipHandleMoved: function (which, ms) {
+                            playerPage.setClipHandle(which, ms);
                         }
-                        onZoomRequested: function(t, frac, zoomIn) {
-                            playerPage.zoomAt(t, frac, zoomIn)
+                        onZoomRequested: function (t, frac, zoomIn) {
+                            playerPage.zoomAt(t, frac, zoomIn);
                         }
-                        onPanRequested: function(startMs) {
-                            playerPage.panViewTo(startMs)
+                        onPanRequested: function (startMs) {
+                            playerPage.panViewTo(startMs);
                         }
-                        onVolumeChanged: function(t, v) {
-                            playerPage.setTrackVolume(t, v)
+                        onVolumeChanged: function (t, v) {
+                            playerPage.setTrackVolume(t, v);
                         }
                     }
                 }
@@ -1349,14 +1412,20 @@ Page {
                 horizontalPadding: 0
                 icon.source: markerLayer.showFlags ? "qrc:/icons/bookmark.svg" : ""
                 icon.color: "#FFD54F"
-                icon.width: 16; icon.height: 20
+                icon.width: 16
+                icon.height: 20
                 background: Item {
                     Rectangle {
                         x: Math.max(0, Math.min(parent.width - width, bookmarkMarker.timelineX - bookmarkMarker.x - width / 2))
                         width: 4
                         height: parent.height
                         color: "#B3000000"
-                        Rectangle { anchors.centerIn: parent; width: 2; height: parent.height; color: "#FFD54F" }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 2
+                            height: parent.height
+                            color: "#FFD54F"
+                        }
                     }
                     Rectangle {
                         visible: markerLayer.showFlags
@@ -1429,12 +1498,12 @@ Page {
         property double panAnchorView: 0
 
         function openVolumePopup() {
-            laneVolumePopup.open()
+            laneVolumePopup.open();
         }
 
         function scrub(x) {
             if (viewSpanMs > 0 && waveArea.width > 0) {
-                seekRequested(viewStartMs + Math.max(0, Math.min(waveArea.width, x)) / waveArea.width * viewSpanMs)
+                seekRequested(viewStartMs + Math.max(0, Math.min(waveArea.width, x)) / waveArea.width * viewSpanMs);
             }
         }
 
@@ -1443,15 +1512,15 @@ Page {
         // it; drags report file-clock ms back to the page.
         readonly property bool clipShow: lane.clipActive && lane.clipStartMs >= 0 && lane.clipEndMs > lane.clipStartMs && lane.viewSpanMs > 0 && waveArea.width > 0
         function clipMsToX(ms) {
-            return (ms - lane.viewStartMs) / lane.viewSpanMs * waveArea.width
+            return (ms - lane.viewStartMs) / lane.viewSpanMs * waveArea.width;
         }
 
         function refreshPeaks() {
-            peaks = []
-            peaksDone = false
-            wave.requestPaint()
+            peaks = [];
+            peaksDone = false;
+            wave.requestPaint();
             if (filePath !== "" && typeof waveformCache !== "undefined" && waveformCache !== null)
-                waveformCache.requestPeaks(filePath, trackIndex)
+                waveformCache.requestPeaks(filePath, trackIndex);
         }
 
         height: laneHeight
@@ -1473,11 +1542,20 @@ Page {
             target: waveformCache
             function onPeaksReady(readyPath, readyTrack, readyPeaks) {
                 if (readyPath === lane.filePath && readyTrack === lane.trackIndex) {
-                    lane.peaks = readyPeaks
-                    lane.peaksDone = true
-                    wave.requestPaint()
-                    zebra.requestPaint()
+                    lane.peaks = readyPeaks;
+                    lane.peaksDone = true;
+                    wave.requestPaint();
+                    zebra.requestPaint();
                 }
+            }
+        }
+
+        Connections {
+            target: playerPage.library
+            ignoreUnknownSignals: true
+            function onRecordingRecovered(path) {
+                if (path === lane.filePath)
+                    lane.refreshPeaks();
             }
         }
 
@@ -1519,9 +1597,7 @@ Page {
                     icon.source: lane.laneMuted ? "qrc:/icons/volume-muted.svg" : "qrc:/icons/volume-high.svg"
                     icon.width: 16
                     icon.height: 16
-                    ToolTip.text: lane.laneMuted
-                        ? qsTr("Track volume (muted)")
-                        : qsTr("Track volume: %1%").arg(Math.round(lane.laneVolume * 100))
+                    ToolTip.text: lane.laneMuted ? qsTr("Track volume (muted)") : qsTr("Track volume: %1%").arg(Math.round(lane.laneVolume * 100))
                     ToolTip.visible: hovered
                     ToolTip.delay: 600
                     onClicked: lane.openVolumePopup()
@@ -1556,7 +1632,9 @@ Page {
                     // Hug the lane's left edge: cancel the
                     // outer row's left margin exactly (this
                     // also opens the gap to the label).
-                    transform: Translate { x: -Theme.spacingSmall }
+                    transform: Translate {
+                        x: -Theme.spacingSmall
+                    }
                     // Zero padding: the style's default insets fight
                     // the fixed 28px footprint and push the icon off
                     // center (same for the zoom buttons below).
@@ -1565,9 +1643,7 @@ Page {
                     icon.source: lane.laneMuted ? "qrc:/icons/volume-muted.svg" : "qrc:/icons/volume-high.svg"
                     icon.width: 16
                     icon.height: 16
-                    ToolTip.text: lane.laneMuted
-                        ? qsTr("Track volume (muted)")
-                        : qsTr("Track volume: %1%").arg(Math.round(lane.laneVolume * 100))
+                    ToolTip.text: lane.laneMuted ? qsTr("Track volume (muted)") : qsTr("Track volume: %1%").arg(Math.round(lane.laneVolume * 100))
                     ToolTip.visible: hovered
                     ToolTip.delay: 600
                     onClicked: lane.openVolumePopup()
@@ -1601,23 +1677,23 @@ Page {
                     id: wave
                     anchors.fill: parent
                     onPaint: {
-                        var ctx = getContext("2d")
-                        ctx.clearRect(0, 0, width, height)
-                        var n = lane.peaks.length
-                        var span = lane.viewSpanMs
+                        var ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        var n = lane.peaks.length;
+                        var span = lane.viewSpanMs;
                         if (n === 0 || width <= 0 || height <= 0 || span <= 0 || lane.playDuration <= 0)
-                            return
-                        ctx.fillStyle = Theme.textSecondaryColor
-                        var mid = height / 2
-                        var amp = Math.max(2, mid - 3)
+                            return;
+                        ctx.fillStyle = Theme.textSecondaryColor;
+                        var mid = height / 2;
+                        var amp = Math.max(2, mid - 3);
                         for (var x = 0; x < width; x += 1) {
-                            var t = lane.viewStartMs + x / width * span
-                            var idx = Math.floor(t / lane.playDuration * n)
+                            var t = lane.viewStartMs + x / width * span;
+                            var idx = Math.floor(t / lane.playDuration * n);
                             if (idx < 0 || idx >= n)
-                                continue
-                            var v = lane.peaks[idx] || 0
-                            var h = Math.max(1, v * amp)
-                            ctx.fillRect(x, mid - h / 2, 1, h)
+                                continue;
+                            var v = lane.peaks[idx] || 0;
+                            var h = Math.max(1, v * amp);
+                            ctx.fillRect(x, mid - h / 2, 1, h);
                         }
                     }
                 }
@@ -1654,19 +1730,19 @@ Page {
                         id: zebra
                         anchors.fill: parent
                         onPaint: {
-                            var ctx = getContext("2d")
-                            ctx.clearRect(0, 0, width, height)
+                            var ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
                             if (width <= 0 || height <= 0)
-                                return
-                            ctx.strokeStyle = Theme.withOpacity(Theme.textMutedColor, 0.35)
-                            ctx.lineWidth = 1
-                            var step = 10
-                            var d = width + height
+                                return;
+                            ctx.strokeStyle = Theme.withOpacity(Theme.mutedDecorationColor, 0.35);
+                            ctx.lineWidth = 1;
+                            var step = 10;
+                            var d = width + height;
                             for (var s = -height; s < d; s += step) {
-                                ctx.beginPath()
-                                ctx.moveTo(s, 0)
-                                ctx.lineTo(s + height, height)
-                                ctx.stroke()
+                                ctx.beginPath();
+                                ctx.moveTo(s, 0);
+                                ctx.lineTo(s + height, height);
+                                ctx.stroke();
                             }
                         }
                         onWidthChanged: requestPaint()
@@ -1687,7 +1763,9 @@ Page {
                     viewStartMs: lane.viewStartMs
                     viewSpanMs: lane.viewSpanMs
                     showFlags: false
-                    onBookmarkActivated: function(ms) { lane.bookmarkActivated(ms) }
+                    onBookmarkActivated: function (ms) {
+                        lane.bookmarkActivated(ms);
+                    }
                 }
 
                 // Shared playhead: positioned overlay, so the
@@ -1705,27 +1783,27 @@ Page {
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onPressed: function(mouse) {
+                    onPressed: function (mouse) {
                         if (mouse.button === Qt.MiddleButton) {
-                            lane.panAnchorX = mouse.x
-                            lane.panAnchorView = lane.viewStartMs
+                            lane.panAnchorX = mouse.x;
+                            lane.panAnchorView = lane.viewStartMs;
                         } else {
-                            lane.scrub(mouse.x)
+                            lane.scrub(mouse.x);
                         }
                     }
-                    onPositionChanged: function(mouse) {
+                    onPositionChanged: function (mouse) {
                         if ((pressedButtons & Qt.MiddleButton) !== 0) {
                             if (lane.viewSpanMs > 0 && waveArea.width > 0)
-                                lane.panRequested(lane.panAnchorView - (mouse.x - lane.panAnchorX) / waveArea.width * lane.viewSpanMs)
+                                lane.panRequested(lane.panAnchorView - (mouse.x - lane.panAnchorX) / waveArea.width * lane.viewSpanMs);
                         } else if (pressed) {
-                            lane.scrub(mouse.x)
+                            lane.scrub(mouse.x);
                         }
                     }
-                    onWheel: function(wheel) {
+                    onWheel: function (wheel) {
                         if (lane.viewSpanMs <= 0 || waveArea.width <= 0)
-                            return
-                        var frac = Math.max(0, Math.min(1, wheel.x / waveArea.width))
-                        lane.zoomRequested(lane.viewStartMs + frac * lane.viewSpanMs, frac, wheel.angleDelta.y > 0)
+                            return;
+                        var frac = Math.max(0, Math.min(1, wheel.x / waveArea.width));
+                        lane.zoomRequested(lane.viewStartMs + frac * lane.viewSpanMs, frac, wheel.angleDelta.y > 0);
                     }
                 }
 
@@ -1783,14 +1861,14 @@ Page {
                         hoverEnabled: true
                         cursorShape: Qt.SizeHorCursor
                         property double grabDx: 0
-                        onPressed: function(mouse) {
-                            grabDx = mouse.x
+                        onPressed: function (mouse) {
+                            grabDx = mouse.x;
                         }
-                        onPositionChanged: function(mouse) {
+                        onPositionChanged: function (mouse) {
                             if (!pressed || lane.viewSpanMs <= 0 || waveArea.width <= 0)
-                                return
-                            var px = waveHandleStart.x + mouse.x - grabDx + waveHandleStart.width / 2
-                            lane.clipHandleMoved(0, lane.viewStartMs + px / waveArea.width * lane.viewSpanMs)
+                                return;
+                            var px = waveHandleStart.x + mouse.x - grabDx + waveHandleStart.width / 2;
+                            lane.clipHandleMoved(0, lane.viewStartMs + px / waveArea.width * lane.viewSpanMs);
                         }
                     }
                 }
@@ -1818,14 +1896,14 @@ Page {
                         hoverEnabled: true
                         cursorShape: Qt.SizeHorCursor
                         property double grabDx: 0
-                        onPressed: function(mouse) {
-                            grabDx = mouse.x
+                        onPressed: function (mouse) {
+                            grabDx = mouse.x;
                         }
-                        onPositionChanged: function(mouse) {
+                        onPositionChanged: function (mouse) {
                             if (!pressed || lane.viewSpanMs <= 0 || waveArea.width <= 0)
-                                return
-                            var px = waveHandleEnd.x + mouse.x - grabDx + waveHandleEnd.width / 2
-                            lane.clipHandleMoved(1, lane.viewStartMs + px / waveArea.width * lane.viewSpanMs)
+                                return;
+                            var px = waveHandleEnd.x + mouse.x - grabDx + waveHandleEnd.width / 2;
+                            lane.clipHandleMoved(1, lane.viewStartMs + px / waveArea.width * lane.viewSpanMs);
                         }
                     }
                 }
@@ -1853,9 +1931,7 @@ Page {
                 spacing: 8
 
                 Label {
-                    text: lane.headerText !== ""
-                        ? qsTr("%1 volume").arg(lane.headerText)
-                        : qsTr("Track volume")
+                    text: lane.headerText !== "" ? qsTr("%1 volume").arg(lane.headerText) : qsTr("Track volume")
                     color: Theme.textColor
                     font.pixelSize: Theme.fontSizeSmall
                     font.weight: Font.Medium
@@ -1877,9 +1953,7 @@ Page {
 
                     Label {
                         Layout.fillWidth: true
-                        text: lane.laneMuted
-                            ? qsTr("Muted")
-                            : qsTr("%1%").arg(Math.round(lane.laneVolume * 100))
+                        text: lane.laneMuted ? qsTr("Muted") : qsTr("%1%").arg(Math.round(lane.laneVolume * 100))
                         color: lane.laneMuted ? Theme.errorColor : Theme.textSecondaryColor
                         font.pixelSize: Theme.fontSizeSmall
                     }
@@ -1899,6 +1973,89 @@ Page {
             radius: lane.radius
             color: "#80000000"
             visible: lane.laneMuted
+        }
+    }
+
+    // The video lane provides one keyboard stop per shared timeline value.
+    // Mouse areas keep their own drag coordinates and scrub throttling.
+    component TimelineControl: Item {
+        id: timelineControl
+        required property string label
+        required property double currentMs
+        property double minMs: 0
+        required property double maxMs
+        required property int stepMs
+        required property int pageStepMs
+        property bool repeatKeys: true
+        signal timeRequested(double ms)
+
+        activeFocusOnTab: enabled
+        Accessible.role: Accessible.Slider
+        Accessible.name: label
+        Accessible.focusable: enabled
+        Accessible.description: qsTr("%1 seconds").arg((currentMs / 1000).toLocaleString(Qt.locale(), "f", 1))
+
+        // Qt Quick's accessible value interface reads these slider properties.
+        // A model update already equals currentMs and must never seek back.
+        readonly property double minimumValue: minMs / 1000
+        readonly property double maximumValue: maxMs / 1000
+        readonly property double stepSize: stepMs / 1000
+        property double value: currentMs / 1000
+        onCurrentMsChanged: value = currentMs / 1000
+        onValueChanged: {
+            if (value !== currentMs / 1000) {
+                requestTime(value * 1000);
+                value = currentMs / 1000;
+            }
+        }
+
+        function requestTime(ms) {
+            const target = Math.round(Math.max(minMs, Math.min(maxMs, ms)));
+            if (enabled && Number.isFinite(target) && target !== currentMs)
+                timeRequested(target);
+        }
+
+        Accessible.onIncreaseAction: requestTime(currentMs + stepMs)
+        Accessible.onDecreaseAction: requestTime(currentMs - stepMs)
+        Keys.onPressed: event => {
+            if (event.modifiers !== Qt.NoModifier)
+                return;
+            let target;
+            switch (event.key) {
+            case Qt.Key_Left:
+                target = currentMs - stepMs;
+                break;
+            case Qt.Key_Right:
+                target = currentMs + stepMs;
+                break;
+            case Qt.Key_PageDown:
+                target = currentMs - pageStepMs;
+                break;
+            case Qt.Key_PageUp:
+                target = currentMs + pageStepMs;
+                break;
+            case Qt.Key_Home:
+                target = minMs;
+                break;
+            case Qt.Key_End:
+                target = maxMs;
+                break;
+            default:
+                return;
+            }
+            if (repeatKeys || !event.isAutoRepeat)
+                requestTime(target);
+            event.accepted = true;
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            z: 10
+            visible: timelineControl.activeFocus
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.accentColor
         }
     }
 
@@ -1950,13 +2107,13 @@ Page {
 
         function thumbStartTime(i) {
             if (playDuration <= 0 || thumbs.length === 0)
-                return 0
-            return i / thumbs.length * playDuration
+                return 0;
+            return i / thumbs.length * playDuration;
         }
 
         function scrub(x) {
             if (viewSpanMs > 0 && stripArea.width > 0) {
-                seekRequested(viewStartMs + Math.max(0, Math.min(stripArea.width, x)) / stripArea.width * viewSpanMs)
+                seekRequested(viewStartMs + Math.max(0, Math.min(stripArea.width, x)) / stripArea.width * viewSpanMs);
             }
         }
 
@@ -1965,14 +2122,14 @@ Page {
         // it; drags report file-clock ms back to the page.
         readonly property bool clipShow: vlane.clipActive && vlane.clipStartMs >= 0 && vlane.clipEndMs > vlane.clipStartMs && vlane.viewSpanMs > 0 && stripArea.width > 0
         function clipMsToX(ms) {
-            return (ms - vlane.viewStartMs) / vlane.viewSpanMs * stripArea.width
+            return (ms - vlane.viewStartMs) / vlane.viewSpanMs * stripArea.width;
         }
 
         function refresh() {
-            thumbs = []
-            stripDone = false
+            thumbs = [];
+            stripDone = false;
             if (filePath !== "" && playerPage.filmstrips !== null)
-                playerPage.filmstrips.requestThumbs(filePath, stripCount)
+                playerPage.filmstrips.requestThumbs(filePath, stripCount);
         }
 
         height: laneHeight
@@ -1992,8 +2149,8 @@ Page {
             target: playerPage.filmstrips
             function onFilmstripReady(readyPath, readyPaths) {
                 if (readyPath === vlane.filePath) {
-                    vlane.thumbs = readyPaths
-                    vlane.stripDone = true
+                    vlane.thumbs = readyPaths;
+                    vlane.stripDone = true;
                 }
             }
         }
@@ -2002,7 +2159,8 @@ Page {
             target: playerPage.library
             ignoreUnknownSignals: true
             function onRecordingRecovered(path) {
-                if (path === vlane.filePath) vlane.refresh()
+                if (path === vlane.filePath)
+                    vlane.refresh();
             }
         }
 
@@ -2033,6 +2191,20 @@ Page {
                 Layout.fillHeight: true
                 clip: true
 
+                TimelineControl {
+                    objectName: "playerTimelinePosition"
+                    anchors.fill: parent
+                    z: 5
+                    enabled: player.timelineSeekable && vlane.filePath !== "" && vlane.playDuration > 0 && !playerPage.recoveryReloading
+                    label: qsTr("Playback position")
+                    currentMs: vlane.playPosition
+                    maxMs: vlane.playDuration
+                    stepMs: 1000
+                    pageStepMs: 10000
+                    repeatKeys: false // A held key must not flood the decoders with seeks.
+                    onTimeRequested: ms => playerPage.seekAll(ms)
+                }
+
                 // Thumbs position by timestamp, so the visible
                 // window (not the whole file) decides layout —
                 // zooming stays sharp with no refetch.
@@ -2059,6 +2231,8 @@ Page {
                         width: (vlane.viewSpanMs > 0 ? thumbSpan / vlane.viewSpanMs * stripArea.width : 0) - 2
                         height: stripArea.height
                         source: playerPage.library.localFileUrl(modelData)
+                        // Recovery can replace the JPEG at the same URL.
+                        cache: false
                         fillMode: Image.PreserveAspectCrop
                         visible: vlane.viewSpanMs > 0 && x + width > 0 && x < stripArea.width
                     }
@@ -2077,7 +2251,9 @@ Page {
                     bookmarks: vlane.bookmarks
                     viewStartMs: vlane.viewStartMs
                     viewSpanMs: vlane.viewSpanMs
-                    onBookmarkActivated: function(ms) { vlane.bookmarkActivated(ms) }
+                    onBookmarkActivated: function (ms) {
+                        vlane.bookmarkActivated(ms);
+                    }
                 }
 
                 Rectangle {
@@ -2092,27 +2268,27 @@ Page {
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onPressed: function(mouse) {
+                    onPressed: function (mouse) {
                         if (mouse.button === Qt.MiddleButton) {
-                            vlane.panAnchorX = mouse.x
-                            vlane.panAnchorView = vlane.viewStartMs
+                            vlane.panAnchorX = mouse.x;
+                            vlane.panAnchorView = vlane.viewStartMs;
                         } else {
-                            vlane.scrub(mouse.x)
+                            vlane.scrub(mouse.x);
                         }
                     }
-                    onPositionChanged: function(mouse) {
+                    onPositionChanged: function (mouse) {
                         if ((pressedButtons & Qt.MiddleButton) !== 0) {
                             if (vlane.viewSpanMs > 0 && stripArea.width > 0)
-                                vlane.viewPanRequested(vlane.panAnchorView - (mouse.x - vlane.panAnchorX) / stripArea.width * vlane.viewSpanMs)
+                                vlane.viewPanRequested(vlane.panAnchorView - (mouse.x - vlane.panAnchorX) / stripArea.width * vlane.viewSpanMs);
                         } else if (pressed) {
-                            vlane.scrub(mouse.x)
+                            vlane.scrub(mouse.x);
                         }
                     }
-                    onWheel: function(wheel) {
+                    onWheel: function (wheel) {
                         if (vlane.viewSpanMs <= 0 || stripArea.width <= 0)
-                            return
-                        var frac = Math.max(0, Math.min(1, wheel.x / stripArea.width))
-                        vlane.viewZoomRequested(vlane.viewStartMs + frac * vlane.viewSpanMs, frac, wheel.angleDelta.y > 0)
+                            return;
+                        var frac = Math.max(0, Math.min(1, wheel.x / stripArea.width));
+                        vlane.viewZoomRequested(vlane.viewStartMs + frac * vlane.viewSpanMs, frac, wheel.angleDelta.y > 0);
                     }
                 }
 
@@ -2147,14 +2323,27 @@ Page {
                     visible: vlane.clipShow
                 }
 
-                Item {
+                TimelineControl {
                     id: stripHandleStart
+                    objectName: "playerTimelineClipStart"
                     z: 6 // Range editing remains usable when a handle overlaps a bookmark.
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: 16
                     x: (vlane.clipShow ? vlane.clipMsToX(vlane.clipStartMs) : 0) - width / 2
                     visible: vlane.clipShow
+                    enabled: player.timelineSeekable && vlane.filePath !== "" && !playerPage.recoveryReloading
+                    label: qsTr("Clip start")
+                    currentMs: vlane.clipStartMs
+                    maxMs: playerPage.clipHandleMaximum(0)
+                    stepMs: 100
+                    pageStepMs: 1000
+                    onActiveFocusChanged: if (activeFocus)
+                        playerPage.revealTimelineTime(currentMs)
+                    onTimeRequested: ms => {
+                        vlane.clipHandleMoved(0, ms);
+                        playerPage.revealTimelineTime(vlane.clipStartMs);
+                    }
 
                     Rectangle {
                         anchors.centerIn: parent
@@ -2170,26 +2359,40 @@ Page {
                         hoverEnabled: true
                         cursorShape: Qt.SizeHorCursor
                         property double grabDx: 0
-                        onPressed: function(mouse) {
-                            grabDx = mouse.x
+                        onPressed: function (mouse) {
+                            grabDx = mouse.x;
                         }
-                        onPositionChanged: function(mouse) {
+                        onPositionChanged: function (mouse) {
                             if (!pressed || vlane.viewSpanMs <= 0 || stripArea.width <= 0)
-                                return
-                            var px = stripHandleStart.x + mouse.x - grabDx + stripHandleStart.width / 2
-                            vlane.clipHandleMoved(0, vlane.viewStartMs + px / stripArea.width * vlane.viewSpanMs)
+                                return;
+                            var px = stripHandleStart.x + mouse.x - grabDx + stripHandleStart.width / 2;
+                            vlane.clipHandleMoved(0, vlane.viewStartMs + px / stripArea.width * vlane.viewSpanMs);
                         }
                     }
                 }
 
-                Item {
+                TimelineControl {
                     id: stripHandleEnd
+                    objectName: "playerTimelineClipEnd"
                     z: 6
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: 16
                     x: (vlane.clipShow ? vlane.clipMsToX(vlane.clipEndMs) : 0) - width / 2
                     visible: vlane.clipShow
+                    enabled: player.timelineSeekable && vlane.filePath !== "" && !playerPage.recoveryReloading
+                    label: qsTr("Clip end")
+                    currentMs: vlane.clipEndMs
+                    minMs: playerPage.clipHandleMinimum(1)
+                    maxMs: vlane.playDuration
+                    stepMs: 100
+                    pageStepMs: 1000
+                    onActiveFocusChanged: if (activeFocus)
+                        playerPage.revealTimelineTime(currentMs)
+                    onTimeRequested: ms => {
+                        vlane.clipHandleMoved(1, ms);
+                        playerPage.revealTimelineTime(vlane.clipEndMs);
+                    }
 
                     Rectangle {
                         anchors.centerIn: parent
@@ -2205,14 +2408,14 @@ Page {
                         hoverEnabled: true
                         cursorShape: Qt.SizeHorCursor
                         property double grabDx: 0
-                        onPressed: function(mouse) {
-                            grabDx = mouse.x
+                        onPressed: function (mouse) {
+                            grabDx = mouse.x;
                         }
-                        onPositionChanged: function(mouse) {
+                        onPositionChanged: function (mouse) {
                             if (!pressed || vlane.viewSpanMs <= 0 || stripArea.width <= 0)
-                                return
-                            var px = stripHandleEnd.x + mouse.x - grabDx + stripHandleEnd.width / 2
-                            vlane.clipHandleMoved(1, vlane.viewStartMs + px / stripArea.width * vlane.viewSpanMs)
+                                return;
+                            var px = stripHandleEnd.x + mouse.x - grabDx + stripHandleEnd.width / 2;
+                            vlane.clipHandleMoved(1, vlane.viewStartMs + px / stripArea.width * vlane.viewSpanMs);
                         }
                     }
                 }
@@ -2341,7 +2544,9 @@ Page {
                 Layout.leftMargin: Theme.spacingLarge
                 Layout.rightMargin: Theme.spacingLarge
                 Layout.bottomMargin: Theme.spacingLarge
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
                 TrophyButton {
                     text: qsTr("Close")
                     onClicked: fileInfoDialog.close()

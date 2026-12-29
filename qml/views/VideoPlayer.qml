@@ -22,24 +22,25 @@ Rectangle {
     property alias position: mediaPlayer.position
     property alias duration: mediaPlayer.duration
     readonly property bool atEnd: mediaPlayer.mediaStatus === MediaPlayer.EndOfMedia
+    readonly property bool timelineSeekable: mediaPlayer.seekable && mediaPlayer.mediaStatus !== MediaPlayer.LoadingMedia && mediaPlayer.mediaStatus !== MediaPlayer.NoMedia && mediaPlayer.mediaStatus !== MediaPlayer.InvalidMedia
 
     // Transport is page-driven: the player screen runs one
     // audio-only MediaPlayer per track alongside this video
     // output, so play/pause/seek/volume/mute fan out to every
     // pipeline together (a single output can't mix mutes).
-    signal playRequested()
-    signal pauseRequested()
+    signal playRequested
+    signal pauseRequested
     signal seekRequested(double position)
     signal volumeRequested(double volume)
-    signal muteRequested()
-    signal fullscreenRequested()
+    signal muteRequested
+    signal fullscreenRequested
     // The page fans the requested playback rate out to
     // every audio pipeline too (lockstep). Snapshot grabs the current
     // video frame to a file and reports back.
     signal rateRequested(double rate)
-    signal snapshotRequested()
+    signal snapshotRequested
     signal snapshotSaved(string path, bool ok)
-    signal mediaLoaded()
+    signal mediaLoaded
 
     // Mirrored from the page (master volume/mute live there).
     property real volumeLevel: 1.0
@@ -58,6 +59,12 @@ Rectangle {
     property bool playerFullscreen: false
     // Controls hover state (auto-hide timer below).
     property bool controlsShown: false
+    readonly property bool controlsHaveFocus: {
+        let item = Window.window ? Window.window.activeFocusItem : null;
+        while (item && item !== controls)
+            item = item.parent;
+        return item === controls;
+    }
 
     function play() {
         mediaPlayer.play();
@@ -79,13 +86,13 @@ Rectangle {
     }
 
     function snapshot(filePath) {
-        videoSurface.grabToImage(function(result) {
-            root.snapshotSaved(filePath, result.saveToFile(filePath))
-        })
+        videoSurface.grabToImage(function (result) {
+            root.snapshotSaved(filePath, result.saveToFile(filePath));
+        });
     }
 
     function captureSnapshot(callback) {
-        return videoSurface.grabToImage(callback)
+        return videoSurface.grabToImage(callback);
     }
 
     function formatTime(ms) {
@@ -104,21 +111,20 @@ Rectangle {
     clip: true
 
     MediaPlayer {
+        id: mediaPlayer
         onMediaStatusChanged: {
             if (mediaStatus === MediaPlayer.LoadedMedia)
-                root.mediaLoaded()
+                root.mediaLoaded();
         }
-        id: mediaPlayer
 
         // Video only: the player screen runs a separate
         // audio-only pipeline per track (true per-track mute),
         // so this output stays silent.
         autoPlay: false
         videoOutput: videoSurface
-        onErrorOccurred: function(error, errorString) {
+        onErrorOccurred: function (error, errorString) {
             console.error("Video playback error:", errorString);
         }
-
     }
 
     VideoOutput {
@@ -130,7 +136,7 @@ Rectangle {
         // decoded frame instead; older Qt versions lack this policy API.
         Component.onCompleted: {
             if (typeof videoSurface.endOfStreamPolicy !== "undefined")
-                videoSurface.endOfStreamPolicy = VideoOutput.KeepLastFrame
+                videoSurface.endOfStreamPolicy = VideoOutput.KeepLastFrame;
         }
     }
 
@@ -145,8 +151,8 @@ Rectangle {
         id: playerHover
         onHoveredChanged: {
             if (playerHover.hovered)
-                root.controlsShown = true
-            hideTimer.restart()
+                root.controlsShown = true;
+            hideTimer.restart();
         }
     }
 
@@ -170,7 +176,7 @@ Rectangle {
         // squares off the bottom corners while visible.
         bottomLeftRadius: root.playerFullscreen ? 0 : Theme.radiusMedium
         bottomRightRadius: root.playerFullscreen ? 0 : Theme.radiusMedium
-        opacity: root.controlsShown || speedPopup.visible || !mediaPlayer.playing ? 1 : 0
+        opacity: root.controlsShown || root.controlsHaveFocus || speedPopup.visible || !mediaPlayer.playing ? 1 : 0
 
         // The bar stays up while the cursor is over it —
         // its buttons and slider need the cursor there —
@@ -178,10 +184,10 @@ Rectangle {
         HoverHandler {
             onHoveredChanged: {
                 if (hovered) {
-                    root.controlsShown = true
-                    hideTimer.stop()
+                    root.controlsShown = true;
+                    hideTimer.stop();
                 } else {
-                    hideTimer.restart()
+                    hideTimer.restart();
                 }
             }
         }
@@ -248,10 +254,10 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
                 onClicked: {
-                    var target = mediaPlayer.position + 10000
+                    var target = mediaPlayer.position + 10000;
                     if (mediaPlayer.duration > 0)
-                        target = Math.min(target, mediaPlayer.duration)
-                    root.seekRequested(target)
+                        target = Math.min(target, mediaPlayer.duration);
+                    root.seekRequested(target);
                 }
             }
 
@@ -329,13 +335,13 @@ Rectangle {
                             stepSize: 1
                             snapMode: Slider.SnapAlways
                             value: {
-                                var i = root.rateSteps.indexOf(root.rate)
-                                return i >= 0 ? i : 2
+                                var i = root.rateSteps.indexOf(root.rate);
+                                return i >= 0 ? i : 2;
                             }
                             onMoved: {
-                                var r = root.rateSteps[Math.round(value)]
+                                var r = root.rateSteps[Math.round(value)];
                                 if (r !== root.rate)
-                                    root.rateRequested(r)
+                                    root.rateRequested(r);
                             }
 
                             // Notch dots drawn on the track itself.
@@ -350,15 +356,8 @@ Rectangle {
                                     z: 0
                                     color: Theme.textColor
                                     opacity: 0.8
-                                    x: speedSlider.leftPadding
-                                       + speedSlider.handle.width / 2
-                                       + (root.rateSteps.length > 1
-                                          ? (index / (root.rateSteps.length - 1))
-                                            * (speedSlider.availableWidth - speedSlider.handle.width)
-                                          : 0)
-                                       - width / 2
-                                    y: speedSlider.topPadding
-                                       + (speedSlider.availableHeight - height) / 2
+                                    x: speedSlider.leftPadding + speedSlider.handle.width / 2 + (root.rateSteps.length > 1 ? (index / (root.rateSteps.length - 1)) * (speedSlider.availableWidth - speedSlider.handle.width) : 0) - width / 2
+                                    y: speedSlider.topPadding + (speedSlider.availableHeight - height) / 2
                                 }
                             }
                         }
@@ -375,18 +374,10 @@ Rectangle {
                                     required property int index
                                     objectName: "playerSpeedLabel" + index
                                     text: (modelData === 1 ? "1×" : modelData + "×")
-                                    color: index === Math.round(speedSlider.value)
-                                           ? Theme.accentColor : Theme.textSecondaryColor
+                                    color: index === Math.round(speedSlider.value) ? Theme.accentColor : Theme.textSecondaryColor
                                     font.pixelSize: Theme.fontSizeSmall
-                                    font.weight: index === Math.round(speedSlider.value)
-                                                 ? Font.DemiBold : Font.Normal
-                                    x: speedSlider.leftPadding
-                                       + speedSlider.handle.width / 2
-                                       + (root.rateSteps.length > 1
-                                          ? (index / (root.rateSteps.length - 1))
-                                            * (speedSlider.availableWidth - speedSlider.handle.width)
-                                          : 0)
-                                       - implicitWidth / 2
+                                    font.weight: index === Math.round(speedSlider.value) ? Font.DemiBold : Font.Normal
+                                    x: speedSlider.leftPadding + speedSlider.handle.width / 2 + (root.rateSteps.length > 1 ? (index / (root.rateSteps.length - 1)) * (speedSlider.availableWidth - speedSlider.handle.width) : 0) - implicitWidth / 2
                                     y: 0
                                 }
                             }
@@ -443,16 +434,13 @@ Rectangle {
                 icon.height: 18
                 onClicked: root.fullscreenRequested()
             }
-
         }
 
         Behavior on opacity {
             NumberAnimation {
                 duration: Theme.animationNormal
             }
-
         }
-
     }
 
     // Click to play/pause; movement over the video reveals
@@ -463,15 +451,15 @@ Rectangle {
         anchors.bottomMargin: controls.height
         hoverEnabled: true
         onClicked: {
+            root.forceActiveFocus(Qt.MouseFocusReason);
             if (mediaPlayer.playing)
                 root.pauseRequested();
             else
                 root.playRequested();
         }
         onPositionChanged: {
-            root.controlsShown = true
-            hideTimer.restart()
+            root.controlsShown = true;
+            hideTimer.restart();
         }
     }
-
 }

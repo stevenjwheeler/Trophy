@@ -10,7 +10,7 @@ Rectangle {
     property string description: ""
     property color descriptionColor: Theme.textSecondaryColor
     property bool expanded: false
-    signal expansionFinished()
+    signal expansionFinished
     default property alias content: body.data
     readonly property real expansionProgress: revealProgress
     property real revealProgress: expanded ? 1 : 0
@@ -34,12 +34,28 @@ Rectangle {
     border.color: Theme.borderColor
     clip: true
 
-    MouseArea {
+    Button {
+        objectName: "settingsSectionHeader"
+        Accessible.name: sectionCard.sectionTitle
+        Accessible.description: {
+            const state = sectionCard.expanded ? qsTr("Expanded") : qsTr("Collapsed");
+            return sectionCard.description ? qsTr("%1. %2").arg(state).arg(sectionCard.description) : state;
+        }
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         height: sectionCard.expanded ? cardCol.y + sectionHeader.height : parent.height
-        cursorShape: Qt.PointingHandCursor
+        padding: 0
+        contentItem: null
+        background: Rectangle {
+            color: "transparent"
+            radius: sectionCard.radius
+            border.width: parent.visualFocus ? 2 : 0
+            border.color: Theme.accentColor
+        }
+        HoverHandler {
+            cursorShape: Qt.PointingHandCursor
+        }
         onClicked: sectionCard.expanded = !sectionCard.expanded
     }
 
@@ -77,6 +93,7 @@ Rectangle {
                     spacing: 2
 
                     Label {
+                        Accessible.ignored: true
                         Layout.fillWidth: true
                         text: sectionCard.sectionTitle
                         font.pixelSize: Theme.fontSizeLarge
@@ -85,6 +102,7 @@ Rectangle {
                         wrapMode: Text.WordWrap
                     }
                     Label {
+                        Accessible.ignored: true
                         objectName: "settingsSectionDescription"
                         Layout.fillWidth: true
                         text: sectionCard.description
@@ -97,6 +115,7 @@ Rectangle {
             }
 
             Label {
+                Accessible.ignored: true
                 objectName: "settingsSectionChevron"
                 text: "›"
                 font.pixelSize: 26

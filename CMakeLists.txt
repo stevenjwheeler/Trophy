@@ -102,7 +102,7 @@ option(BUILD_TESTING "Build tests" ON)
 option(ENABLE_NVENC "Enable NVIDIA NVENC support" ON)
 option(ENABLE_VAAPI "Enable VA-API support" ON)
 option(TROPHY_ENABLE_DEVELOPMENT_CHECKS
-    "Add optional clang-format, clang-tidy and cppcheck targets" OFF)
+    "Add optional C++ and QML development checks" OFF)
 
 # Find Qt6
 find_package(Qt6 6.5 REQUIRED COMPONENTS
@@ -513,6 +513,10 @@ qt_add_qml_module(${PROJECT_NAME}
     RESOURCES
         resources/resources.qrc
 )
+
+if(TROPHY_ENABLE_DEVELOPMENT_CHECKS)
+    include(cmake/TrophyQmlChecks.cmake)
+endif()
 
 # Create the executable
 qt_add_executable(${PROJECT_NAME}App

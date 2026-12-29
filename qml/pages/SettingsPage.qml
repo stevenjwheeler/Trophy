@@ -27,14 +27,44 @@ Page {
     // Voice choices update from the shared audio registry automatically.
     onVisibleChanged: {
         if (!visible)
-            return
+            return;
         // Another AppImage manager may have listed Trophy since launch: settle
         // the menu-entry visibility when the page is opened.
         if (typeof desktopIntegration !== "undefined" && desktopIntegration)
-            desktopIntegration.refreshVisibility()
+            desktopIntegration.refreshVisibility();
     }
 
     property var scrollTargetCard: null
+
+    function revealFocusedControl() {
+        if (!root.visible || !root.Window.window || settingsFlick.height <= 0)
+            return;
+        const focused = root.Window.window.activeFocusItem;
+        let ancestor = focused;
+        while (ancestor && ancestor !== settingsFlick.contentItem)
+            ancestor = ancestor.parent;
+        if (!ancestor || focused === ancestor)
+            return;
+
+        const margin = Theme.spacingSmall;
+        const top = focused.mapToItem(settingsFlick.contentItem, 0, 0).y - margin;
+        const bottom = top + focused.height + 2 * margin;
+        const current = settingsFlick.contentY;
+        const target = top < current ? top : Math.max(current, bottom - settingsFlick.height);
+        const destination = Math.max(0, Math.min(target, settingsFlick.contentHeight - settingsFlick.height));
+        if (Math.abs(current - destination) > 0.5) {
+            sectionScrollAnimation.stop();
+            settingsFlick.cancelFlick();
+            settingsFlick.contentY = destination;
+        }
+    }
+
+    Connections {
+        target: root.Window.window
+        function onActiveFocusItemChanged() {
+            Qt.callLater(root.revealFocusedControl);
+        }
+    }
 
     function scrollSectionIntoView(card) {
         var target = Math.max(0, card.y - Theme.spacingSmall);
@@ -52,7 +82,7 @@ Page {
         target: root.scrollTargetCard
         function onExpansionFinished() {
             var card = root.scrollTargetCard;
-            Qt.callLater(function() {
+            Qt.callLater(function () {
                 if (root.scrollTargetCard !== card)
                     return;
                 root.scrollSectionIntoView(card);
@@ -93,7 +123,7 @@ Page {
 
         scrollTargetCard = card;
         card.expanded = true;
-        Qt.callLater(function() {
+        Qt.callLater(function () {
             root.scrollSectionIntoView(card);
             if (card.expansionProgress === 1 && root.scrollTargetCard === card)
                 root.scrollTargetCard = null;
@@ -120,14 +150,12 @@ Page {
     }
 
     property real previousStorageLimitGB: settingsManager ? settingsManager.maxStorageSize / (1024 * 1024 * 1024) : 50
-    property bool previousAutoCleanupChecked: settingsManager ? settingsManager.autoDeleteOldest : false
     property real pendingStorageLimitGB: 0
-    property bool pendingAutoCleanupEnabled: false
     property bool autoCleanupConfirmPending: false
     property string storageConfirmTitle: ""
     property string storageConfirmMessage: ""
     property string storageConfirmConfirmText: qsTr("Confirm")
-    property var storageConfirmAction: function() {}
+    property var storageConfirmAction: function () {}
 
     function openStorageConfirmDialog(title, message, confirmText, callback) {
         storageConfirmTitle = title;
@@ -151,21 +179,14 @@ Page {
         if (isCurrentUsageAbove(bytes)) {
             pendingStorageLimitGB = valueGB;
             var autoCleanupActive = storageManager.autoDeleteOldest;
-            var message = autoCleanupActive ?
-                qsTr("Your recordings already exceed the selected limit. Old recordings will be deleted until usage fits the new limit.") :
-                qsTr("Your recordings already exceed the selected limit. Old recordings can be deleted once to fit the new limit without enabling Auto-Cleanup.");
+            var message = autoCleanupActive ? qsTr("Your recordings already exceed the selected limit. Old recordings will be deleted until usage fits the new limit.") : qsTr("Your recordings already exceed the selected limit. Old recordings can be deleted once to fit the new limit without enabling Auto-Cleanup.");
 
-            openStorageConfirmDialog(
-                qsTr("Storage limit is below current usage"),
-                message,
-                autoCleanupActive ? qsTr("Apply and cleanup") : qsTr("Apply and cleanup once"),
-                function() {
-                    app.suppressNextStorageNotification = true;
-                    settingsManager.maxStorageSize = bytes;
-                    storageManager.requestCleanup(true);
-                    previousStorageLimitGB = pendingStorageLimitGB;
-                }
-            );
+            openStorageConfirmDialog(qsTr("Storage limit is below current usage"), message, autoCleanupActive ? qsTr("Apply and cleanup") : qsTr("Apply and cleanup once"), function () {
+                app.suppressNextStorageNotification = true;
+                settingsManager.maxStorageSize = bytes;
+                storageManager.requestCleanup(true);
+                previousStorageLimitGB = pendingStorageLimitGB;
+            });
             return;
         }
 
@@ -179,25 +200,16 @@ Page {
         }
 
         if (enabled && storageManager.maxSize > 0 && storageManager.usedSize > storageManager.maxSize) {
-            pendingAutoCleanupEnabled = enabled;
             autoCleanupConfirmPending = true;
-            openStorageConfirmDialog(
-                qsTr("Enable Auto-Cleanup?"),
-                qsTr("Storage is already over the current limit. Enabling Auto-Cleanup will delete the oldest recordings until usage fits the limit."),
-                qsTr("Enable Auto-Cleanup"),
-                function() {
-                    app.suppressNextStorageNotification = true;
-                    settingsManager.autoDeleteOldest = true;
-                    storageManager.requestCleanup();
-                    previousAutoCleanupChecked = true;
-                }
-            );
-            storageAutoCleanupSwitch.checked = previousAutoCleanupChecked;
+            openStorageConfirmDialog(qsTr("Enable Auto-Cleanup?"), qsTr("Storage is already over the current limit. Enabling Auto-Cleanup will delete the oldest recordings until usage fits the limit."), qsTr("Enable Auto-Cleanup"), function () {
+                app.suppressNextStorageNotification = true;
+                settingsManager.autoDeleteOldest = true;
+                storageManager.requestCleanup();
+            });
             return;
         }
 
         settingsManager.autoDeleteOldest = enabled;
-        previousAutoCleanupChecked = enabled;
     }
 
     Connections {
@@ -205,10 +217,6 @@ Page {
         function onMaxStorageSizeChanged() {
             storageSlider.value = settingsManager.maxStorageSize / (1024 * 1024 * 1024);
             previousStorageLimitGB = storageSlider.value;
-        }
-        function onAutoDeleteOldestChanged() {
-            storageAutoCleanupSwitch.checked = settingsManager.autoDeleteOldest;
-            previousAutoCleanupChecked = storageAutoCleanupSwitch.checked;
         }
     }
 
@@ -251,6 +259,8 @@ Page {
             contentWidth: width
             contentHeight: contentCol.implicitHeight + Theme.spacingLarge
             clip: true
+            onContentHeightChanged: Qt.callLater(root.revealFocusedControl)
+            onHeightChanged: Qt.callLater(root.revealFocusedControl)
 
             // Section jumps animate explicitly (scrollSectionIntoView) instead
             // of using `Behavior on contentY`: a Behavior would also animate
@@ -274,43 +284,8 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 rowSpacing: Theme.spacingLarge
 
-                // ================= CUSTOMIZATION =================
-                SectionCard {
-                    id: customizationCard
-                    Layout.row: 9
-                    sectionTitle: qsTr("Customization")
-                    iconSource: "qrc:/icons/paintbrush.svg"
-                    description: qsTr("Choose a theme and accent color. Changes apply immediately.")
-
-                    SettingRow {
-                        label: qsTr("Theme")
-                        help: qsTr("Original keeps the classic navy palette. Charcoal is neutral gray. AMOLED is the default and uses a pure-black background.")
-
-                        TrophyComboBox {
-                            id: themeModeBox
-                            objectName: "themeModeBox"
-                            Layout.preferredWidth: 200
-                            property var values: ["dark", "charcoal", "amoled"]
-                            model: [qsTr("Original"), qsTr("Charcoal"), qsTr("AMOLED")]
-                            currentIndex: settingsManager ? Math.max(0, values.indexOf(settingsManager.themeMode)) : 2
-                            onActivated: settingsManager.themeMode = values[currentIndex]
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Accent color")
-                        help: qsTr("Used for buttons, switches and selections. Recording and warning colors stay distinct.")
-
-                        AccentColorPicker {
-                            selectedKey: settingsManager ? settingsManager.accentColor : "rose"
-                            onColorSelected: function(key) {
-                                if (settingsManager)
-                                    settingsManager.accentColor = key;
-                            }
-                        }
-                    }
-                }
-
+                // Keep declaration order aligned with visual rows so the
+                // native forward and reverse focus chains agree with the layout.
                 // ================= VIDEO =================
                 SectionCard {
                     id: videoCard
@@ -352,7 +327,7 @@ Page {
 
                             onCurrentIndexChanged: {
                                 if (!settingsManager)
-                                    return ;
+                                    return;
 
                                 if (app.isEncoderAvailable(values[currentIndex])) {
                                     settingsManager.encoder = values[currentIndex];
@@ -377,7 +352,7 @@ Page {
                                 hoverEnabled: isAvailable
                                 onClicked: {
                                     if (!isAvailable)
-                                        return ;
+                                        return;
 
                                     encoderBox.currentIndex = index;
                                     encoderBox.popup.close();
@@ -388,7 +363,7 @@ Page {
 
                                     Label {
                                         text: modelData
-                                        color: !encDelegate.isAvailable ? Theme.textMutedColor : (encDelegate.highlighted || encDelegate.hovered) ? encoderBox._accent : encoderBox._text
+                                        color: !encDelegate.isAvailable ? Theme.mutedDecorationColor : (encDelegate.highlighted || encDelegate.hovered) ? encoderBox._accent : encoderBox._text
                                         font: encoderBox.font
                                         elide: Text.ElideRight
                                         verticalAlignment: Text.AlignVCenter
@@ -455,8 +430,7 @@ Page {
                         readonly property real bytesPerMinute: totalKbps * 1000 / 8 * 60
 
                         function formatEstimate(bytes) {
-                            return bytes >= 1000000000 ? (bytes / 1000000000).toFixed(1) + " GB"
-                                                       : (bytes / 1000000).toFixed(0) + " MB";
+                            return bytes >= 1000000000 ? (bytes / 1000000000).toFixed(1) + " GB" : (bytes / 1000000).toFixed(0) + " MB";
                         }
 
                         label: qsTr("Estimated File Size")
@@ -465,10 +439,7 @@ Page {
                         Label {
                             objectName: "recordingSizeEstimateText"
                             Layout.fillWidth: true
-                            text: qsTr("1 minute: ~%1  •  10 minutes: ~%2  •  1 hour: ~%3")
-                                .arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute))
-                                .arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 10))
-                                .arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 60))
+                            text: qsTr("1 minute: ~%1  •  10 minutes: ~%2  •  1 hour: ~%3").arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute)).arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 10)).arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 60))
                             color: Theme.textColor
                             font.pixelSize: Theme.fontSizeSmall
                             wrapMode: Text.WordWrap
@@ -497,19 +468,35 @@ Page {
                                 spacing: 2
 
                                 Repeater {
+                                    id: fpsChoices
                                     model: [30, 60, 120, 144, 0]
 
-                                    Rectangle {
+                                    RadioButton {
+                                        id: fpsChoice
                                         objectName: "recordingFps" + modelData
                                         property bool isChecked: settingsManager ? settingsManager.fps === modelData : false
+                                        // Display the saved FPS without a second local selection.
+                                        checkable: false
+                                        checked: isChecked
+                                        Accessible.checkable: true
+                                        Accessible.checked: checked
+                                        Accessible.name: modelData === 0 ? qsTr("Uncapped frame rate") : qsTr("%1 frames per second").arg(modelData)
 
                                         Layout.preferredWidth: 56
                                         Layout.preferredHeight: 28
-                                        radius: 14
-                                        color: isChecked ? Theme.primaryColor : "transparent"
+                                        padding: 0
+                                        indicator: null
+                                        background: Rectangle {
+                                            radius: 14
+                                            color: fpsChoice.checked ? Theme.primaryColor : "transparent"
+                                            border.width: fpsChoice.visualFocus ? 2 : 0
+                                            border.color: Theme.accentColor
+                                        }
 
-                                        Label {
-                                            anchors.centerIn: parent
+                                        contentItem: Label {
+                                            Accessible.ignored: true
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
                                             text: modelData === 0 ? "∞" : modelData
                                             font.pixelSize: Theme.fontSizeSmall
                                             font.weight: isChecked ? Font.Medium : Font.Normal
@@ -519,13 +506,17 @@ Page {
                                         HoverHandler {
                                             cursorShape: Qt.PointingHandCursor
                                         }
-                                        TapHandler {
-                                            enabled: !(recordingManager && recordingManager.isRecording)
-                                            onTapped: {
-                                                if (settingsManager)
-                                                    settingsManager.fps = modelData;
-                                            }
+                                        onClicked: {
+                                            if (enabled && settingsManager && !checked)
+                                                settingsManager.fps = modelData;
                                         }
+                                        function selectAdjacent(step) {
+                                            const next = fpsChoices.itemAt((index + step + fpsChoices.count) % fpsChoices.count);
+                                            next.forceActiveFocus(Qt.TabFocusReason);
+                                            next.clicked();
+                                        }
+                                        Keys.onLeftPressed: selectAdjacent(-1)
+                                        Keys.onRightPressed: selectAdjacent(1)
                                     }
                                 }
                             }
@@ -599,21 +590,18 @@ Page {
                     SettingRow {
                         id: dmaBufRow
                         objectName: "settingsDmaBufOption"
-                        readonly property bool softwareEncoder: settingsManager &&
-                            (settingsManager.encoder === "x264" ||
-                             (settingsManager.encoder === "auto" && hardwareInfo &&
-                              hardwareInfo.recommendedEncoderName === "x264"))
+                        readonly property bool dmaBufAvailable: hardwareInfo ? hardwareInfo.dmaBufAvailable === true : false
+                        readonly property bool softwareEncoder: settingsManager && (settingsManager.encoder === "x264" || (settingsManager.encoder === "auto" && hardwareInfo && hardwareInfo.recommendedEncoderName === "x264"))
                         label: qsTr("Zero-Copy Capture (DMA-BUF)")
-                        help: softwareEncoder ? qsTr("Not available with software encoding. Shared memory capture is used instead.")
-                                              : qsTr("Hardware-accelerated capture with much lower CPU usage. Turn off if you see green screens or crashes.")
-                        rowEnabled: !softwareEncoder && !(recordingManager && recordingManager.isRecording)
+                        help: softwareEncoder ? qsTr("Not available with software encoding. Shared memory capture is used instead.") : !dmaBufAvailable ? qsTr("DMA-BUF capture is not available on this system.") : qsTr("Hardware-accelerated capture with much lower CPU usage. Turn off if you see green screens or crashes.")
+                        rowEnabled: dmaBufAvailable && !softwareEncoder && !(recordingManager && recordingManager.isRecording)
 
                         TrophySwitch {
                             objectName: "settingsDmaBufSwitch"
                             Layout.alignment: Qt.AlignVCenter
                             checked: settingsManager ? settingsManager.useDmaBuf : true
                             onToggled: {
-                                if (settingsManager)
+                                if (enabled && settingsManager)
                                     settingsManager.useDmaBuf = checked;
                             }
                         }
@@ -625,6 +613,190 @@ Page {
                         color: Theme.textSecondaryColor
                         font.pixelSize: Theme.fontSizeSmall
                         wrapMode: Text.WordWrap
+                    }
+                }
+
+                // ================= AUDIO =================
+                SectionCard {
+                    id: audioCard
+                    Layout.row: 1
+                    sectionTitle: qsTr("Audio Recording")
+                    iconSource: "qrc:/icons/audio-recording.svg"
+                    description: qsTr("What gets heard in your recordings, and how tracks are stored.")
+
+                    WarnBanner {
+                        message: qsTr("Recording in progress. Mode and track layout are locked; devices and the voice app apply live.")
+                        visible: recordingManager && recordingManager.isRecording
+                    }
+
+                    SettingRow {
+                        label: qsTr("Capture")
+                        help: settingsManager && settingsManager.audioMode === "desktop" ? qsTr("Everything you hear, plus your microphone.") : qsTr("Game audio, with desktop audio as a fallback until the game is available.")
+
+                        RowLayout {
+                            objectName: "audioCaptureMode"
+                            Layout.preferredWidth: 300
+                            spacing: Theme.spacingSmall
+                            enabled: !(recordingManager && recordingManager.isRecording)
+                            opacity: enabled ? 1 : 0.5
+                            TrophyButton {
+                                Layout.preferredWidth: 146
+                                text: qsTr("Game audio")
+                                radius: 0
+                                outlined: true
+                                checked: !settingsManager || settingsManager.audioMode === "game"
+                                onClicked: if (settingsManager)
+                                    settingsManager.audioMode = "game"
+                            }
+                            TrophyButton {
+                                Layout.preferredWidth: 146
+                                text: qsTr("Desktop audio")
+                                radius: 0
+                                outlined: true
+                                checked: settingsManager && settingsManager.audioMode === "desktop"
+                                onClicked: if (settingsManager)
+                                    settingsManager.audioMode = "desktop"
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Tracks")
+                        help: settingsManager && !settingsManager.separateAudioTracks ? qsTr("Combine game, voice chat and microphone into one track.") : qsTr("Keep game, voice chat and microphone separate for editing.")
+                        // Desktop mode always uses a single mixed track.
+                        visible: settingsManager ? settingsManager.audioMode === "game" : true
+
+                        RowLayout {
+                            objectName: "audioTrackLayout"
+                            Layout.preferredWidth: 300
+                            spacing: Theme.spacingSmall
+                            enabled: !(recordingManager && recordingManager.isRecording)
+                            opacity: enabled ? 1 : 0.5
+                            TrophyButton {
+                                Layout.preferredWidth: 146
+                                text: qsTr("Separate tracks")
+                                radius: 0
+                                outlined: true
+                                checked: !settingsManager || settingsManager.separateAudioTracks
+                                onClicked: if (settingsManager)
+                                    settingsManager.separateAudioTracks = true
+                            }
+                            TrophyButton {
+                                Layout.preferredWidth: 146
+                                text: qsTr("Mixed track")
+                                radius: 0
+                                outlined: true
+                                checked: settingsManager && !settingsManager.separateAudioTracks
+                                onClicked: if (settingsManager)
+                                    settingsManager.separateAudioTracks = false
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Microphone")
+                        help: qsTr("Your voice input device.")
+
+                        TrophyComboBox {
+                            id: microphoneBox
+                            Layout.preferredWidth: 300
+                            // Live-applied to the running pipeline; no lock needed.
+                            property var devices: audioDeviceEnumerator ? audioDeviceEnumerator.inputDevices : []
+
+                            model: {
+                                let names = ["Default Input"];
+                                for (let d of devices) {
+                                    if (d.id !== "default")
+                                        names.push(d.name);
+                                }
+                                names;
+                            }
+
+                            Binding {
+                                target: microphoneBox
+                                property: "currentIndex"
+                                value: (function () {
+                                        if (!settingsManager || !audioDeviceEnumerator)
+                                            return 0;
+                                        let devs = audioDeviceEnumerator.inputDevices;
+                                        let saved = settingsManager.microphoneDevice;
+                                        for (let i = 0; i < devs.length; i++) {
+                                            if (devs[i].id === saved)
+                                                return i;
+                                        }
+                                        return 0;
+                                    })()
+                            }
+
+                            onActivated: {
+                                if (root.preferences && root.audioDevices && currentIndex < devices.length) {
+                                    root.preferences.microphoneDevice = devices[currentIndex].id;
+                                }
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("System Audio Device")
+                        help: qsTr("Where your sound comes from.")
+                        visible: settingsManager ? settingsManager.audioMode === "desktop" : false
+
+                        TrophyComboBox {
+                            id: gameAudioBox
+                            Layout.preferredWidth: 300
+                            // Live-applied to the running pipeline (desktop mode); no lock needed.
+                            property var devices: audioDeviceEnumerator ? audioDeviceEnumerator.outputDevices : []
+
+                            model: {
+                                let names = ["Default Output"];
+                                for (let d of devices) {
+                                    if (d.id !== "default")
+                                        names.push(d.name);
+                                }
+                                names;
+                            }
+
+                            Binding {
+                                target: gameAudioBox
+                                property: "currentIndex"
+                                value: (function () {
+                                        if (!settingsManager || !audioDeviceEnumerator)
+                                            return 0;
+                                        let devs = audioDeviceEnumerator.outputDevices;
+                                        let saved = settingsManager.gameAudioDevice;
+                                        for (let i = 0; i < devs.length; i++) {
+                                            if (devs[i].id === saved)
+                                                return i;
+                                        }
+                                        return 0;
+                                    })()
+                            }
+
+                            onActivated: {
+                                if (settingsManager && audioDeviceEnumerator && currentIndex < devices.length) {
+                                    settingsManager.gameAudioDevice = devices[currentIndex].id;
+                                }
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Voice Chat App")
+                        help: qsTr("Select from audio applications. The list updates automatically.")
+                        visible: settingsManager ? settingsManager.audioMode === "game" : true
+
+                        VoiceAppComboBox {
+                            id: voiceChatAppBox
+                            objectName: "settingsVoiceAppPicker"
+                            Layout.preferredWidth: 300
+                            // Live-applied to the running pipeline; no lock needed.
+                            apps: audioDeviceEnumerator ? audioDeviceEnumerator.audioApps : []
+                            savedApp: settingsManager ? settingsManager.voiceChatApp : ""
+                            onAppSelected: function (binary) {
+                                if (settingsManager)
+                                    settingsManager.voiceChatApp = binary;
+                            }
+                        }
                     }
                 }
 
@@ -760,468 +932,6 @@ Page {
                     }
                 }
 
-                // ================= AUDIO =================
-                SectionCard {
-                    id: audioCard
-                    Layout.row: 1
-                    sectionTitle: qsTr("Audio Recording")
-                    iconSource: "qrc:/icons/audio-recording.svg"
-                    description: qsTr("What gets heard in your recordings, and how tracks are stored.")
-
-                    WarnBanner {
-                        message: qsTr("Recording in progress. Mode and track layout are locked; devices and the voice app apply live.")
-                        visible: recordingManager && recordingManager.isRecording
-                    }
-
-                    SettingRow {
-                        label: qsTr("Capture")
-                        help: settingsManager && settingsManager.audioMode === "desktop"
-                            ? qsTr("Everything you hear, plus your microphone.")
-                            : qsTr("Game audio, with desktop audio as a fallback until the game is available.")
-
-                        RowLayout {
-                            objectName: "audioCaptureMode"
-                            Layout.preferredWidth: 300
-                            spacing: Theme.spacingSmall
-                            enabled: !(recordingManager && recordingManager.isRecording)
-                            opacity: enabled ? 1 : 0.5
-                            TrophyButton {
-                                Layout.preferredWidth: 146
-                                text: qsTr("Game audio")
-                                radius: 0
-                                outlined: true
-                                checked: !settingsManager || settingsManager.audioMode === "game"
-                                onClicked: if (settingsManager) settingsManager.audioMode = "game"
-                            }
-                            TrophyButton {
-                                Layout.preferredWidth: 146
-                                text: qsTr("Desktop audio")
-                                radius: 0
-                                outlined: true
-                                checked: settingsManager && settingsManager.audioMode === "desktop"
-                                onClicked: if (settingsManager) settingsManager.audioMode = "desktop"
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Tracks")
-                        help: settingsManager && !settingsManager.separateAudioTracks
-                            ? qsTr("Combine game, voice chat and microphone into one track.")
-                            : qsTr("Keep game, voice chat and microphone separate for editing.")
-                        // Desktop mode always uses a single mixed track.
-                        visible: settingsManager ? settingsManager.audioMode === "game" : true
-
-                        RowLayout {
-                            objectName: "audioTrackLayout"
-                            Layout.preferredWidth: 300
-                            spacing: Theme.spacingSmall
-                            enabled: !(recordingManager && recordingManager.isRecording)
-                            opacity: enabled ? 1 : 0.5
-                            TrophyButton {
-                                Layout.preferredWidth: 146
-                                text: qsTr("Separate tracks")
-                                radius: 0
-                                outlined: true
-                                checked: !settingsManager || settingsManager.separateAudioTracks
-                                onClicked: if (settingsManager) settingsManager.separateAudioTracks = true
-                            }
-                            TrophyButton {
-                                Layout.preferredWidth: 146
-                                text: qsTr("Mixed track")
-                                radius: 0
-                                outlined: true
-                                checked: settingsManager && !settingsManager.separateAudioTracks
-                                onClicked: if (settingsManager) settingsManager.separateAudioTracks = false
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Microphone")
-                        help: qsTr("Your voice input device.")
-
-                        TrophyComboBox {
-                            id: microphoneBox
-                            Layout.preferredWidth: 300
-                            // Live-applied to the running pipeline; no lock needed.
-                            property var devices: audioDeviceEnumerator ? audioDeviceEnumerator.inputDevices : []
-
-                            model: {
-                                let names = ["Default Input"];
-                                for (let d of devices) { if (d.id !== "default") names.push(d.name); }
-                                names;
-                            }
-
-                            Binding {
-                                target: microphoneBox
-                                property: "currentIndex"
-                                value: (function() {
-                                    if (!settingsManager || !audioDeviceEnumerator) return 0;
-                                    let devs = audioDeviceEnumerator.inputDevices;
-                                    let saved = settingsManager.microphoneDevice;
-                                    for (let i = 0; i < devs.length; i++) { if (devs[i].id === saved) return i; }
-                                    return 0;
-                                })()
-                            }
-
-                            onActivated: {
-                                if (root.preferences && root.audioDevices && currentIndex < devices.length) {
-                                    root.preferences.microphoneDevice = devices[currentIndex].id;
-                                }
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("System Audio Device")
-                        help: qsTr("Where your sound comes from.")
-                        visible: settingsManager ? settingsManager.audioMode === "desktop" : false
-
-                        TrophyComboBox {
-                            id: gameAudioBox
-                            Layout.preferredWidth: 300
-                            // Live-applied to the running pipeline (desktop mode); no lock needed.
-                            property var devices: audioDeviceEnumerator ? audioDeviceEnumerator.outputDevices : []
-
-                            model: {
-                                let names = ["Default Output"];
-                                for (let d of devices) { if (d.id !== "default") names.push(d.name); }
-                                names;
-                            }
-
-                            Binding {
-                                target: gameAudioBox
-                                property: "currentIndex"
-                                value: (function() {
-                                    if (!settingsManager || !audioDeviceEnumerator) return 0;
-                                    let devs = audioDeviceEnumerator.outputDevices;
-                                    let saved = settingsManager.gameAudioDevice;
-                                    for (let i = 0; i < devs.length; i++) { if (devs[i].id === saved) return i; }
-                                    return 0;
-                                })()
-                            }
-
-                            onActivated: {
-                                if (settingsManager && audioDeviceEnumerator && currentIndex < devices.length) {
-                                    settingsManager.gameAudioDevice = devices[currentIndex].id;
-                                }
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Voice Chat App")
-                        help: qsTr("Select from audio applications. The list updates automatically.")
-                        visible: settingsManager ? settingsManager.audioMode === "game" : true
-
-                        VoiceAppComboBox {
-                            id: voiceChatAppBox
-                            objectName: "settingsVoiceAppPicker"
-                            Layout.preferredWidth: 300
-                            // Live-applied to the running pipeline; no lock needed.
-                            apps: audioDeviceEnumerator ? audioDeviceEnumerator.audioApps : []
-                            savedApp: settingsManager ? settingsManager.voiceChatApp : ""
-                            onAppSelected: function(binary) {
-                                if (settingsManager) settingsManager.voiceChatApp = binary;
-                            }
-                        }
-                    }
-
-                }
-
-                // ================= STORAGE =================
-                SectionCard {
-                    id: storageCard
-                    Layout.row: 5
-                    sectionTitle: qsTr("Storage Management")
-                    iconSource: "qrc:/icons/storage.svg"
-                    description: qsTr("Where recordings live and what happens when space runs out.")
-
-                    WarnBanner {
-                        message: qsTr("Recording in progress. These settings will not take effect until the next recording.")
-                        visible: recordingManager && recordingManager.isRecording
-                    }
-
-                    // Live usage overview (display only)
-                    Rectangle {
-                        Layout.fillWidth: true
-                        radius: Theme.radiusSmall
-                        color: Theme.withOpacity(Theme.textColor, 0.04)
-                        border.width: 1
-                        border.color: Theme.withOpacity(Theme.textColor, 0.1)
-                        Layout.preferredHeight: usageCol.implicitHeight + Theme.spacingMedium * 2
-
-                        ColumnLayout {
-                            id: usageCol
-                            anchors.fill: parent
-                            anchors.margins: Theme.spacingMedium
-                            spacing: Theme.spacingSmall
-
-                            RowLayout {
-                                Layout.fillWidth: true
-
-                                Label {
-                                    text: qsTr("Library usage")
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    font.weight: Font.Medium
-                                    color: Theme.textSecondaryColor
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Label {
-                                    text: storageManager ? (formatSize(storageManager.usedSize) + (storageManager.maxSize > 0 ? " / " + formatSize(storageManager.maxSize) : " / " + qsTr("Unlimited"))) : ""
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    font.weight: Font.Medium
-                                    color: Theme.textColor
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 8
-                                radius: 4
-                                color: Theme.withOpacity(Theme.textColor, 0.08)
-                                clip: true
-                                visible: storageManager ? storageManager.maxSize > 0 : false
-
-                                Rectangle {
-                                    height: parent.height
-                                    radius: 4
-                                    width: parent.width * ((storageManager && storageManager.maxSize > 0) ? Math.min(1, storageManager.usedSize / storageManager.maxSize) : 0)
-                                    color: (storageManager && storageManager.maxSize > 0 && storageManager.usedSize > storageManager.maxSize) ? Theme.errorColor : Theme.primaryColor
-                                    Behavior on width { NumberAnimation { duration: 400 } }
-                                }
-                            }
-                        }
-                    }
-
-                    SettingStack {
-                        label: qsTr("Recordings Folder")
-                        help: qsTr("Where your recordings are saved.")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingSmall
-
-                            TrophyTextField {
-                                id: recordingsPathField
-
-                                Layout.fillWidth: true
-                                text: settingsManager ? settingsManager.recordingsPath : ""
-                                readOnly: true
-                            }
-
-                            TrophyButton {
-                                text: qsTr("Browse")
-                                onClicked: folderDialog.open()
-                            }
-                        }
-                    }
-
-                    SettingStack {
-                        label: qsTr("Storage Limit")
-                        help: qsTr("Trophy deletes the oldest recordings past this limit when Auto-Cleanup is on, otherwise recording stops at the limit.")
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
-
-                            TrophySlider {
-                                id: storageSlider
-
-                                Layout.fillWidth: true
-                                from: 0
-                                // Upper bound is the drive holding the
-                                // recordings (0 = unknown → legacy 500 GB cap).
-                                to: storageManager && storageManager.driveCapacityBytes > 0 ? storageManager.driveCapacityBytes / (1024 * 1024 * 1024) : 500
-                                stepSize: 1
-                                snapMode: Slider.SnapAlways
-                                value: settingsManager ? settingsManager.maxStorageSize / (1024 * 1024 * 1024) : 50
-                                onPressedChanged: {
-                                    if (!pressed && settingsManager)
-                                        applyStorageLimit(value);
-                                }
-                            }
-
-                            ValuePill {
-                                pillText: storageSlider.value === 0 ? qsTr("No Limit") : Math.round(storageSlider.value) + " GB"
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Auto-Cleanup")
-                        help: qsTr("Automatically delete the oldest recordings when you exceed the storage limit.")
-                        rowEnabled: storageSlider.value > 0
-
-                        TrophySwitch {
-                            id: storageAutoCleanupSwitch
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.autoDeleteOldest : false
-                            onToggled: {
-                                if (!settingsManager)
-                                    return;
-
-                                if (autoCleanupConfirmPending) {
-                                    autoCleanupConfirmPending = false;
-                                    return;
-                                }
-
-                                setAutoCleanupEnabled(checked);
-                            }
-                        }
-                    }
-                }
-
-                // ================= NOTIFICATIONS =================
-                SectionCard {
-                    id: notificationsCard
-                    Layout.row: 7
-                    sectionTitle: qsTr("Notifications")
-                    iconSource: "qrc:/icons/bell.svg"
-                    description: qsTr("Which popups Trophy may show. Errors, the capture-authorize prompt and direct keypress feedback always show.")
-
-                    SettingRow {
-                        label: qsTr("Recording Notices")
-                        help: qsTr("Recording started and recording saved.")
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.notifyRecordings : true
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.notifyRecordings = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Clip Notices")
-                        help: qsTr("Clip saved after pressing the clip key.")
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.notifyClips : true
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.notifyClips = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Storage Notices")
-                        help: qsTr("Storage-full warnings.")
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.notifyStorage : true
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.notifyStorage = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Completion Sounds")
-                        help: qsTr("Short chimes when a clip or a recording finishes saving.")
-
-                        RowLayout {
-                            spacing: Theme.spacingSmall
-
-                            TrophyButton {
-                                text: qsTr("Clip")
-                                onClicked: if (app) app.playClipPing(true)
-                            }
-
-                            TrophyButton {
-                                text: qsTr("Stop")
-                                onClicked: if (app) app.playRecordingStoppedPing(true)
-                            }
-
-                            TrophySwitch {
-                                Layout.alignment: Qt.AlignVCenter
-                                checked: settingsManager ? settingsManager.completionSoundEnabled : true
-                                onToggled: {
-                                    if (settingsManager)
-                                        settingsManager.completionSoundEnabled = checked;
-                                }
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Automatic Update Checks")
-                        help: qsTr("Check GitHub for a new Trophy release once a day. The Check for updates link on the Info page always runs.")
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.updateCheckEnabled : true
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.updateCheckEnabled = checked;
-                            }
-                        }
-                    }
-                }
-
-                // ================= DISCORD =================
-                SectionCard {
-                    id: discordCard
-                    Layout.row: 8
-                    sectionTitle: qsTr("Discord Rich Presence")
-                    iconSource: "qrc:/icons/social.svg"
-                    description: qsTr("Share your recording status on Discord.")
-
-                    SettingRow {
-                        label: qsTr("Enable Rich Presence")
-                        help: qsTr("Show Recording or Instant replay ready on your Discord profile. No login or account token required.")
-                        TrophySwitch {
-                            objectName: "discordPresenceSwitch"
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.discordPresenceEnabled : false
-                            onToggled: if (settingsManager) settingsManager.discordPresenceEnabled = checked
-                        }
-                    }
-                    SettingRow {
-                        objectName: "discordGameNamesRow"
-                        label: qsTr("Show Game Names")
-                        help: qsTr("Include the game name and public game artwork when available.")
-                        rowEnabled: settingsManager ? settingsManager.discordPresenceEnabled : false
-                        TrophySwitch {
-                            objectName: "discordGameNamesSwitch"
-                            Layout.alignment: Qt.AlignVCenter
-                            enabled: settingsManager ? settingsManager.discordPresenceEnabled : false
-                            checked: settingsManager ? settingsManager.discordShowGameNames : true
-                            onToggled: if (settingsManager) settingsManager.discordShowGameNames = checked
-                        }
-                    }
-                    SettingRow {
-                        objectName: "discordIdleRow"
-                        label: qsTr("Show When Idle")
-                        help: qsTr("Show Ready to record when neither recording nor instant replay is active, including while Trophy is in the tray.")
-                        rowEnabled: settingsManager ? settingsManager.discordPresenceEnabled : false
-                        TrophySwitch {
-                            objectName: "discordIdleSwitch"
-                            Layout.alignment: Qt.AlignVCenter
-                            enabled: settingsManager ? settingsManager.discordPresenceEnabled : false
-                            checked: settingsManager ? settingsManager.discordShowWhenIdle : false
-                            onToggled: if (settingsManager) settingsManager.discordShowWhenIdle = checked
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Discord's activity privacy settings apply. Sandboxed installations may require IPC socket access.")
-                        color: Theme.textSecondaryColor
-                        font.pixelSize: Theme.fontSizeSmall
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
                 // ================= DETECTION =================
                 SectionCard {
                     id: detectionCard
@@ -1292,9 +1002,9 @@ Page {
                         GameLibrariesTable {
                             Layout.fillWidth: true
                             detector: root.libraryDetector
-                            onAddLocationRequested: function(launcherId) {
-                                libraryFolderDialog.launcherId = launcherId
-                                libraryFolderDialog.open()
+                            onAddLocationRequested: function (launcherId) {
+                                libraryFolderDialog.launcherId = launcherId;
+                                libraryFolderDialog.open();
                             }
                         }
                         Label {
@@ -1303,69 +1013,6 @@ Page {
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondaryColor
                             font.pixelSize: Theme.fontSizeSmall
-                        }
-                    }
-                }
-
-
-                // ================= TRAY =================
-                SectionCard {
-                    id: trayCard
-                    Layout.row: 6
-                    sectionTitle: qsTr("System Tray")
-                    iconSource: "qrc:/icons/tray.svg"
-                    description: (app && !app.trayAvailable && app.runWithoutTraySupported)
-                                 ? qsTr("No legacy system tray host was detected. Trophy can still keep running when closed; launch Trophy again to bring the window back. For a tray icon on GNOME, install the “AppIndicator and KStatusNotifierItem Support” extension.")
-                                 : ((app && !app.trayAvailable && !app.runWithoutTraySupported)
-                                    ? qsTr("No system tray host was detected on this desktop. The options below stay disabled until one is available.")
-                                    : qsTr("How Trophy behaves when you close it or log in."))
-
-                    SettingRow {
-                        label: qsTr("Minimize to tray on close")
-                        help: (app && app.trayAvailable)
-                              ? qsTr("Closing the window keeps Trophy (and any recording) running in the system tray instead of quitting.")
-                              : qsTr("Closing the window keeps Trophy (and any recording) running in the background instead of quitting. Launch Trophy again to show the window.")
-                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.minimizeToTray : false
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.minimizeToTray = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Start minimized")
-                        help: (app && app.trayAvailable)
-                              ? qsTr("Launch Trophy directly into the system tray without showing the window.")
-                              : qsTr("Launch Trophy in the background without showing the window. Launch Trophy again to show it.")
-                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.startMinimized : false
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.startMinimized = checked;
-                            }
-                        }
-                    }
-
-                    SettingRow {
-                        label: qsTr("Start on login")
-                        help: qsTr("Launch Trophy automatically when you log in. Pairs well with Start minimized.")
-                        rowEnabled: true
-
-                        TrophySwitch {
-                            Layout.alignment: Qt.AlignVCenter
-                            checked: settingsManager ? settingsManager.startOnLogin : false
-                            onToggled: {
-                                if (settingsManager)
-                                    settingsManager.startOnLogin = checked;
-                            }
                         }
                     }
                 }
@@ -1380,11 +1027,7 @@ Page {
 
                     SettingRow {
                         label: qsTr("Enable global shortcuts")
-                        help: (globalShortcuts && globalShortcuts.lastError.length > 0)
-                              ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError)
-                              : ((globalShortcuts && globalShortcuts.bound)
-                                 ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.")
-                                 : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
+                        help: (globalShortcuts && globalShortcuts.lastError.length > 0) ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError) : ((globalShortcuts && globalShortcuts.bound) ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.") : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
 
                         TrophySwitch {
                             Layout.alignment: Qt.AlignVCenter
@@ -1427,18 +1070,404 @@ Page {
 
                     SettingRow {
                         label: qsTr("Change keys")
-                        help: (globalShortcuts && !globalShortcuts.canConfigure)
-                              ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.")
-                              : qsTr("Opens the system dialog to remap Trophy's global keys.")
+                        help: (globalShortcuts && !globalShortcuts.canConfigure) ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.") : qsTr("Opens the system dialog to remap Trophy's global keys.")
                         rowEnabled: globalShortcuts ? (globalShortcuts.bound && globalShortcuts.canConfigure) : false
 
                         TrophyButton {
                             Layout.alignment: Qt.AlignVCenter
                             text: qsTr("Configure")
-                            onClicked: { if (globalShortcuts) globalShortcuts.reconfigureShortcuts() }
+                            onClicked: {
+                                if (globalShortcuts)
+                                    globalShortcuts.reconfigureShortcuts();
+                            }
+                        }
+                    }
+                }
+
+                // ================= STORAGE =================
+                SectionCard {
+                    id: storageCard
+                    Layout.row: 5
+                    sectionTitle: qsTr("Storage Management")
+                    iconSource: "qrc:/icons/storage.svg"
+                    description: qsTr("Where recordings live and what happens when space runs out.")
+
+                    WarnBanner {
+                        message: qsTr("Recording in progress. These settings will not take effect until the next recording.")
+                        visible: recordingManager && recordingManager.isRecording
+                    }
+
+                    // Live usage overview (display only)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        radius: Theme.radiusSmall
+                        color: Theme.withOpacity(Theme.textColor, 0.04)
+                        border.width: 1
+                        border.color: Theme.withOpacity(Theme.textColor, 0.1)
+                        Layout.preferredHeight: usageCol.implicitHeight + Theme.spacingMedium * 2
+
+                        ColumnLayout {
+                            id: usageCol
+                            anchors.fill: parent
+                            anchors.margins: Theme.spacingMedium
+                            spacing: Theme.spacingSmall
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                Label {
+                                    text: qsTr("Library usage")
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    font.weight: Font.Medium
+                                    color: Theme.textSecondaryColor
+                                }
+
+                                Item {
+                                    Layout.fillWidth: true
+                                }
+
+                                Label {
+                                    text: storageManager ? (formatSize(storageManager.usedSize) + (storageManager.maxSize > 0 ? " / " + formatSize(storageManager.maxSize) : " / " + qsTr("Unlimited"))) : ""
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    font.weight: Font.Medium
+                                    color: Theme.textColor
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 8
+                                radius: 4
+                                color: Theme.withOpacity(Theme.textColor, 0.08)
+                                clip: true
+                                visible: storageManager ? storageManager.maxSize > 0 : false
+
+                                Rectangle {
+                                    height: parent.height
+                                    radius: 4
+                                    width: parent.width * ((storageManager && storageManager.maxSize > 0) ? Math.min(1, storageManager.usedSize / storageManager.maxSize) : 0)
+                                    color: (storageManager && storageManager.maxSize > 0 && storageManager.usedSize > storageManager.maxSize) ? Theme.errorColor : Theme.primaryColor
+                                    Behavior on width {
+                                        NumberAnimation {
+                                            duration: 400
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
+                    SettingStack {
+                        label: qsTr("Recordings Folder")
+                        help: qsTr("Where your recordings are saved.")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+
+                            TrophyTextField {
+                                id: recordingsPathField
+
+                                Layout.fillWidth: true
+                                text: settingsManager ? settingsManager.recordingsPath : ""
+                                readOnly: true
+                            }
+
+                            TrophyButton {
+                                text: qsTr("Browse")
+                                onClicked: folderDialog.open()
+                            }
+                        }
+                    }
+
+                    SettingStack {
+                        label: qsTr("Storage Limit")
+                        help: qsTr("Trophy deletes the oldest recordings past this limit when Auto-Cleanup is on, otherwise recording stops at the limit.")
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingMedium
+
+                            TrophySlider {
+                                id: storageSlider
+
+                                Layout.fillWidth: true
+                                from: 0
+                                // Upper bound is the drive holding the
+                                // recordings (0 = unknown → legacy 500 GB cap).
+                                to: storageManager && storageManager.driveCapacityBytes > 0 ? storageManager.driveCapacityBytes / (1024 * 1024 * 1024) : 500
+                                stepSize: 1
+                                snapMode: Slider.SnapAlways
+                                value: settingsManager ? settingsManager.maxStorageSize / (1024 * 1024 * 1024) : 50
+                                onPressedChanged: {
+                                    if (!pressed && settingsManager)
+                                        applyStorageLimit(value);
+                                }
+                            }
+
+                            ValuePill {
+                                pillText: storageSlider.value === 0 ? qsTr("No Limit") : Math.round(storageSlider.value) + " GB"
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Auto-Cleanup")
+                        help: qsTr("Automatically delete the oldest recordings when you exceed the storage limit.")
+                        rowEnabled: storageSlider.value > 0
+
+                        TrophySwitch {
+                            id: storageAutoCleanupSwitch
+                            objectName: "storageAutoCleanupSwitch"
+                            Layout.alignment: Qt.AlignVCenter
+                            // Backend state is display state; only a real click is user intent.
+                            checked: autoCleanupConfirmPending ? false : (settingsManager ? settingsManager.autoDeleteOldest : false)
+                            onClicked: setAutoCleanupEnabled(checked)
+                        }
+                    }
+                }
+
+                // ================= TRAY =================
+                SectionCard {
+                    id: trayCard
+                    Layout.row: 6
+                    sectionTitle: qsTr("System Tray")
+                    iconSource: "qrc:/icons/tray.svg"
+                    description: (app && !app.trayAvailable && app.runWithoutTraySupported) ? qsTr("No legacy system tray host was detected. Trophy can still keep running when closed; launch Trophy again to bring the window back. For a tray icon on GNOME, install the “AppIndicator and KStatusNotifierItem Support” extension.") : ((app && !app.trayAvailable && !app.runWithoutTraySupported) ? qsTr("No system tray host was detected on this desktop. The options below stay disabled until one is available.") : qsTr("How Trophy behaves when you close it or log in."))
+
+                    SettingRow {
+                        label: qsTr("Minimize to tray on close")
+                        help: (app && app.trayAvailable) ? qsTr("Closing the window keeps Trophy (and any recording) running in the system tray instead of quitting.") : qsTr("Closing the window keeps Trophy (and any recording) running in the background instead of quitting. Launch Trophy again to show the window.")
+                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.minimizeToTray : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.minimizeToTray = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Start minimized")
+                        help: (app && app.trayAvailable) ? qsTr("Launch Trophy directly into the system tray without showing the window.") : qsTr("Launch Trophy in the background without showing the window. Launch Trophy again to show it.")
+                        rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.startMinimized : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.startMinimized = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Start on login")
+                        help: qsTr("Launch Trophy automatically when you log in. Pairs well with Start minimized.")
+                        rowEnabled: true
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.startOnLogin : false
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.startOnLogin = checked;
+                            }
+                        }
+                    }
+                }
+
+                // ================= NOTIFICATIONS =================
+                SectionCard {
+                    id: notificationsCard
+                    Layout.row: 7
+                    sectionTitle: qsTr("Notifications")
+                    iconSource: "qrc:/icons/bell.svg"
+                    description: qsTr("Which popups Trophy may show. Errors, the capture-authorize prompt and direct keypress feedback always show.")
+
+                    SettingRow {
+                        label: qsTr("Recording Notices")
+                        help: qsTr("Recording started and recording saved.")
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.notifyRecordings : true
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.notifyRecordings = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Clip Notices")
+                        help: qsTr("Clip saved after pressing the clip key.")
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.notifyClips : true
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.notifyClips = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Storage Notices")
+                        help: qsTr("Storage-full warnings.")
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.notifyStorage : true
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.notifyStorage = checked;
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Completion Sounds")
+                        help: qsTr("Short chimes when a clip or a recording finishes saving.")
+
+                        RowLayout {
+                            spacing: Theme.spacingSmall
+
+                            TrophyButton {
+                                text: qsTr("Clip")
+                                onClicked: if (app)
+                                    app.playClipPing(true)
+                            }
+
+                            TrophyButton {
+                                text: qsTr("Stop")
+                                onClicked: if (app)
+                                    app.playRecordingStoppedPing(true)
+                            }
+
+                            TrophySwitch {
+                                Layout.alignment: Qt.AlignVCenter
+                                checked: settingsManager ? settingsManager.completionSoundEnabled : true
+                                onToggled: {
+                                    if (settingsManager)
+                                        settingsManager.completionSoundEnabled = checked;
+                                }
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Automatic Update Checks")
+                        help: qsTr("Check GitHub for a new Trophy release once a day. The Check for updates link on the Info page always runs.")
+
+                        TrophySwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.updateCheckEnabled : true
+                            onToggled: {
+                                if (settingsManager)
+                                    settingsManager.updateCheckEnabled = checked;
+                            }
+                        }
+                    }
+                }
+
+                // ================= DISCORD =================
+                SectionCard {
+                    id: discordCard
+                    Layout.row: 8
+                    sectionTitle: qsTr("Discord Rich Presence")
+                    iconSource: "qrc:/icons/social.svg"
+                    description: qsTr("Share your recording status on Discord.")
+
+                    SettingRow {
+                        label: qsTr("Enable Rich Presence")
+                        help: qsTr("Show Recording or Instant replay ready on your Discord profile. No login or account token required.")
+                        TrophySwitch {
+                            objectName: "discordPresenceSwitch"
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: settingsManager ? settingsManager.discordPresenceEnabled : false
+                            onToggled: if (settingsManager)
+                                settingsManager.discordPresenceEnabled = checked
+                        }
+                    }
+                    SettingRow {
+                        objectName: "discordGameNamesRow"
+                        label: qsTr("Show Game Names")
+                        help: qsTr("Include the game name and public game artwork when available.")
+                        rowEnabled: settingsManager ? settingsManager.discordPresenceEnabled : false
+                        TrophySwitch {
+                            objectName: "discordGameNamesSwitch"
+                            Layout.alignment: Qt.AlignVCenter
+                            enabled: settingsManager ? settingsManager.discordPresenceEnabled : false
+                            checked: settingsManager ? settingsManager.discordShowGameNames : true
+                            onToggled: if (settingsManager)
+                                settingsManager.discordShowGameNames = checked
+                        }
+                    }
+                    SettingRow {
+                        objectName: "discordIdleRow"
+                        label: qsTr("Show When Idle")
+                        help: qsTr("Show Ready to record when neither recording nor instant replay is active, including while Trophy is in the tray.")
+                        rowEnabled: settingsManager ? settingsManager.discordPresenceEnabled : false
+                        TrophySwitch {
+                            objectName: "discordIdleSwitch"
+                            Layout.alignment: Qt.AlignVCenter
+                            enabled: settingsManager ? settingsManager.discordPresenceEnabled : false
+                            checked: settingsManager ? settingsManager.discordShowWhenIdle : false
+                            onToggled: if (settingsManager)
+                                settingsManager.discordShowWhenIdle = checked
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Discord's activity privacy settings apply. Sandboxed installations may require IPC socket access.")
+                        color: Theme.textSecondaryColor
+                        font.pixelSize: Theme.fontSizeSmall
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                // ================= CUSTOMIZATION =================
+                SectionCard {
+                    id: customizationCard
+                    Layout.row: 9
+                    sectionTitle: qsTr("Customization")
+                    iconSource: "qrc:/icons/paintbrush.svg"
+                    description: qsTr("Choose a theme and accent color. Changes apply immediately.")
+
+                    SettingRow {
+                        label: qsTr("Theme")
+                        help: qsTr("Original keeps the classic navy palette. Charcoal is neutral gray. AMOLED is the default and uses a pure-black background.")
+
+                        TrophyComboBox {
+                            id: themeModeBox
+                            objectName: "themeModeBox"
+                            Layout.preferredWidth: 200
+                            property var values: ["dark", "charcoal", "amoled"]
+                            model: [qsTr("Original"), qsTr("Charcoal"), qsTr("AMOLED")]
+                            currentIndex: settingsManager ? Math.max(0, values.indexOf(settingsManager.themeMode)) : 2
+                            onActivated: settingsManager.themeMode = values[currentIndex]
+                        }
+                    }
+
+                    SettingRow {
+                        label: qsTr("Accent color")
+                        help: qsTr("Used for buttons, switches and selections. Recording and warning colors stay distinct.")
+
+                        AccentColorPicker {
+                            selectedKey: settingsManager ? settingsManager.accentColor : "rose"
+                            onColorSelected: function (key) {
+                                if (settingsManager)
+                                    settingsManager.accentColor = key;
+                            }
+                        }
+                    }
                 }
 
                 // ================= DESKTOP INTEGRATION =================
@@ -1460,11 +1489,7 @@ Page {
                             Layout.alignment: Qt.AlignVCenter
                             healthy: typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.isRegistered
                             attention: !healthy
-                            text: !healthy ? qsTr("Not registered")
-                                           : ((typeof desktopIntegration !== "undefined" && desktopIntegration
-                                               && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0)
-                                              ? qsTr("Registered · Launcher entry")
-                                              : qsTr("Registered"))
+                            text: !healthy ? qsTr("Not registered") : ((typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0) ? qsTr("Registered · Launcher entry") : qsTr("Registered"))
                         }
                     }
 
@@ -1517,9 +1542,7 @@ Page {
                         objectName: "desktopIntegrationRestartRow"
                         visible: typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.restartRequired
                         label: qsTr("Restart")
-                        help: (typeof app !== "undefined" && app && !app.canRestartTrophy)
-                              ? qsTr("Stop recording to restart and apply this.")
-                              : qsTr("File dialogs and capture approvals use Trophy's desktop identity after a restart.")
+                        help: (typeof app !== "undefined" && app && !app.canRestartTrophy) ? qsTr("Stop recording to restart and apply this.") : qsTr("File dialogs and capture approvals use Trophy's desktop identity after a restart.")
 
                         TrophyButton {
                             objectName: "desktopIntegrationRestartButton"
@@ -1536,9 +1559,7 @@ Page {
                     Label {
                         objectName: "desktopIntegrationManagedNote"
                         visible: typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0
-                        text: (typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0)
-                              ? qsTr("Registered by %1. Trophy uses that launcher's identity, so no second menu entry is needed.").arg(desktopIntegration.managedEntry.split("/").pop())
-                              : ""
+                        text: (typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0) ? qsTr("Registered by %1. Trophy uses that launcher's identity, so no second menu entry is needed.").arg(desktopIntegration.managedEntry.split("/").pop()) : ""
                         color: Theme.textSecondaryColor
                         font.pixelSize: Theme.fontSizeSmall
                         wrapMode: Text.WordWrap
@@ -1714,8 +1735,14 @@ Page {
         opacity: Math.max(0, Math.min(1, (settingsFlick.contentHeight - settingsFlick.height - settingsFlick.contentY) / height))
         visible: opacity > 0
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.alpha(Theme.backgroundColor, 0) }
-            GradientStop { position: 1; color: Theme.backgroundColor }
+            GradientStop {
+                position: 0
+                color: Qt.alpha(Theme.backgroundColor, 0)
+            }
+            GradientStop {
+                position: 1
+                color: Theme.backgroundColor
+            }
         }
     }
 
@@ -1727,11 +1754,7 @@ Page {
         testMode: "audio"
         tester: root.dmaBufTester
         diagnostics: root.recordingDiagnostics
-        steps: [
-            qsTr("Select a moving window from an app that can play sound."),
-            qsTr("Start app and voice-chat audio, then click Check Audio and speak into the microphone during the eight-second sample."),
-            qsTr("Review the signal results alongside your saved audio settings and detected devices.")
-        ]
+        steps: [qsTr("Select a moving window from an app that can play sound."), qsTr("Start app and voice-chat audio, then click Check Audio and speak into the microphone during the eight-second sample."), qsTr("Review the signal results alongside your saved audio settings and detected devices.")]
         notes: [qsTr("Trophy measures signal levels only. No audio, video, or sharing permission is saved.")]
         readChecks: () => root.recordingDiagnostics.audioRoutingChecks()
         refreshChecks: () => root.recordingDiagnostics.refreshAudioRoutingChecks()
@@ -1744,11 +1767,7 @@ Page {
         testMode: "capture"
         tester: root.dmaBufTester
         diagnostics: root.recordingDiagnostics
-        steps: [
-            qsTr("Select a moving window in the sharing dialog."),
-            qsTr("Keep it visible and moving while Trophy checks whether video frames arrive."),
-            qsTr("Review frame delivery, portal capabilities, and capture permissions together.")
-        ]
+        steps: [qsTr("Select a moving window in the sharing dialog."), qsTr("Keep it visible and moving while Trophy checks whether video frames arrive."), qsTr("Review frame delivery, portal capabilities, and capture permissions together.")]
         notes: [qsTr("Sharing closes after the test. No video or capture permission is saved.")]
         readChecks: () => root.recordingDiagnostics.capturePermissionChecks()
         refreshChecks: () => root.recordingDiagnostics.refreshCapturePermissionChecks()
@@ -1761,11 +1780,7 @@ Page {
         testMode: "encoder"
         tester: root.dmaBufTester
         diagnostics: root.recordingDiagnostics
-        steps: [
-            qsTr("Select a moving window in the sharing dialog."),
-            qsTr("Keep it moving while Trophy encodes and decodes a short sample using your saved settings."),
-            qsTr("Review the detected encoders, encoded and decoded frames, timing, and drops.")
-        ]
+        steps: [qsTr("Select a moving window in the sharing dialog."), qsTr("Keep it moving while Trophy encodes and decodes a short sample using your saved settings."), qsTr("Review the detected encoders, encoded and decoded frames, timing, and drops.")]
         notes: [qsTr("The sample is discarded from memory. This short check does not predict long-session performance.")]
         readChecks: () => root.recordingDiagnostics.encoderHealthChecks()
         refreshChecks: () => root.recordingDiagnostics.refreshEncoderHealthChecks()
@@ -1821,19 +1836,20 @@ Page {
 
     TrophyDialog {
         id: storageLimitConfirmDialog
+        objectName: "storageLimitConfirmDialog"
         title: storageConfirmTitle
         message: storageConfirmMessage
         confirmText: storageConfirmConfirmText
         cancelText: qsTr("Cancel")
         showDontAsk: false
         onAccepted: {
+            autoCleanupConfirmPending = false;
             if (storageConfirmAction)
                 storageConfirmAction();
         }
         onRejected: {
+            autoCleanupConfirmPending = false;
             storageSlider.value = previousStorageLimitGB;
-            pendingAutoCleanupEnabled = previousAutoCleanupChecked;
-            storageAutoCleanupSwitch.checked = previousAutoCleanupChecked;
         }
     }
 
@@ -1850,7 +1866,8 @@ Page {
         property string launcherId: ""
         title: qsTr("Select launcher metadata directory")
         options: typeof app !== "undefined" && app && !app.useNativeDialogs ? FolderDialog.DontUseNativeDialog : 0
-        onAccepted: if (root.libraryDetector) root.libraryDetector.addLibraryLocation(launcherId, selectedFolder)
+        onAccepted: if (root.libraryDetector)
+            root.libraryDetector.addLibraryLocation(launcherId, selectedFolder)
     }
 
     component SectionCard: SettingsSectionCard {}
@@ -1898,8 +1915,7 @@ Page {
         property bool healthy: false
         property bool attention: false
         property bool enrolled: false
-        readonly property color statusColor: healthy ? Theme.successColor
-                                                   : (enrolled ? Theme.cautionColor : (attention ? Theme.warningColor : Theme.textSecondaryColor))
+        readonly property color statusColor: healthy ? Theme.successColor : (enrolled ? Theme.cautionColor : (attention ? Theme.warningColor : Theme.textSecondaryColor))
 
         implicitWidth: statusRow.implicitWidth + Theme.spacingSmall * 2
         implicitHeight: statusRow.implicitHeight + Theme.spacingTiny * 2
@@ -1972,14 +1988,12 @@ Page {
         property bool helperInstalled: false
         property int bundledVersion: 0
         property int installedVersion: 0
-        readonly property string versionText: qsTr("Bundled: %1").arg(bundledVersion > 0 ? qsTr("Version %1").arg(bundledVersion) : qsTr("Version unknown"))
-            + (helperInstalled ? " · " + qsTr("Installed: %1").arg(installedVersion > 0 ? qsTr("Version %1").arg(installedVersion) : qsTr("Version unknown")) : "")
+        readonly property string versionText: qsTr("Bundled: %1").arg(bundledVersion > 0 ? qsTr("Version %1").arg(bundledVersion) : qsTr("Version unknown")) + (helperInstalled ? " · " + qsTr("Installed: %1").arg(installedVersion > 0 ? qsTr("Version %1").arg(installedVersion) : qsTr("Version unknown")) : "")
         default property alias control: controlHolder.data
 
         Layout.fillWidth: true
         spacing: 2
         enabled: rowEnabled
-        opacity: rowEnabled ? 1.0 : 0.5
 
         RowLayout {
             Layout.fillWidth: true
@@ -1992,6 +2006,7 @@ Page {
                 Label {
                     Layout.fillWidth: true
                     text: label
+                    opacity: settingRow.rowEnabled ? 1.0 : 0.5
                     color: Theme.textColor
                     font.pixelSize: Theme.fontSizeNormal
                     font.weight: Font.Medium
@@ -2023,6 +2038,7 @@ Page {
 
             RowLayout {
                 id: controlHolder
+                opacity: settingRow.rowEnabled ? 1.0 : 0.5
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 spacing: Theme.spacingSmall
             }
