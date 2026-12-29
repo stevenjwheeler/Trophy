@@ -1,0 +1,120 @@
+# Maintainer: Steven Wheeler <swheeler2013@outlook.com>
+
+pkgname=trophy-recorder
+pkgver=0.13.1
+pkgrel=2
+pkgdesc="Wayland-native game recording and clipping tool"
+arch=('x86_64')
+url="https://github.com/stevenjwheeler/Trophy"
+license=('GPL-3.0-or-later' 'CC-BY-4.0')
+# Some entries below are not ELF DT_NEEDED dependencies; namcap reports them
+# as "included, but may not be needed". They are loaded at runtime instead:
+# qt6-svg/qt6-multimedia/qt6-wayland provide the Qt image-format, multimedia
+# backend and Wayland platform plugins Qt dlopens; pipewire/pipewire-audio
+# provide the daemon and pw-play (used for the completion chime); libva is
+# dlopened by VaapiVideoProcessor (deliberately not linked, so the app still
+# starts without it); mesa provides libgbm/libEGL for the DMA-BUF path;
+# xdg-desktop-portal is contacted over D-Bus for ScreenCast.
+# libgcc and libstdc++ provide the directly linked GCC runtimes.
+depends=(
+  glibc
+  libgcc
+  libstdc++
+  qt6-base
+  qt6-declarative
+  qt6-multimedia
+  qt6-svg
+  qt6-wayland
+  ffmpeg
+  libpipewire
+  pipewire
+  pipewire-audio
+  libva
+  libdrm
+  libglvnd
+  mesa
+  libyaml
+  sqlite
+  zlib
+  hicolor-icon-theme
+  xdg-desktop-portal
+)
+makedepends=(
+  cmake
+  ninja
+)
+checkdepends=(
+  gtest
+  git
+  dbus
+  python
+  wireplumber
+  appstream
+  desktop-file-utils
+  ttf-dejavu
+)
+optdepends=(
+  'xdg-desktop-portal-kde: ScreenCast backend for KDE Plasma'
+  'xdg-desktop-portal-gnome: ScreenCast backend for GNOME'
+  'xdg-desktop-portal-hyprland: ScreenCast backend for Hyprland'
+  'xdg-desktop-portal-wlr: ScreenCast backend for wlroots compositors'
+  'intel-media-driver: VA-API acceleration on supported Intel GPUs'
+  'nvidia-utils: NVENC hardware encoding on NVIDIA GPUs'
+)
+source=("$pkgname-$pkgver.tar.gz::https://github.com/stevenjwheeler/Trophy/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('c50c01bc5dad4ab0b37273c1af55ac9c71698dfc95593a6d1a63372be78a5cf2')
+
+build() {
+  # makepkg sets CHECKFUNC from its check option (including --check/--nocheck).
+  local build_testing=OFF
+  if (( CHECKFUNC )); then
+    build_testing=ON
+  fi
+  cmake -S "Trophy-$pkgver" -B build -GNinja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING="$build_testing" \
+    -DAPP_VERSION="$pkgver" \
+    -DQT_QML_GENERATE_QMLLS_INI=OFF
+  cmake --build build
+}
+
+check() {
+  export HOME="$srcdir/home"
+  export XDG_CONFIG_HOME="$srcdir/config"
+  export XDG_DATA_HOME="$srcdir/data"
+  export XDG_CACHE_HOME="$srcdir/cache"
+  export XDG_STATE_HOME="$srcdir/state"
+  export XDG_RUNTIME_DIR="$srcdir/runtime"
+  export TMPDIR="$srcdir/tmp"
+  export QT_QPA_PLATFORM=offscreen
+  export QT_QUICK_BACKEND=software
+  mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
+    "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$TMPDIR"
+
+  desktop-file-validate "Trophy-$pkgver/packaging/io.github.stevenjwheeler.Trophy.desktop"
+  appstreamcli validate --no-net "Trophy-$pkgver/packaging/io.github.stevenjwheeler.Trophy.metainfo.xml"
+
+  ctest --test-dir build --output-on-failure --no-tests=error --timeout 300
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+
+  # The AUR package named "trophy" is an unrelated racing game that installs
+  # /usr/bin/trophy, trophy.desktop and a "trophy" icon. Rename every path
+  # this package would collide with so both can be installed side by side.
+  # The reverse-DNS desktop id stays: portal backends key on it.
+  mv "$pkgdir/usr/bin/trophy" "$pkgdir/usr/bin/trophy-recorder"
+  mv "$pkgdir/usr/share/icons/hicolor/scalable/apps/trophy.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/trophy-recorder.svg"
+  mv "$pkgdir/usr/share/licenses/trophy" "$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 "Trophy-$pkgver/LICENSE.md" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+  local desktop="$pkgdir/usr/share/applications/io.github.stevenjwheeler.Trophy.desktop"
+  sed -i \
+    -e 's/^Exec=trophy$/Exec=trophy-recorder/' \
+    -e 's/^Icon=trophy$/Icon=trophy-recorder/' \
+    "$desktop"
+}

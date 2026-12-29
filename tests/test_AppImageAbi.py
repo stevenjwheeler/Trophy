@@ -89,10 +89,10 @@ class AppImageAbiTest(unittest.TestCase):
         fedora = (root / "packaging/containers/fedora.Dockerfile").read_text()
         self.assertIn("libyaml-devel sqlite-devel", fedora)
 
-    def test_all_sdk_handoff_jobs_share_the_pinned_runner(self):
+    def test_all_sdk_jobs_share_the_pinned_runner(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/ci.yml").read_text()
-        for job in ("build", "test", "package-appimage"):
+        for job in ("test", "build-package-appimage"):
             block = re.search(r"(?ms)^  " + job + r":\n(.*?)(?=^  [\w-]+:|\Z)", workflow).group(1)
             self.assertIn("runs-on: ubuntu-24.04", block)
         self.assertIn("packaging/check_appimage_abi.py", workflow)

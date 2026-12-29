@@ -528,7 +528,9 @@ void Application::initializeServices() {
     // release tag — parseVersion rejects them, so a dev build
     // stays silent instead of reading as "behind".
     m_updateChecker = std::make_unique<UpdateChecker>(this);
-    m_updateChecker->setInstallKind(InstallInfo::detect());
+    QString archPackageName;
+    m_updateChecker->setInstallKind(InstallInfo::detect(&archPackageName));
+    m_updateChecker->setArchPackageName(archPackageName);
     const QByteArray forceFake = qgetenv("TROPHY_FORCE_FAKE_UPDATE");
     if (!forceFake.isEmpty() && forceFake != "0") {
         m_updateChecker->setForceFakeUpdate(true);
@@ -552,6 +554,12 @@ void Application::initializeServices() {
                 if (ok)
                     return;
                 qWarning("UpdateInstaller finished with failure: %s", message.toUtf8().constData());
+                if (m_updateChecker->forceFakeUpdate()) {
+                    if (m_notificationService)
+                        m_notificationService->showNotification(QStringLiteral("Trophy"), message,
+                                                                QStringLiteral("trophy"), 8000, 1);
+                    return;
+                }
                 if (m_notificationService)
                     m_notificationService->showNotification(
                         QStringLiteral("Trophy"),
@@ -641,7 +649,7 @@ void Application::exposeServicesToQml() {
     context->setContextProperty("updateChecker", m_updateChecker.get());
     context->setContextProperty("updateInstaller", m_updateInstaller.get());
     context->setContextProperty("desktopIntegration", m_desktopIntegration.get());
-    context->setContextProperty("installKind", static_cast<int>(InstallInfo::detect()));
+    context->setContextProperty("installKind", static_cast<int>(m_updateChecker->installKind()));
 }
 
 void Application::preparePlayerCaches(const QString &filePath) {
@@ -2006,7 +2014,7 @@ void Application::requestBookmark() {
         {}, 5000, 2);
 }
 
-void Application::installUpdate() {
+void Application::installUpdate(bool useArchRelease) {
     if (!m_updateChecker || !m_updateInstaller)
         return;
     if (m_recordingManager && m_recordingManager->isRecording()) {
@@ -2017,22 +2025,23 @@ void Application::installUpdate() {
                 QStringLiteral("trophy"), 5000, 2);
         return;
     }
-    const int kind = static_cast<int>(InstallInfo::detect());
-    qWarning("installUpdate: kind=%d asset=%s", kind,
-             m_updateChecker->latestAssetUrl().toUtf8().constData());
-    if (kind != 0) {
-        const QString url = m_updateChecker->latestAssetUrl();
-        if (!url.isEmpty())
-            QDesktopServices::openUrl(QUrl(url));
+    const InstallKind kind = m_updateChecker->installKind();
+    const QString url = m_updateChecker->latestAssetUrl();
+    if (url.isEmpty() ||
+        (kind == InstallKind::ArchPackage &&
+         (!useArchRelease ||
+          m_updateChecker->archUpdateCommand(m_updateChecker->latestAssetFileName()).isEmpty())))
         return;
-    }
     if (m_updateChecker->forceFakeUpdate()) {
         m_updateInstaller->simulate();
         return;
     }
+    if (kind != InstallKind::AppImage) {
+        QDesktopServices::openUrl(QUrl(url));
+        return;
+    }
     const QString target = QString::fromUtf8(qgetenv("APPIMAGE"));
-    m_updateInstaller->installAppImage(m_updateChecker->latestAssetUrl(),
-                                       m_updateChecker->latestDigest(), target);
+    m_updateInstaller->installAppImage(url, m_updateChecker->latestDigest(), target);
 }
 
 QString Application::restartTarget() const {

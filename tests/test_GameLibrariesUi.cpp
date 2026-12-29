@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "TestConfigIsolation.h"
+#include "core/InstallInfo.h"
+#include "core/UpdateChecker.h"
+#include "core/UpdateInstaller.h"
 #include "core/WheelScrollNormalizer.h"
 #include "settings/SettingsManager.h"
 
@@ -12,6 +15,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QStyleHints>
+#include <QSysInfo>
 #include <QTest>
 #include <QTextBlock>
 #include <QTextDocument>
@@ -90,6 +94,11 @@ class LibraryUiApp : public QObject {
     Q_PROPERTY(bool canRestartTrophy READ no CONSTANT)
     Q_PROPERTY(bool useNativeDialogs READ no CONSTANT)
 public:
+    int archUpdateRequests = 0;
+    Q_INVOKABLE void installUpdate(bool useArchRelease) {
+        if (useArchRelease)
+            ++archUpdateRequests;
+    }
     bool no() const {
         return false;
     }
@@ -754,6 +763,84 @@ TEST(InformationUiTest, LoadsFeatureCardsAndCreditLinksWithoutDependingOnCopy) {
                 "Reworded acknowledgment: <a href=\"https://example.org/project\">Project</a>"));
     verifyStructure();
     EXPECT_TRUE(warnings.isEmpty()) << warnings.join('\n').toStdString();
+}
+
+TEST(InformationUiTest, ShowsArchPackageInstallMethod) {
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("recordingManager", static_cast<QObject *>(nullptr));
+    engine.rootContext()->setContextProperty(
+        "installKind", static_cast<int>(TrophyBackend::InstallKind::ArchPackage));
+    QQmlComponent component(&engine, QUrl::fromLocalFile(INFO_QML_FILE));
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> page(component.create());
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    ASSERT_NE(item, nullptr) << component.errorString().toStdString();
+    EXPECT_TRUE(containsText(item, "Install method: Arch package"));
+}
+
+TEST(InformationUiTest, ArchUpdateCommandsRequireChoosingTheGitHubPackage) {
+    if (QSysInfo::buildCpuArchitecture() != QStringLiteral("x86_64"))
+        GTEST_SKIP() << "The published Arch package targets x86_64";
+    for (const auto &owner : {QString("trophy-recorder"), QString("trophy-recorder-bin")}) {
+        TrophyBackend::UpdateChecker updates;
+        updates.setInstallKind(TrophyBackend::InstallKind::ArchPackage);
+        updates.setArchPackageName(owner);
+        updates.setForceFakeUpdate(true);
+        TrophyBackend::UpdateInstaller installer;
+        LibraryUiApp app;
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("app", &app);
+        engine.rootContext()->setContextProperty("updateChecker", &updates);
+        engine.rootContext()->setContextProperty("updateInstaller", &installer);
+        engine.rootContext()->setContextProperty("recordingManager",
+                                                 static_cast<QObject *>(nullptr));
+        engine.rootContext()->setContextProperty(
+            "installKind", static_cast<int>(TrophyBackend::InstallKind::ArchPackage));
+        QQmlComponent component(&engine, QUrl::fromLocalFile(INFO_QML_FILE));
+        ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+        QQuickWindow window;
+        std::unique_ptr<QObject> page(component.create());
+        auto *item = qobject_cast<QQuickItem *>(page.get());
+        ASSERT_NE(item, nullptr) << component.errorString().toStdString();
+        item->setParentItem(window.contentItem());
+        window.show();
+        updates.checkNow();
+        auto *action = findItem(item, "updateAction");
+        auto *dialog = page->findChild<QObject *>("updateConfirmation");
+        ASSERT_NE(action, nullptr);
+        ASSERT_NE(dialog, nullptr);
+        EXPECT_FALSE(page->property("showUpdateDialog").toBool());
+        const bool offersRelease = owner == "trophy-recorder";
+        EXPECT_EQ(action->isVisible(), offersRelease);
+        if (!offersRelease) {
+            EXPECT_TRUE(visibleText(item, "Update trophy-recorder-bin with your usual AUR helper "
+                                          "or rebuild it from an updated AUR checkout."));
+            EXPECT_FALSE(dialog->property("confirmEnabled").toBool());
+            continue;
+        }
+        EXPECT_TRUE(visibleText(item,
+                                "If you installed Trophy from the AUR, update it with your "
+                                "usual AUR helper or rebuild it from an updated AUR checkout."));
+        EXPECT_EQ(action->property("text").toString(), "Use GitHub package…");
+        ASSERT_TRUE(QMetaObject::invokeMethod(action, "clicked"));
+        EXPECT_TRUE(page->property("showUpdateDialog").toBool());
+        EXPECT_TRUE(dialog->property("warningMessage")
+                        .toString()
+                        .contains("sudo pacman -U ./Trophy-99.0.0-x86_64.pkg.tar.zst"));
+        EXPECT_TRUE(dialog->property("confirmEnabled").toBool());
+        ASSERT_TRUE(QMetaObject::invokeMethod(dialog, "accept"));
+        EXPECT_EQ(app.archUpdateRequests, 1);
+
+        // A later release can be missing the native asset. Clear the
+        // confirmation and hide the action rather than retaining the old file.
+        ASSERT_TRUE(QMetaObject::invokeMethod(action, "clicked"));
+        emit updates.checkFinished(true, "v100.0.0", "https://example.com/release");
+        emit updates.detailsReady({}, {}, {});
+        EXPECT_FALSE(page->property("showUpdateDialog").toBool());
+        EXPECT_FALSE(action->isVisible());
+        EXPECT_TRUE(
+            visibleText(item, "This release has no compatible package for your installation."));
+    }
 }
 
 TEST(SettingsPageUiTest, AutoCleanupConfirmationIsSingleShotAndBackendSynchronised) {

@@ -479,6 +479,15 @@ The **`.thumbnails/` directory** contains disposable thumbnails, filmstrips, wav
 
 Trophy can check GitHub Releases for a newer version. The check runs automatically once per day while the app is open, and you can run it manually from **Info → Check for updates**. If a newer version is available, Trophy shows the version and a download/install action; on an AppImage install it can update automatically. After installing, Trophy replaces the AppImage, restarts itself and shows a "Trophy updated" notification naming the old and new versions — including when you have **Start minimized** enabled, so the restart is never silent. If the check fails, Trophy reports that it could not check for updates instead of claiming you are up to date.
 
+On Arch, update an AUR installation through your usual AUR helper or
+rebuild it from an updated AUR checkout. A manually installed GitHub
+package and the AUR source package share the name `trophy-recorder`, so
+Trophy shows AUR guidance and leaves the choice to you. If you installed
+from GitHub, choose **Use GitHub package…** when the release has a
+compatible `.pkg.tar.zst`. The confirmation shows the pacman command to
+run from the download directory. The `trophy-recorder-bin` variant
+shows AUR update guidance.
+
 ## Appearance and closing
 
 Settings offers Original (formerly Default), Charcoal, and AMOLED themes, accent colors, and launch/tray preferences. New settings default to AMOLED with the Rose accent.

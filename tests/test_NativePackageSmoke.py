@@ -27,14 +27,14 @@ class NativePackageSmokeTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.prefix = self.root / "usr"
 
-    def payload(self, libdir="lib"):
+    def payload(self, libdir="lib", app_name="trophy"):
         self.libdir = libdir
         for relative in (
-            "bin/trophy", f"{libdir}/libTrophy.so",
+            f"bin/{app_name}", f"{libdir}/libTrophy.so",
             "share/applications/io.github.stevenjwheeler.Trophy.desktop",
-            "share/icons/hicolor/scalable/apps/trophy.svg",
-            "share/licenses/trophy/default-app-icons/LICENSE.md",
-            "share/licenses/trophy/default-app-icons/README.md",
+            f"share/icons/hicolor/scalable/apps/{app_name}.svg",
+            f"share/licenses/{app_name}/default-app-icons/LICENSE.md",
+            f"share/licenses/{app_name}/default-app-icons/README.md",
         ):
             path = self.prefix / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,6 +60,25 @@ class NativePackageSmokeTest(unittest.TestCase):
 
     def test_multilib_prefix(self):
         self.payload("lib/x86_64-linux-gnu")
+        self.assertEqual(self.check(), self.prefix)
+
+    def test_arch_recorder_layout(self):
+        self.payload(app_name="trophy-recorder")
+        self.assertEqual(self.check(), self.prefix)
+
+    def test_installed_arch_recorder_can_share_prefix_with_racing_game(self):
+        self.payload(app_name="trophy-recorder")
+        (self.prefix / "bin/trophy").write_text("racing fixture")
+        with patch.object(native, "command", side_effect=self.output):
+            self.assertEqual(native.check_tree(self.root, application_name="trophy-recorder"),
+                             self.prefix)
+        with self.assertRaisesRegex(RuntimeError, "exactly one application binary"):
+            self.check()
+
+    def test_lib64_symlink_to_lib_is_not_a_second_library(self):
+        # Arch installs /usr/lib64 as a symlink to /usr/lib.
+        self.payload()
+        (self.prefix / "lib64").symlink_to(self.prefix / "lib", target_is_directory=True)
         self.assertEqual(self.check(), self.prefix)
 
     def test_obsolete_compositor_helper_is_rejected(self):
@@ -141,7 +160,7 @@ class NativePackageSmokeTest(unittest.TestCase):
         other = self.root / "other/bin/trophy"
         other.parent.mkdir(parents=True)
         other.write_text("fixture")
-        with self.assertRaisesRegex(RuntimeError, "exactly one bin/trophy"):
+        with self.assertRaisesRegex(RuntimeError, "exactly one application binary"):
             self.check()
 
     def test_linkage_commands_clear_loader_overrides(self):
@@ -178,6 +197,18 @@ class NativePackageSmokeTest(unittest.TestCase):
         path = self.archive("package/usr/bin/trophy")
         native.extract_archive(path, self.root / "extract")
         self.assertEqual((self.root / "extract/package/usr/bin/trophy").read_text(), "fixture")
+
+    def test_zstd_archive_regular_file(self):
+        path = self.root / "package.pkg.tar.zst"
+        try:
+            with tarfile.open(path, "w:zst") as stream:
+                member = tarfile.TarInfo("package/usr/bin/trophy-recorder")
+                member.size = 7
+                stream.addfile(member, io.BytesIO(b"fixture"))
+        except Exception as error:  # Python without zstd support
+            self.skipTest(f"zstd archives unsupported: {error}")
+        native.extract_archive(path, self.root / "extract-zstd")
+        self.assertEqual((self.root / "extract-zstd/package/usr/bin/trophy-recorder").read_text(), "fixture")
 
     def test_unsafe_archives(self):
         for name, kind, link in (

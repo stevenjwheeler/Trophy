@@ -87,6 +87,7 @@ def prepare_assets(root, destination, tag):
         f"dist/Trophy-{number}.tar.xz",
         f"dist/Trophy-{number}-amd64.deb",
         f"dist/Trophy-{number}-x86_64.rpm",
+        f"dist/Trophy-{number}-x86_64.pkg.tar.zst",
     }
     manifest = root / "SHA256SUMS"
     if manifest.is_symlink() or not manifest.is_file():
@@ -98,7 +99,7 @@ def prepare_assets(root, destination, tag):
             raise RuntimeError("Unexpected or duplicate checksum entry")
         entries[match[2]] = match[1].lower()
     if entries.keys() != expected:
-        raise RuntimeError("Expected exactly four version-matched package checksums")
+        raise RuntimeError("Expected exactly five version-matched package checksums")
     for name, digest in entries.items():
         source = root / name
         if (source.is_symlink() or not source.is_file() or

@@ -14,24 +14,19 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-24.04
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
       - name: Resolve version
-        id: version
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          VERSION=$(python3 packaging/ci_version.py --event "$GITHUB_EVENT_NAME" \
-            --ref "$GITHUB_REF" --pr "$PR_NUMBER" --sha "$GITHUB_SHA")
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        id: resolve
+        uses: ./.github/actions/resolve-version
+        with:
+          pr-number: ${{ github.event.pull_request.number }}
       - uses: ./.github/actions/setup-sdk
       - name: Restore ccache
         uses: hendrikmuhs/ccache-action@v1
@@ -109,32 +104,6 @@ jobs:
             ${{ runner.temp }}/trophy-qml-format.log
           if-no-files-found: ignore
           retention-days: 7
-      - name: Preserve build for tests and AppImage (no rebuild)
-        run: |
-          # Tar preserves modes, symlinks and generated paths. All consumers
-          # use the same runner OS, SDK and checkout path as this job.
-          tar -I 'zstd -T2 -3' -cf "$RUNNER_TEMP/trophy-sdk-build.tar.zst" build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Trophy-sdk-build-${{ github.sha }}
-          path: ${{ runner.temp }}/trophy-sdk-build.tar.zst
-          compression-level: 0
-          retention-days: 1
-
-  test:
-    needs: build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-sdk
-      - uses: actions/download-artifact@v4
-        with:
-          name: Trophy-sdk-build-${{ github.sha }}
-          path: ${{ runner.temp }}/sdk-build
-      - name: Restore built binaries
-        run: tar -I zstd -xf "$RUNNER_TEMP/sdk-build/trophy-sdk-build.tar.zst"
       - name: Start headless PipeWire
         run: |
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/trophy-test-runtime"
@@ -168,23 +137,40 @@ jobs:
             ${{ runner.temp }}/pipewire.log
           retention-days: 7
 
-  package-appimage:
-    needs: [build, test]
+  # Packaging jobs build independently (each target links its own
+  # Qt/FFmpeg stack). They resolve the version themselves and start at once;
+  # verify-packages/draft-release still gate on the test job, so nothing
+  # untested can be released.
+  build-package-appimage:
     runs-on: ubuntu-24.04
     env:
-      VERSION: ${{ needs.build.outputs.version }}
       APPIMAGE_EXTRACT_AND_RUN: 1
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - uses: ./.github/actions/setup-sdk
-      - uses: actions/download-artifact@v4
+      - name: Resolve version
+        uses: ./.github/actions/resolve-version
         with:
-          name: Trophy-sdk-build-${{ github.sha }}
-          path: ${{ runner.temp }}/sdk-build
-      - name: Restore build
-        run: tar -I zstd -xf "$RUNNER_TEMP/sdk-build/trophy-sdk-build.tar.zst"
+          pr-number: ${{ github.event.pull_request.number }}
+      - uses: ./.github/actions/setup-sdk
+      - name: Restore ccache
+        uses: hendrikmuhs/ccache-action@v1
+        with:
+          key: ubuntu24-sdk-ccache
+          restore-keys: ubuntu24-sdk-ccache
+          max-size: 2G
+          save-always: true
+      - name: Configure and build
+        run: |
+          cmake -B build -GNinja \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+            -DTROPHY_ENABLE_DEVELOPMENT_CHECKS=ON \
+            -DAPP_VERSION="$VERSION" \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
       - name: Generate and smoke-test AppImage
         run: |
           set -euo pipefail
@@ -290,7 +276,7 @@ jobs:
       - name: Upload AppImage immediately
         uses: actions/upload-artifact@v4
         with:
-          name: Trophy-${{ env.VERSION }}-package-appimage
+          name: Trophy-${{ env.VERSION }}-build-package-appimage
           path: |
             Trophy-*-x86_64.AppImage
             SHA256SUMS.appimage
@@ -308,8 +294,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  package-native:
-    needs: [build, test]
+  build-package-native:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -320,13 +305,16 @@ jobs:
           - profile: fedora
             kind: rpm
     env:
-      VERSION: ${{ needs.build.outputs.version }}
       PROFILE: ${{ matrix.profile }}
       KIND: ${{ matrix.kind }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Resolve version
+        uses: ./.github/actions/resolve-version
+        with:
+          pr-number: ${{ github.event.pull_request.number }}
       - uses: docker/setup-buildx-action@v3
       - name: Refresh dependency layers weekly
         id: dependency-cache
@@ -384,7 +372,7 @@ jobs:
       - name: Upload native packages immediately
         uses: actions/upload-artifact@v4
         with:
-          name: Trophy-${{ env.VERSION }}-package-${{ matrix.profile }}
+          name: Trophy-${{ env.VERSION }}-build-package-${{ matrix.profile }}
           path: |
             dist/*
             SHA256SUMS.${{ matrix.profile }}
@@ -403,15 +391,116 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  build-package-arch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Resolve version
+        uses: ./.github/actions/resolve-version
+        with:
+          pr-number: ${{ github.event.pull_request.number }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Refresh dependency layers weekly
+        id: dependency-cache
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Reuse Arch builder image without explicit test dependencies
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/containers
+          file: packaging/containers/arch.Dockerfile
+          target: build
+          load: true
+          tags: trophy-native-arch:ci
+          build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
+          cache-from: type=gha,scope=trophy-native-arch
+          cache-to: type=gha,mode=max,scope=trophy-native-arch
+      - name: Reuse Arch builder image with test dependencies
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/containers
+          file: packaging/containers/arch.Dockerfile
+          target: checks
+          load: true
+          tags: trophy-native-arch-checks:ci
+          build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
+          cache-from: |
+            type=gha,scope=trophy-native-arch
+            type=gha,scope=trophy-native-arch-checks
+          cache-to: type=gha,mode=max,scope=trophy-native-arch-checks
+      - name: Reuse clean Arch runtime image layers
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/containers
+          file: packaging/containers/arch-runtime.Dockerfile
+          load: true
+          tags: trophy-runtime-arch:ci
+          build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
+          cache-from: type=gha,scope=trophy-runtime-arch
+          cache-to: type=gha,mode=max,scope=trophy-runtime-arch
+      - name: Build and validate both Arch package variants
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/trophy-native-arch"
+          mkdir -p "$work"/{check,nocheck,binary,runtime} "$GITHUB_WORKSPACE/dist"
+          chmod 777 "$work"/{check,nocheck,binary} "$GITHUB_WORKSPACE/dist"
+          for mode in check nocheck binary; do
+            image=trophy-native-arch:ci
+            dist_mount="type=bind,src=$GITHUB_WORKSPACE/dist,dst=/dist"
+            case "$mode" in
+              check) image=trophy-native-arch-checks:ci ;;
+              binary) dist_mount+=,readonly ;;
+            esac
+            docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+              --network none --user 1000:1000 --env "VERSION=$VERSION" \
+              --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+              --mount "type=bind,src=$work/$mode,dst=/work" \
+              --mount "$dist_mount" \
+              "$image" bash /source/packaging/containers/arch.sh "$mode" \
+              2>&1 | tee "$work/$mode/build.log"
+          done
+          docker run --rm --env TROPHY_PACKAGE_TEST_CONTAINER=1 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            --mount "type=bind,src=$work,dst=/artifacts,readonly" \
+            --mount "type=bind,src=$work/runtime,dst=/evidence" \
+            trophy-runtime-arch:ci python3 /source/packaging/test_arch_packages.py \
+            "/artifacts/check/pkg/$(basename "$(cat "$work/check/package-path")")" \
+            "/artifacts/nocheck/pkg/$(basename "$(cat "$work/nocheck/package-path")")" \
+            "/artifacts/binary/pkg/$(basename "$(cat "$work/binary/package-path")")" \
+            /artifacts/binary/racing/trophy-2.0.4-1-any.pkg.tar.zst --logs /evidence
+          sha256sum "dist/Trophy-${VERSION}-x86_64.pkg.tar.zst" > SHA256SUMS.arch
+      - name: Upload Arch package immediately
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trophy-${{ env.VERSION }}-build-package-arch
+          path: |
+            dist/*
+            SHA256SUMS.arch
+          compression-level: 0
+          retention-days: 14
+      - name: Upload Arch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trophy-arch-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/trophy-native-arch/*/build.log
+            ${{ runner.temp }}/trophy-native-arch/check/pkg/src/build/Testing/Temporary/LastTest.log
+            ${{ runner.temp }}/trophy-native-arch/runtime/*.log
+            ${{ runner.temp }}/trophy-native-arch/runtime/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   verify-packages:
-    needs: [build, test, package-appimage, package-native]
+    needs: [test, build-package-appimage, build-package-native, build-package-arch]
     runs-on: ubuntu-latest
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Trophy-${{ env.VERSION }}-package-*
+          pattern: Trophy-${{ env.VERSION }}-build-package-*
           merge-multiple: true
       - name: Check complete set and generate combined checksums
         run: |
@@ -420,9 +509,11 @@ jobs:
           test -f "dist/Trophy-${VERSION}.tar.xz"
           test -f "dist/Trophy-${VERSION}-amd64.deb"
           test -f "dist/Trophy-${VERSION}-x86_64.rpm"
+          test -f "dist/Trophy-${VERSION}-x86_64.pkg.tar.zst"
           sha256sum --check SHA256SUMS.appimage
           sha256sum --check SHA256SUMS.ubuntu
           sha256sum --check SHA256SUMS.fedora
+          sha256sum --check SHA256SUMS.arch
           sha256sum Trophy-*-x86_64.AppImage dist/* > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
@@ -431,7 +522,7 @@ jobs:
           retention-days: 14
 
   draft-release:
-    needs: [build, verify-packages]
+    needs: [test, verify-packages]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Serialize automatic tag creation and draft updates.
@@ -442,7 +533,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -451,7 +542,7 @@ jobs:
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       - uses: actions/download-artifact@v4
         with:
-          pattern: Trophy-${{ env.VERSION }}-package-*
+          pattern: Trophy-${{ env.VERSION }}-build-package-*
           path: release-input
           merge-multiple: true
       - uses: actions/download-artifact@v4

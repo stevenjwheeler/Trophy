@@ -1,0 +1,21 @@
+# Lifecycle fixture for the paths of the unrelated AUR racing game.
+pkgname=trophy
+pkgver=2.0.4
+pkgrel=1
+pkgdesc="Racing game package ownership fixture"
+arch=('any')
+license=('GPL-2.0-or-later')
+
+package() {
+  install -Dm755 /dev/null "$pkgdir/usr/bin/trophy"
+  install -d "$pkgdir/usr/share/applications"
+  cat > "$pkgdir/usr/share/applications/trophy.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Trophy Racing Fixture
+Type=Application
+Exec=trophy
+Icon=trophy
+DESKTOP
+  install -Dm644 /dev/null "$pkgdir/usr/share/icons/trophy.png"
+  install -Dm644 /dev/null "$pkgdir/usr/share/trophy/resources.xml"
+}

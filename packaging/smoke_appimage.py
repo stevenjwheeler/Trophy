@@ -158,7 +158,9 @@ def check_payload(payload):
             + ", ".join(leftovers))
 
 
-def smoke(image, log_path, expect_host_libva=False, expect_bundled_runtime=False):
+def smoke(image, log_path, expect_host_libva=False, expect_bundled_runtime=False,
+          *, expect_arch_autostart=False):
+    name = "AppImage" if image.suffix == ".AppImage" else image.name
     if not shutil.which("dbus-run-session"):
         raise RuntimeError("dbus-run-session is required; refusing the live session bus")
     temp_root = "/tmp/opencode" if Path("/tmp/opencode").is_dir() else None
@@ -171,7 +173,7 @@ def smoke(image, log_path, expect_host_libva=False, expect_bundled_runtime=False
                 "DBUS_SESSION_BUS_ADDRESS", "DBUS_SESSION_BUS_PID",
                 "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "DESKTOP_SESSION",
                 "KDE_FULL_SESSION", "GNOME_DESKTOP_SESSION_ID",
-                "APPDIR", "APPIMAGE", "ARGV0", "OWD",
+                "APPDIR", "APPIMAGE", "ARGV0", "OWD", "TROPHY_FAKE_INSTALL_KIND",
             }:
                 env.pop(key, None)
         for key, subdir in {
@@ -200,7 +202,7 @@ def smoke(image, log_path, expect_host_libva=False, expect_bundled_runtime=False
             "storage": {"recordingsPath": str(root / "recordings"), "autoDelete": False},
             "detection": {"autoDetect": False, "autoRecord": False},
             "general": {"updateCheck": False, "globalShortcuts": False,
-                        "instantReplay": False, "startOnLogin": False},
+                        "instantReplay": False, "startOnLogin": expect_arch_autostart},
         }))
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("w") as log:
@@ -212,9 +214,9 @@ def smoke(image, log_path, expect_host_libva=False, expect_bundled_runtime=False
                 deadline = time.monotonic() + 30
                 while "Application initialized successfully" not in log_path.read_text():
                     if process.poll() is not None:
-                        raise RuntimeError(f"AppImage exited before initialization ({process.returncode})")
+                        raise RuntimeError(f"{name} exited before initialization ({process.returncode})")
                     if time.monotonic() >= deadline:
-                        raise RuntimeError("AppImage initialization timed out")
+                        raise RuntimeError(f"{name} initialization timed out")
                     time.sleep(0.1)
                 # Let queued QML errors and early startup failures surface.
                 time.sleep(1)
@@ -229,6 +231,11 @@ def smoke(image, log_path, expect_host_libva=False, expect_bundled_runtime=False
                 payload = Path(os.readlink(f"/proc/{app_pid}/exe")).parents[2]
                 check_loader(app_pid, payload, expect_host_libva,
                              expect_bundled_runtime)
+                if expect_arch_autostart:
+                    entry = root / "config/autostart/io.github.stevenjwheeler.Trophy.desktop"
+                    fields = entry.read_text().splitlines()
+                    if f"Exec={image} --minimized" not in fields or "Icon=trophy-recorder" not in fields:
+                        raise RuntimeError(f"Incorrect Arch autostart entry: {fields}")
                 if image.suffix == ".AppImage":
                     check_payload(payload)
                 os.kill(app_pid, signal.SIGTERM)
@@ -262,7 +269,7 @@ def smoke(image, log_path, expect_host_libva=False, expect_bundled_runtime=False
             raise RuntimeError("AppImage startup reported QML/platform errors")
         if process.returncode not in (0, 128 + signal.SIGTERM, -signal.SIGTERM):
             raise RuntimeError(f"AppImage shutdown failed ({process.returncode})")
-        print(f"AppImage initialized and shut down in isolation; log: {log_path}")
+        print(f"{name} initialized and shut down in isolation; log: {log_path}")
 
 
 if __name__ == "__main__":

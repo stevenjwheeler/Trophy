@@ -41,16 +41,37 @@ def required(prefix, relative, executable=False):
     return path
 
 
-def check_tree(root):
+def find_binary(prefix, application_name=None):
+    """The one application binary in a payload: bin/trophy, or the Arch
+    package's bin/trophy-recorder (renamed to avoid the AUR racing game
+    installed as trophy)."""
+    names = (application_name,) if application_name else ("trophy", "trophy-recorder")
+    found = [prefix / "bin" / name for name in names
+             if (prefix / "bin" / name).is_file()]
+    if len(found) != 1:
+        raise RuntimeError(f"Expected exactly one application binary, found {len(found)}")
+    return found[0]
+
+
+def check_tree(root, *, application_name=None):
     # Accept a prefix, DESTDIR tree, or CPack's single enclosing directory.
-    binaries = list(root.rglob("bin/trophy"))
+    names = (application_name,) if application_name else ("trophy", "trophy-recorder")
+    binaries = [binary for name in names for binary in root.rglob(f"bin/{name}")]
     if len(binaries) != 1:
-        raise RuntimeError(f"Expected exactly one bin/trophy, found {len(binaries)}")
+        raise RuntimeError(f"Expected exactly one application binary, found {len(binaries)}")
     prefix = binaries[0].parent.parent
     if (prefix / "share/trophy/kwin").exists():
         raise RuntimeError("Obsolete compositor helper bundled: share/trophy/kwin")
-    binary = required(prefix, "bin/trophy", executable=True)
-    libraries = list(prefix.glob("lib*/**/libTrophy.so"))
+    binary = binaries[0]
+    required(prefix, f"bin/{binary.name}", executable=True)
+    # The Arch package renames the icon and license tree with the binary.
+    app_name = binary.name
+    # Arch symlinks /usr/lib64 to /usr/lib, so the same library can match
+    # through both spellings; deduplicate by resolved path, but remember
+    # every spelling for the RUNPATH check below.
+    matches = list(prefix.glob("lib*/**/libTrophy.so"))
+    libraries = sorted({path.resolve(): path for path in matches}.values())
+    libdirs = {path.parent.relative_to(prefix) for path in matches}
     if len(libraries) != 1:
         raise RuntimeError(f"Expected exactly one libTrophy.so, found {len(libraries)}")
     libdir = libraries[0].parent.relative_to(prefix)
@@ -59,9 +80,9 @@ def check_tree(root):
     elfs = [binary, required(prefix, libdir / "libTrophy.so")]
     for relative in (
         "share/applications/io.github.stevenjwheeler.Trophy.desktop",
-        "share/icons/hicolor/scalable/apps/trophy.svg",
-        "share/licenses/trophy/default-app-icons/LICENSE.md",
-        "share/licenses/trophy/default-app-icons/README.md",
+        f"share/icons/hicolor/scalable/apps/{app_name}.svg",
+        f"share/licenses/{app_name}/default-app-icons/LICENSE.md",
+        f"share/licenses/{app_name}/default-app-icons/README.md",
     ):
         required(prefix, relative)
     metainfo = required(prefix, "share/metainfo/io.github.stevenjwheeler.Trophy.metainfo.xml")
@@ -72,9 +93,9 @@ def check_tree(root):
         raise RuntimeError(f"AppStream launchable must name {expected_launchable}")
     dynamic = command(["readelf", "-d", str(binary)])
     paths = re.findall(r"\((?:RUNPATH|RPATH)\).*?\[(.*?)\]", dynamic)
-    expected = f"$ORIGIN/../{libdir}"
-    if paths != [expected]:
-        raise RuntimeError(f"Expected only relocatable RUNPATH {expected}, got {paths}")
+    expected = {f"$ORIGIN/../{libdir}" for libdir in libdirs}
+    if len(paths) != 1 or paths[0] not in expected:
+        raise RuntimeError(f"Expected only relocatable RUNPATH {sorted(expected)}, got {paths}")
     for elf in elfs:
         output = command(["ldd", str(elf)])
         if "not found" in output:
@@ -91,7 +112,14 @@ def extract_archive(archive, destination):
     # writing anything. Python's data filter is required (3.12+ or backport).
     if not hasattr(tarfile, "data_filter"):
         raise RuntimeError("Archive inspection requires Python tarfile.data_filter")
-    with tarfile.open(archive, "r:xz") as stream:
+    suffixes = archive.suffixes
+    if suffixes[-2:] == [".tar", ".xz"]:
+        mode = "r:xz"
+    elif suffixes[-2:] == [".tar", ".zst"]:
+        mode = "r:zst"
+    else:
+        raise RuntimeError(f"Unsupported package archive: {archive.name}")
+    with tarfile.open(archive, mode) as stream:
         members = stream.getmembers()
         if len(members) > 100000 or sum(member.size for member in members) > 8 * 1024**3:
             raise RuntimeError("Archive exceeds smoke-test extraction budget")
@@ -102,16 +130,19 @@ def extract_archive(archive, destination):
         stream.extractall(destination, members=members, filter="data")
 
 
-def verify(root, log):
-    prefix = check_tree(root)
+def verify(root, log, *, expect_arch_autostart=False):
+    # An installed Arch prefix can also contain the racing game's bin/trophy.
+    application_name = "trophy-recorder" if expect_arch_autostart else None
+    prefix = check_tree(root, application_name=application_name)
     # Native prefixes link the host's Qt/FFmpeg by design.
-    smoke(prefix / "bin/trophy", log, expect_bundled_runtime=False)
+    smoke(find_binary(prefix, application_name), log, expect_bundled_runtime=False,
+          expect_arch_autostart=expect_arch_autostart)
     print(f"Native payload/linkage/startup passed: {prefix}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", type=Path, help="extracted prefix/DESTDIR or trusted .tar.xz")
+    parser.add_argument("package", type=Path, help="extracted prefix/DESTDIR or trusted .tar.xz/.pkg.tar.zst")
     parser.add_argument("--log", type=Path, default=Path("native-smoke.log"))
     args = parser.parse_args()
     try:

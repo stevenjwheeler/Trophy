@@ -9,6 +9,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -120,6 +121,12 @@ bool AutostartManager::setEnabled(bool enabled, const QString &execPath,
 
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
         return false;
+    // The Arch package renames the binary and icon to trophy-recorder to
+    // avoid the unrelated AUR "trophy" racing game; every other install
+    // keeps the plain trophy icon name.
+    QString iconName = QStringLiteral("trophy");
+    if (QFileInfo(execPath).fileName() == QStringLiteral("trophy-recorder"))
+        iconName = QStringLiteral("trophy-recorder");
     const QString contents = QString::fromLatin1(kMarker) +
                              QStringLiteral("\n"
                                             "[Desktop Entry]\n"
@@ -130,7 +137,9 @@ bool AutostartManager::setEnabled(bool enabled, const QString &execPath,
                                             "Exec=") +
                              launchCommand(execPath, appImagePath) +
                              QStringLiteral("\n"
-                                            "Icon=trophy\n"
+                                            "Icon=") +
+                             iconName +
+                             QStringLiteral("\n"
                                             "Terminal=false\n"
                                             "Categories=AudioVideo;Game;\n"
                                             "X-GNOME-Autostart-enabled=true\n");

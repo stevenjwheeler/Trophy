@@ -64,7 +64,7 @@ Recordings use MKV for crash-resilient recording; share exports create separate 
 3. Make it executable, using your file manager's permissions settings or `chmod +x Trophy-<version>-x86_64.AppImage`.
 4. Launch it from your file manager, or run `./Trophy-<version>-x86_64.AppImage`.
 
-CI also produces `.tar.xz`, `.deb` (amd64), and `.rpm` (x86_64) packages. Check the release assets for available downloads and see the [installation guide](https://gettrophy.app/docs/getting-started.html) and [packaging notes](https://gettrophy.app/docs/development.html#packaging-and-diagnostics) for details.
+CI also produces `.tar.xz`, `.deb` (amd64), `.rpm` (x86_64) and Arch `.pkg.tar.zst` (x86_64) packages. Check the release assets for available downloads and see the [installation guide](https://gettrophy.app/docs/getting-started.html) and [packaging notes](https://gettrophy.app/docs/development.html#packaging-and-diagnostics) for details. On Arch, the maintained AUR package is `trophy-recorder` (renamed to avoid the unrelated racing game of the same original name).
 
 Replace `<version>` with the downloaded version. The setup wizard walks you through storage, audio, and shortcuts. Game detection needs no compositor helper or injected graphics layer; capture requires your authorization through the system portal.
 

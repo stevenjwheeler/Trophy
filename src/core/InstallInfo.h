@@ -16,13 +16,16 @@ enum class InstallKind {
     DebianPackage = 1,
     RpmPackage = 2,
     PortablePrefix = 3,
-    Unknown = 4
+    Unknown = 4,
+    // Appended so the QML-side enum mapping for existing kinds is unchanged.
+    ArchPackage = 5
 };
 
 class InstallInfo {
 public:
     // Detect how the running binary was installed. Safe to call at startup.
-    static InstallKind detect();
+    // Pacman can identify the owning package name, regardless of its source.
+    static InstallKind detect(QString *archPackageName = nullptr);
 
     static QString name(InstallKind kind);
 

@@ -67,6 +67,65 @@ packages can still receive updates. These are not bit-for-bit reproducible
 builds or claims of compatibility with older distributions. No host services,
 GPU devices, detection sockets or configuration directories are mounted.
 
+## Arch package builds
+
+`arch.Dockerfile` has a production build stage and a checks stage that
+adds the explicit test dependencies. `arch.sh` runs makepkg as an
+unprivileged user in fresh work directories. Both source modes stage
+the current checkout as `Trophy-<VERSION>` and override version and
+inputs in a temporary PKGBUILD with a pinned SHA-256. CI compares both
+committed recipes against their generated `.SRCINFO` and checks that each
+source build has the expected CMake test inventory.
+
+The no-check build produces the native GitHub release asset. The binary
+mode repackages its exact bytes using the maintained `trophy-recorder-bin`
+recipe, with a local SHA-256-pinned input. The runtime container compares
+payloads and metadata, runs namcap and validates installed desktop files,
+AppStream, library linkage, offscreen startup and the generated autostart
+entry. It installs, reinstalls, switches and removes the packages with
+pacman. It uses synthetic user files and a racing-game package
+ownership fixture. The KDE and GPU acceptance checks are in the
+[Arch packaging notes](../README.md#current-branch-kde-wayland-acceptance).
+
+Run from the repository root with Docker and directories writable by
+UID 1000 inside the builder.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work"/{check,nocheck,binary,dist,runtime}
+chmod 777 "$work"/{check,nocheck,binary,dist}
+version=$(cat VERSION)
+
+docker build --target build -t trophy-native-arch -f packaging/containers/arch.Dockerfile packaging/containers
+docker build --target checks -t trophy-native-arch-checks -f packaging/containers/arch.Dockerfile packaging/containers
+docker build -t trophy-runtime-arch -f packaging/containers/arch-runtime.Dockerfile packaging/containers
+
+for mode in check nocheck binary; do
+    image=trophy-native-arch
+    [ "$mode" != check ] || image=trophy-native-arch-checks
+    docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+        --network none --user 1000:1000 --env "VERSION=$version" \
+        --mount "type=bind,src=$PWD,dst=/source,readonly" \
+        --mount "type=bind,src=$work/$mode,dst=/work" \
+        --mount "type=bind,src=$work/dist,dst=/dist" \
+        "$image" bash /source/packaging/containers/arch.sh "$mode" || break
+done
+
+docker run --rm --env TROPHY_PACKAGE_TEST_CONTAINER=1 \
+    --mount "type=bind,src=$PWD,dst=/source,readonly" \
+    --mount "type=bind,src=$work,dst=/artifacts,readonly" \
+    --mount "type=bind,src=$work/runtime,dst=/evidence" \
+    trophy-runtime-arch python3 /source/packaging/test_arch_packages.py \
+    "/artifacts/check/pkg/$(basename "$(cat "$work/check/package-path")")" \
+    "/artifacts/nocheck/pkg/$(basename "$(cat "$work/nocheck/package-path")")" \
+    "/artifacts/binary/pkg/$(basename "$(cat "$work/binary/package-path")")" \
+    /artifacts/binary/racing/trophy-2.0.4-1-any.pkg.tar.zst --logs /evidence
+```
+
+The native artifact is `$work/dist/Trophy-$version-x86_64.pkg.tar.zst`.
+The logs include makepkg wall times and the runtime checks. Keep your
+host configuration and recordings outside all mounts.
+
 ## CI parallelism and caches
 
 CI runs for pull requests targeting `main` and pushes to `main`, not standalone
@@ -77,12 +136,16 @@ and **draft** release, but publication is always manual. See the complete
 [release procedure](../README.md#drafting-a-release), including existing-tag and
 published-version safeguards. These containers do not create releases themselves.
 
-CI builds the Qt SDK application/tests once, transfers that build in a
-mode/symlink-preserving tar.zst, then runs tests without recompiling. After tests
-pass, AppImage packaging and the Ubuntu/Fedora native package jobs run in
-parallel. Each uploads its own packages immediately; a final job verifies all
-four formats and uploads a small combined checksum manifest only after every
-required check passes. Package bytes are not uploaded again as a duplicate ZIP.
+The test job builds the Qt SDK application/tests itself (with ccache) and
+runs the suite without recompiling in a second job; there is no build
+artifact handoff. Packaging jobs are independent of that chain: each links
+its own Qt/FFmpeg stack (SDK AppImage, Ubuntu/Fedora native, rolling Arch),
+so each builds app-only in its own environment from the start, in parallel,
+and uploads its packages immediately. A final job
+verifies all five formats and uploads a small combined checksum manifest
+only after every required check (including test) passes, so no
+untested artifact can reach a release. Package bytes are not uploaded again
+as a duplicate ZIP.
 
 Native jobs restore BuildKit layers from the GitHub Actions cache separately
 for each distro's builder and clean runtime image. The runners/containers are

@@ -157,7 +157,7 @@ public:
     // Instant replay: routes tray/F10/hotkey requests with user feedback.
     Q_INVOKABLE void requestReplay();
     Q_INVOKABLE void requestBookmark();
-    Q_INVOKABLE void installUpdate();
+    Q_INVOKABLE void installUpdate(bool useArchRelease = false);
     // Relaunch Trophy so the desktop registration, portal app id and native
     // file dialogs apply. Refuses while recording, like installUpdate().
     Q_INVOKABLE bool restartTrophy();

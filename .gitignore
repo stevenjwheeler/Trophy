@@ -77,4 +77,10 @@ patch.diff
 # --- Agent working notes (local only, never commit) ---
 AGENTS.md
 /lint-triage.md
+
+# --- Arch package build artifacts (makepkg output, never commit) ---
+packaging/arch/trophy-recorder/src/
+packaging/arch/trophy-recorder/pkg/
+packaging/arch/trophy-recorder/*.pkg.tar.*
+packaging/arch/trophy-recorder/trophy-recorder-*.tar.gz
 /docs/multi-plane-dmabuf-plan.md

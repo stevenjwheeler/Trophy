@@ -40,7 +40,8 @@ class DraftReleaseTest(unittest.TestCase):
         self.assets = self.root / "input"
         (self.assets / "dist").mkdir(parents=True)
         self.names = ["Trophy-1.2.3-x86_64.AppImage", "dist/Trophy-1.2.3.tar.xz",
-                      "dist/Trophy-1.2.3-amd64.deb", "dist/Trophy-1.2.3-x86_64.rpm"]
+                      "dist/Trophy-1.2.3-amd64.deb", "dist/Trophy-1.2.3-x86_64.rpm",
+                      "dist/Trophy-1.2.3-x86_64.pkg.tar.zst"]
         lines = []
         for name in self.names:
             data = name.encode()
@@ -245,7 +246,7 @@ class DraftReleaseTest(unittest.TestCase):
     def test_flat_manifest_has_exact_files_and_verifiable_hashes(self):
         output = self.root / "flat"
         hashes = release.prepare_assets(self.assets, output, "v1.2.3")
-        self.assertEqual(len(hashes), 5)
+        self.assertEqual(len(hashes), 6)
         self.assertNotIn("dist/", (output / "SHA256SUMS").read_text())
         for line in (output / "SHA256SUMS").read_text().splitlines():
             digest, name = line.split("  ")
@@ -277,11 +278,11 @@ class DraftReleaseTest(unittest.TestCase):
 
     def test_creates_draft_only_and_attaches_five_verified_files(self):
         self.run_draft()
-        self.assertEqual(len(self.attached), 5)
+        self.assertEqual(len(self.attached), 6)
         writes = [call for call in self.calls if call[0] != "api"]
         creations = [call for call in self.calls if call[:3] == ("api", "--method", "POST")]
         self.assertEqual(len(creations), 1)
-        self.assertEqual([call[1] for call in writes], ["upload"] * 5)
+        self.assertEqual([call[1] for call in writes], ["upload"] * 6)
         self.assertEqual(Path(writes[-1][3]).name, "SHA256SUMS")
 
     def test_created_draft_uses_post_response_even_if_release_list_is_stale(self):
@@ -289,7 +290,7 @@ class DraftReleaseTest(unittest.TestCase):
         self.run_draft()
         lists = [call for call in self.calls if call[:3] == ("api", "--paginate", "--slurp")]
         self.assertEqual(len(lists), 2) # Baseline checks only, never rediscovery.
-        self.assertEqual(len(self.attached), 5)
+        self.assertEqual(len(self.attached), 6)
         self.assertEqual(sum(call[:3] == ("api", "--method", "POST") for call in self.calls), 1)
 
     def test_existing_draft_retry_is_idempotent_and_keeps_notes(self):
