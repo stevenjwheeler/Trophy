@@ -21,9 +21,7 @@ RadioButton {
             ColorAnimation {
                 duration: 100
             }
-
         }
-
     }
 
     // The circle indicator
@@ -55,16 +53,13 @@ RadioButton {
                     duration: 200
                     easing.type: Easing.OutBack // Gives it a slight "pop"
                 }
-
             }
 
             Behavior on opacity {
                 NumberAnimation {
                     duration: 150
                 }
-
             }
-
         }
 
         // Hover effect glow
@@ -81,9 +76,6 @@ RadioButton {
             ColorAnimation {
                 duration: 150
             }
-
         }
-
     }
-
 }

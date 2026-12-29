@@ -58,7 +58,6 @@ T.Button {
                     opacity: 0
                     visible: false
                 }
-
             }
 
             Text {
@@ -72,13 +71,9 @@ T.Button {
                     ColorAnimation {
                         duration: 100
                     }
-
                 }
-
             }
-
         }
-
     }
 
     background: Rectangle {
@@ -131,16 +126,12 @@ T.Button {
             NumberAnimation {
                 duration: 50
             }
-
         }
 
         Behavior on color {
             ColorAnimation {
                 duration: 120
             }
-
         }
-
     }
-
 }

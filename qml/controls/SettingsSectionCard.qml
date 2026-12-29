@@ -10,7 +10,7 @@ Rectangle {
     property string description: ""
     property color descriptionColor: Theme.textSecondaryColor
     property bool expanded: false
-    signal expansionFinished()
+    signal expansionFinished
     default property alias content: body.data
     readonly property real expansionProgress: revealProgress
     property real revealProgress: expanded ? 1 : 0
@@ -52,7 +52,9 @@ Rectangle {
             border.width: parent.visualFocus ? 2 : 0
             border.color: Theme.accentColor
         }
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        HoverHandler {
+            cursorShape: Qt.PointingHandCursor
+        }
         onClicked: sectionCard.expanded = !sectionCard.expanded
     }
 

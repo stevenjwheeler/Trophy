@@ -26,8 +26,7 @@ ItemDelegate {
     property HoverPreview requestedController: null
     property bool previewAllowed: true
     readonly property string previewPath: recording ? recording.filePath : ""
-    readonly property bool previewEligible: !live && hovered && visible && previewAllowed
-        && !isSelectionModeActive && previewPath.length > 0
+    readonly property bool previewEligible: !live && hovered && visible && previewAllowed && !isSelectionModeActive && previewPath.length > 0
     readonly property bool previewArmed: currentPreview !== null
     readonly property bool previewFailed: previewController !== null && previewController.failedTarget === previewSurface
     readonly property HoverPreview currentPreview: previewController !== null && previewController.target === previewSurface ? previewController : null
@@ -35,14 +34,14 @@ ItemDelegate {
 
     function resetPreview() {
         if (requestedController && requestedController !== previewController)
-            requestedController.release(previewSurface)
-        requestedController = previewController
+            requestedController.release(previewSurface);
+        requestedController = previewController;
         if (!previewController)
-            return
+            return;
         if (previewEligible)
-            previewController.request(previewSurface, root.library.localFileUrl(previewPath))
+            previewController.request(previewSurface, root.library.localFileUrl(previewPath));
         else
-            previewController.release(previewSurface)
+            previewController.release(previewSurface);
     }
     onPreviewControllerChanged: resetPreview()
     onPreviewEligibleChanged: resetPreview()
@@ -51,20 +50,26 @@ ItemDelegate {
 
     Component.onDestruction: {
         if (requestedController)
-            requestedController.release(previewSurface)
+            requestedController.release(previewSurface);
     }
     readonly property bool isSelected: !!(root.recording && root.hostWindow && root.hostWindow.selectedRecordings && root.hostWindow.selectedRecordings.indexOf(root.recording.filePath) !== -1)
     readonly property bool isSelectionModeActive: !!(root.hostWindow && root.hostWindow.selectedRecordings && root.hostWindow.selectedRecordings.length > 0)
     readonly property bool showSelection: !root.live && (root.hovered || root.isSelectionModeActive)
     property real selectionReveal: root.showSelection ? 1 : 0
     Behavior on selectionReveal {
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            duration: 160
+            easing.type: Easing.OutCubic
+        }
     }
     readonly property bool captureProtected: !!root.recording && !!root.recording.protectedFromCleanup
     readonly property bool showProtection: !root.live && !!root.recording && (root.hovered || root.captureProtected)
     property real protectionReveal: root.showProtection ? 1 : 0
     Behavior on protectionReveal {
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            duration: 160
+            easing.type: Easing.OutCubic
+        }
     }
     // Same identity rule as RecordingCard: the container tag wins and
     // survives renames; the filename suffix covers older files and the
@@ -99,13 +104,17 @@ ItemDelegate {
     }
 
     function formatSize(bytes) {
-        if (!bytes || bytes <= 0) return "0 B";
+        if (!bytes || bytes <= 0)
+            return "0 B";
         var kb = 1024;
         var mb = kb * 1024;
         var gb = mb * 1024;
-        if (bytes >= gb) return (bytes / gb).toFixed(1) + " GB";
-        if (bytes >= mb) return (bytes / mb).toFixed(1) + " MB";
-        if (bytes >= kb) return (bytes / kb).toFixed(0) + " KB";
+        if (bytes >= gb)
+            return (bytes / gb).toFixed(1) + " GB";
+        if (bytes >= mb)
+            return (bytes / mb).toFixed(1) + " MB";
+        if (bytes >= kb)
+            return (bytes / kb).toFixed(0) + " KB";
         return bytes + " B";
     }
 
@@ -135,8 +144,7 @@ ItemDelegate {
         Item {
             objectName: "listSelectionSlot"
             Layout.preferredWidth: (18 + Theme.spacingNormal) * Math.max(root.selectionReveal, root.protectionReveal)
-            Layout.preferredHeight: 18 * (root.selectionReveal + root.protectionReveal)
-                + Theme.spacingSmall * Math.min(root.selectionReveal, root.protectionReveal)
+            Layout.preferredHeight: 18 * (root.selectionReveal + root.protectionReveal) + Theme.spacingSmall * Math.min(root.selectionReveal, root.protectionReveal)
             Layout.alignment: Qt.AlignVCenter
 
             Rectangle {
@@ -178,7 +186,7 @@ ItemDelegate {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: (mouse) => {
+                    onClicked: mouse => {
                         if (root.recording) {
                             if (mouse.modifiers & Qt.ShiftModifier) {
                                 root.hostWindow.shiftSelectRange(root.cardIndex);
@@ -204,12 +212,16 @@ ItemDelegate {
                 opacity: root.protectionReveal
                 enabled: root.showProtection
                 icon.source: "qrc:/icons/lock.svg"
-                icon.width: 14; icon.height: 14
+                icon.width: 14
+                icon.height: 14
                 icon.color: root.captureProtected ? "white" : Theme.textSecondaryColor
                 Accessible.name: qsTr("Protect from auto-cleanup")
                 ToolTip.text: root.captureProtected ? qsTr("Protected from auto-cleanup — click to unprotect") : qsTr("Protect from auto-cleanup (manual deletion still allowed)")
                 ToolTip.visible: hovered
-                onClicked: { if (root.recording) root.hostWindow.toggleCaptureProtection(root.recording.filePath) }
+                onClicked: {
+                    if (root.recording)
+                        root.hostWindow.toggleCaptureProtection(root.recording.filePath);
+                }
                 background: Rectangle {
                     radius: 9
                     color: root.captureProtected ? Theme.primaryColor : "transparent"
@@ -280,11 +292,18 @@ ItemDelegate {
                 SequentialAnimation on opacity {
                     running: root.live && root.visible
                     loops: Animation.Infinite
-                    NumberAnimation { to: 0.3; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+                    NumberAnimation {
+                        to: 0.3
+                        duration: 700
+                        easing.type: Easing.InOutSine
+                    }
+                    NumberAnimation {
+                        to: 1
+                        duration: 700
+                        easing.type: Easing.InOutSine
+                    }
                 }
             }
-
         }
 
         // Stable three-line hierarchy: title, type + duration + size, date.
@@ -312,9 +331,7 @@ ItemDelegate {
                 Label {
                     objectName: "listType"
                     text: root.live ? qsTr("● REC") : (root.isClip ? qsTr("Clip") : qsTr("Recording"))
-                    color: root.isSelected
-                        ? (root.isClip ? Theme.selectedClipTextColor : Theme.selectedRecordingTypeTextColor)
-                        : (root.isClip ? Theme.highlightedTextColor : Theme.recordingTypeTextColor)
+                    color: root.isSelected ? (root.isClip ? Theme.selectedClipTextColor : Theme.selectedRecordingTypeTextColor) : (root.isClip ? Theme.highlightedTextColor : Theme.recordingTypeTextColor)
                     font.pixelSize: Theme.fontSizeTiny
                     font.weight: Font.Medium
                 }
@@ -344,7 +361,11 @@ ItemDelegate {
             // so titles and metadata never jump when the pointer enters.
             opacity: !root.live && root.hovered && !root.isSelectionModeActive ? 1 : 0
             enabled: !root.live && root.hovered && !root.isSelectionModeActive
-            Behavior on opacity { NumberAnimation { duration: Theme.animationFast } }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.animationFast
+                }
+            }
             spacing: Theme.spacingSmall
             Layout.alignment: Qt.AlignVCenter
             Layout.rightMargin: Theme.spacingSmall
@@ -361,7 +382,10 @@ ItemDelegate {
                 ToolTip.text: qsTr("Play")
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
-                onClicked: { if (root.recording) root.hostWindow.openPlayer(root.recording.filePath) }
+                onClicked: {
+                    if (root.recording)
+                        root.hostWindow.openPlayer(root.recording.filePath);
+                }
 
                 background: Rectangle {
                     radius: 16
@@ -369,10 +393,18 @@ ItemDelegate {
                     border.color: playButton.hovered ? "#ffffffff" : "#00ffffff"
                     border.width: 1.5
                     scale: playButton.hovered ? 1.08 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 150
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 150
+                        }
+                    }
                 }
-
             }
 
             RoundButton {
@@ -388,15 +420,27 @@ ItemDelegate {
                 ToolTip.text: qsTr("Export to share")
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
-                onClicked: { if (root.recording) root.hostWindow.openShareExport(root.recording.filePath) }
+                onClicked: {
+                    if (root.recording)
+                        root.hostWindow.openShareExport(root.recording.filePath);
+                }
                 background: Rectangle {
                     radius: 16
                     color: shareButton.hovered ? "#e6353f5c" : "#b31a2238"
                     border.color: shareButton.hovered ? "#b3ffffff" : "#59ffffff"
                     border.width: 1.5
                     scale: shareButton.hovered ? 1.08 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 150
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 150
+                        }
+                    }
                 }
             }
 
@@ -412,7 +456,10 @@ ItemDelegate {
                 ToolTip.text: qsTr("Rename")
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
-                onClicked: { if (root.recording) root.hostWindow.requestRename(root.recording.filePath, root.recording.gameName) }
+                onClicked: {
+                    if (root.recording)
+                        root.hostWindow.requestRename(root.recording.filePath, root.recording.gameName);
+                }
 
                 background: Rectangle {
                     radius: 16
@@ -420,10 +467,18 @@ ItemDelegate {
                     border.color: renameButton.hovered ? "#b3ffffff" : "#59ffffff"
                     border.width: 1.5
                     scale: renameButton.hovered ? 1.08 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 150
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 150
+                        }
+                    }
                 }
-
             }
 
             RoundButton {
@@ -438,7 +493,10 @@ ItemDelegate {
                 ToolTip.text: qsTr("Delete")
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
-                onClicked: { if (root.recording) root.hostWindow.confirmDelete(root.recording.filePath, root.recording.fileName) }
+                onClicked: {
+                    if (root.recording)
+                        root.hostWindow.confirmDelete(root.recording.filePath, root.recording.fileName);
+                }
 
                 background: Rectangle {
                     radius: 16
@@ -446,14 +504,20 @@ ItemDelegate {
                     border.color: deleteButton.hovered ? "#ffffffff" : "#59ffffff"
                     border.width: 1.5
                     scale: deleteButton.hovered ? 1.08 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 150
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 150
+                        }
+                    }
                 }
-
             }
-
         }
-
     }
 
     // Same border overlay + selected tint + scale as the grid card.
@@ -465,5 +529,4 @@ ItemDelegate {
         border.width: root.isSelected ? 2 : (root.hovered ? 2 : 1)
         z: 10
     }
-
 }

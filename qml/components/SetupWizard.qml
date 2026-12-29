@@ -18,54 +18,56 @@ Rectangle {
     property var preferences: typeof settingsManager !== "undefined" ? settingsManager : null // qmllint disable unqualified
     property var libraryDetector: typeof gameDetector !== "undefined" ? gameDetector : null // qmllint disable unqualified
     readonly property bool librariesScanning: libraryDetector ? libraryDetector.librariesScanning : false
-    readonly property bool initialLibraryScan: librariesScanning
-        && libraryDetector && !libraryDetector.gameLibrariesReady
+    readonly property bool initialLibraryScan: librariesScanning && libraryDetector && !libraryDetector.gameLibrariesReady
     property var detectedLaunchers: []
     property int libraryGameCount: 0
     function updateLibrarySummary() {
         // The same installation may be listed by more than one launcher.
-        var installations = new Set()
-        var launchers = []
+        var installations = new Set();
+        var launchers = [];
         for (var library of (libraryDetector ? libraryDetector.gameLibraries : [])) {
             if (!library.detected)
-                continue
-            launchers.push({id: library.id, name: library.name})
+                continue;
+            launchers.push({
+                id: library.id,
+                name: library.name
+            });
             for (var game of (library.games || []))
-                installations.add(JSON.stringify(game.installation && game.installation.length
-                    ? game.installation : [game.name, game.directory]))
+                installations.add(JSON.stringify(game.installation && game.installation.length ? game.installation : [game.name, game.directory]));
         }
         if (libraryGameCount !== installations.size)
-            libraryGameCount = installations.size
+            libraryGameCount = installations.size;
         // Preserve icon objects/hover state when only scan status or unrelated
         // location metadata changes. Replace presentation only when it differs.
         if (JSON.stringify(detectedLaunchers) !== JSON.stringify(launchers))
-            detectedLaunchers = launchers
+            detectedLaunchers = launchers;
     }
     onLibraryDetectorChanged: updateLibrarySummary()
     Component.onCompleted: updateLibrarySummary()
     Connections {
         target: root.libraryDetector
-        function onGameLibrariesChanged() { root.updateLibrarySummary() }
+        function onGameLibrariesChanged() {
+            root.updateLibrarySummary();
+        }
     }
 
     anchors.fill: parent
     color: Theme.withOpacity(Theme.backgroundColor, 0.95)
-    z: 1000 
+    z: 1000
 
     property int currentStep: 0
     readonly property int totalSteps: 7 // Welcome, Storage, Audio, Libraries, Hardware, Shortcuts, Finish
 
     // Resume unfinished setup; completing the wizard resets the saved step.
-    onCurrentStepChanged: if (settingsManager) settingsManager.wizardStep = currentStep
+    onCurrentStepChanged: if (settingsManager)
+        settingsManager.wizardStep = currentStep
 
     onVisibleChanged: {
         if (visible) {
-            currentStep = (settingsManager && settingsManager.wizardStep > 0 &&
-                           settingsManager.wizardStep < totalSteps)
-                          ? settingsManager.wizardStep : 0
-            wizardCard.opacity = 0
-            wizardCard.scale = 0.96
-            wizardCardAnimation.start()
+            currentStep = (settingsManager && settingsManager.wizardStep > 0 && settingsManager.wizardStep < totalSteps) ? settingsManager.wizardStep : 0;
+            wizardCard.opacity = 0;
+            wizardCard.scale = 0.96;
+            wizardCardAnimation.start();
         }
     }
 
@@ -149,7 +151,9 @@ Rectangle {
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
+                    Item {
+                        Layout.fillWidth: true
+                    }
 
                     Row {
                         spacing: Theme.spacingSmall
@@ -160,7 +164,11 @@ Rectangle {
                                 height: 8
                                 radius: 4
                                 color: index <= root.currentStep ? Theme.primaryColor : Theme.withOpacity(Theme.textColor, 0.1)
-                                Behavior on color { ColorAnimation { duration: Theme.animationNormal } }
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: Theme.animationNormal
+                                    }
+                                }
                             }
                         }
                     }
@@ -197,7 +205,9 @@ Rectangle {
                             width: step1Scroll.availableWidth
                             height: Math.max(implicitHeight, step1Scroll.availableHeight)
                             spacing: Theme.spacingMedium
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                             Image {
                                 source: "qrc:/icons/trophy.svg"
                                 Layout.alignment: Qt.AlignHCenter
@@ -223,7 +233,9 @@ Rectangle {
                                 color: Theme.textSecondaryColor
                                 lineHeight: 1.4
                             }
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                         }
                     }
 
@@ -237,12 +249,25 @@ Rectangle {
                             width: step2Scroll.availableWidth
                             height: Math.max(implicitHeight, step2Scroll.availableHeight)
                             spacing: Theme.spacingMedium
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                             ColumnLayout {
                                 Layout.alignment: Qt.AlignHCenter
                                 spacing: 2
-                                Label { text: qsTr("Storage Settings"); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; color: Theme.textColor }
-                                Label { text: qsTr("Configure where and how your clips are saved."); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                Label {
+                                    text: qsTr("Storage Settings")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeLarge
+                                    font.weight: Font.Bold
+                                    color: Theme.textColor
+                                }
+                                Label {
+                                    text: qsTr("Configure where and how your clips are saved.")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    color: Theme.textSecondaryColor
+                                }
                             }
                             Rectangle {
                                 Layout.alignment: Qt.AlignHCenter
@@ -253,21 +278,42 @@ Rectangle {
                                 border.color: Theme.borderColor
                                 ColumnLayout {
                                     id: settingsCol
-                                    anchors.left: parent.left; anchors.right: parent.right; anchors.margins: Theme.spacingMedium; anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: Theme.spacingMedium
+                                    anchors.verticalCenter: parent.verticalCenter
                                     spacing: Theme.spacingMedium
-                                    Label { text: qsTr("Recordings Folder"); font.weight: Font.Bold; color: Theme.textColor }
+                                    Label {
+                                        text: qsTr("Recordings Folder")
+                                        font.weight: Font.Bold
+                                        color: Theme.textColor
+                                    }
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        TrophyTextField { id: pathField; Layout.fillWidth: true; text: settingsManager ? settingsManager.recordingsPath : ""; readOnly: true }
-                                        TrophyButton { text: qsTr("Browse"); onClicked: folderDialog.open() }
+                                        TrophyTextField {
+                                            id: pathField
+                                            Layout.fillWidth: true
+                                            text: settingsManager ? settingsManager.recordingsPath : ""
+                                            readOnly: true
+                                        }
+                                        TrophyButton {
+                                            text: qsTr("Browse")
+                                            onClicked: folderDialog.open()
+                                        }
                                     }
-                                    Label { text: qsTr("Storage Limit"); font.weight: Font.Bold; color: Theme.textColor }
+                                    Label {
+                                        text: qsTr("Storage Limit")
+                                        font.weight: Font.Bold
+                                        color: Theme.textColor
+                                    }
                                     RowLayout {
                                         Layout.fillWidth: true
                                         TrophySlider {
                                             id: mainStorageSlider
                                             Layout.fillWidth: true
-                                            from: 0; to: storageManager && storageManager.driveCapacityBytes > 0 ? storageManager.driveCapacityBytes / (1024 * 1024 * 1024) : 500; stepSize: 1
+                                            from: 0
+                                            to: storageManager && storageManager.driveCapacityBytes > 0 ? storageManager.driveCapacityBytes / (1024 * 1024 * 1024) : 500
+                                            stepSize: 1
                                             snapMode: Slider.SnapAlways
                                             value: settingsManager ? (settingsManager.maxStorageSize / (1024 * 1024 * 1024)) : 50
                                             onMoved: {
@@ -279,22 +325,41 @@ Rectangle {
                                                     settingsManager.maxStorageSize = Math.round(value) * 1024 * 1024 * 1024;
                                             }
                                         }
-                                        Label { text: mainStorageSlider.value === 0 ? qsTr("No Limit") : Math.round(mainStorageSlider.value) + " GB"; color: Theme.textColor; font.weight: Font.Medium; Layout.preferredWidth: 70 }
+                                        Label {
+                                            text: mainStorageSlider.value === 0 ? qsTr("No Limit") : Math.round(mainStorageSlider.value) + " GB"
+                                            color: Theme.textColor
+                                            font.weight: Font.Medium
+                                            Layout.preferredWidth: 70
+                                        }
                                     }
                                     RowLayout {
                                         spacing: Theme.spacingMedium
                                         enabled: mainStorageSlider.value > 0
                                         opacity: enabled ? 1.0 : 0.5
-                                        TrophySwitch { checked: settingsManager ? settingsManager.autoDeleteOldest : true; onToggled: if (settingsManager) settingsManager.autoDeleteOldest = checked }
+                                        TrophySwitch {
+                                            checked: settingsManager ? settingsManager.autoDeleteOldest : true
+                                            onToggled: if (settingsManager)
+                                                settingsManager.autoDeleteOldest = checked
+                                        }
                                         ColumnLayout {
                                             spacing: 0
-                                            Label { text: qsTr("Auto-Cleanup"); font.weight: Font.Bold; color: Theme.textColor }
-                                            Label { text: qsTr("Delete oldest clips when space is low."); font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                            Label {
+                                                text: qsTr("Auto-Cleanup")
+                                                font.weight: Font.Bold
+                                                color: Theme.textColor
+                                            }
+                                            Label {
+                                                text: qsTr("Delete oldest clips when space is low.")
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                color: Theme.textSecondaryColor
+                                            }
                                         }
                                     }
                                 }
                             }
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                         }
                     }
 
@@ -308,12 +373,25 @@ Rectangle {
                             width: step3Scroll.availableWidth
                             height: Math.max(implicitHeight, step3Scroll.availableHeight)
                             spacing: Theme.spacingMedium
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                             ColumnLayout {
                                 Layout.alignment: Qt.AlignHCenter
                                 spacing: 2
-                                Label { text: qsTr("Audio Configuration"); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; color: Theme.textColor }
-                                Label { text: qsTr("Select your primary audio sources."); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                Label {
+                                    text: qsTr("Audio Configuration")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeLarge
+                                    font.weight: Font.Bold
+                                    color: Theme.textColor
+                                }
+                                Label {
+                                    text: qsTr("Select your primary audio sources.")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    color: Theme.textSecondaryColor
+                                }
                             }
                             Rectangle {
                                 Layout.alignment: Qt.AlignHCenter
@@ -324,57 +402,122 @@ Rectangle {
                                 border.color: Theme.borderColor
                                 ColumnLayout {
                                     id: audioCol
-                                    anchors.left: parent.left; anchors.right: parent.right; anchors.margins: Theme.spacingMedium; anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: Theme.spacingMedium
+                                    anchors.verticalCenter: parent.verticalCenter
                                     spacing: Theme.spacingSmall
-                                    Label { text: qsTr("Microphone"); font.weight: Font.Bold; color: Theme.textColor }
+                                    Label {
+                                        text: qsTr("Microphone")
+                                        font.weight: Font.Bold
+                                        color: Theme.textColor
+                                    }
                                     TrophyComboBox {
-                                        id: micBox; Layout.fillWidth: true
+                                        id: micBox
+                                        Layout.fillWidth: true
                                         property var devices: audioDeviceEnumerator ? audioDeviceEnumerator.inputDevices : []
-                                        model: { let names = ["Default Input"]; for (let d of devices) { if (d.id !== "default") names.push(d.name); } return names; }
+                                        model: {
+                                            let names = ["Default Input"];
+                                            for (let d of devices) {
+                                                if (d.id !== "default")
+                                                    names.push(d.name);
+                                            }
+                                            return names;
+                                        }
                                         Binding {
                                             target: micBox
                                             property: "currentIndex"
-                                            value: (function() {
-                                                if (!settingsManager || !audioDeviceEnumerator) return 0;
-                                                let devs = audioDeviceEnumerator.inputDevices;
-                                                let saved = settingsManager.microphoneDevice;
-                                                for (let i = 0; i < devs.length; i++) { if (devs[i].id === saved) return i; }
-                                                return 0;
-                                            })()
+                                            value: (function () {
+                                                    if (!settingsManager || !audioDeviceEnumerator)
+                                                        return 0;
+                                                    let devs = audioDeviceEnumerator.inputDevices;
+                                                    let saved = settingsManager.microphoneDevice;
+                                                    for (let i = 0; i < devs.length; i++) {
+                                                        if (devs[i].id === saved)
+                                                            return i;
+                                                    }
+                                                    return 0;
+                                                })()
                                         }
-                                        onActivated: if (root.preferences && currentIndex < devices.length) root.preferences.microphoneDevice = devices[currentIndex].id
+                                        onActivated: if (root.preferences && currentIndex < devices.length)
+                                            root.preferences.microphoneDevice = devices[currentIndex].id
                                     }
-                                    Label { text: qsTr("Audio Capture Mode"); font.weight: Font.Bold; color: Theme.textColor }
+                                    Label {
+                                        text: qsTr("Audio Capture Mode")
+                                        font.weight: Font.Bold
+                                        color: Theme.textColor
+                                    }
                                     RowLayout {
                                         spacing: Theme.spacingLarge
-                                        TrophyRadioButton { text: qsTr("Game + Voice"); checked: settingsManager ? settingsManager.audioMode === "game" : true; enabled: !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: if (settingsManager) settingsManager.audioMode = "game" }
-                                        TrophyRadioButton { text: qsTr("Entire Desktop"); checked: settingsManager ? settingsManager.audioMode === "desktop" : false; enabled: !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: if (settingsManager) settingsManager.audioMode = "desktop" }
+                                        TrophyRadioButton {
+                                            text: qsTr("Game + Voice")
+                                            checked: settingsManager ? settingsManager.audioMode === "game" : true
+                                            enabled: !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: if (settingsManager)
+                                                settingsManager.audioMode = "game"
+                                        }
+                                        TrophyRadioButton {
+                                            text: qsTr("Entire Desktop")
+                                            checked: settingsManager ? settingsManager.audioMode === "desktop" : false
+                                            enabled: !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: if (settingsManager)
+                                                settingsManager.audioMode = "desktop"
+                                        }
                                     }
-                                    Label { text: qsTr("Recording Tracks"); font.weight: Font.Bold; color: Theme.textColor; visible: settingsManager && settingsManager.audioMode === "game" }
+                                    Label {
+                                        text: qsTr("Recording Tracks")
+                                        font.weight: Font.Bold
+                                        color: Theme.textColor
+                                        visible: settingsManager && settingsManager.audioMode === "game"
+                                    }
                                     RowLayout {
                                         visible: settingsManager && settingsManager.audioMode === "game"
                                         spacing: Theme.spacingLarge
-                                        TrophyRadioButton { text: qsTr("Single (Mixed)"); checked: settingsManager ? !settingsManager.separateAudioTracks : true; enabled: !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: if (settingsManager) settingsManager.separateAudioTracks = false }
-                                        TrophyRadioButton { text: qsTr("Separate (Multi)"); checked: settingsManager ? settingsManager.separateAudioTracks : false; enabled: !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: if (settingsManager) settingsManager.separateAudioTracks = true }
+                                        TrophyRadioButton {
+                                            text: qsTr("Single (Mixed)")
+                                            checked: settingsManager ? !settingsManager.separateAudioTracks : true
+                                            enabled: !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: if (settingsManager)
+                                                settingsManager.separateAudioTracks = false
+                                        }
+                                        TrophyRadioButton {
+                                            text: qsTr("Separate (Multi)")
+                                            checked: settingsManager ? settingsManager.separateAudioTracks : false
+                                            enabled: !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: if (settingsManager)
+                                                settingsManager.separateAudioTracks = true
+                                        }
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         visible: settingsManager && settingsManager.audioMode === "game"
                                         spacing: Theme.spacingSmall
-                                        Label { text: qsTr("Voice Chat Application"); font.weight: Font.Bold; color: Theme.textColor }
+                                        Label {
+                                            text: qsTr("Voice Chat Application")
+                                            font.weight: Font.Bold
+                                            color: Theme.textColor
+                                        }
                                         VoiceAppComboBox {
-                                            id: voiceAppBox; Layout.fillWidth: true
+                                            id: voiceAppBox
+                                            Layout.fillWidth: true
                                             objectName: "wizardVoiceAppPicker"
                                             apps: audioDeviceEnumerator ? audioDeviceEnumerator.audioApps : []
                                             savedApp: settingsManager ? settingsManager.voiceChatApp : ""
-                                            onAppSelected: function(binary) {
-                                                if (settingsManager) settingsManager.voiceChatApp = binary;
+                                            onAppSelected: function (binary) {
+                                                if (settingsManager)
+                                                    settingsManager.voiceChatApp = binary;
                                             }
                                         }
                                     }
                                 }
                             }
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                         }
                     }
 
@@ -388,7 +531,9 @@ Rectangle {
                             width: librariesScroll.availableWidth
                             height: Math.max(implicitHeight, librariesScroll.availableHeight)
                             spacing: Theme.spacingMedium
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                             Label {
                                 text: qsTr("Game Libraries")
                                 Layout.alignment: Qt.AlignHCenter
@@ -403,16 +548,13 @@ Rectangle {
                                 font.pixelSize: 80
                                 font.weight: Font.ExtraBold
                                 color: Theme.accentColor
-                                Accessible.name: root.initialLibraryScan ? qsTr("Scanning game libraries")
-                                    : qsTr("%n games found", "", root.libraryGameCount)
+                                Accessible.name: root.initialLibraryScan ? qsTr("Scanning game libraries") : qsTr("%n games found", "", root.libraryGameCount)
                             }
                             Label {
                                 objectName: "wizardLibrarySummary"
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
-                                text: root.initialLibraryScan ? qsTr("Scanning local game libraries…")
-                                    : root.libraryGameCount > 0 ? qsTr("Games found in your launcher libraries")
-                                    : qsTr("No supported launcher games found. You can still add games manually.")
+                                text: root.initialLibraryScan ? qsTr("Scanning local game libraries…") : root.libraryGameCount > 0 ? qsTr("Games found in your launcher libraries") : qsTr("No supported launcher games found. You can still add games manually.")
                                 wrapMode: Text.WordWrap
                                 color: Theme.textSecondaryColor
                             }
@@ -430,12 +572,12 @@ Rectangle {
                                         Layout.preferredHeight: 40
                                         sourceSize: Qt.size(80, 80)
                                         fillMode: Image.PreserveAspectFit
-                                        source: modelData.id === "steam" ? "qrc:/icons/default-apps/steam.svg"
-                                            : "qrc:/icons/launchers/" + modelData.id
-                                                + (modelData.id === "legendary" ? ".ico" : ".svg")
+                                        source: modelData.id === "steam" ? "qrc:/icons/default-apps/steam.svg" : "qrc:/icons/launchers/" + modelData.id + (modelData.id === "legendary" ? ".ico" : ".svg")
                                         Accessible.role: Accessible.Graphic
                                         Accessible.name: modelData.name
-                                        HoverHandler { id: launcherHover }
+                                        HoverHandler {
+                                            id: launcherHover
+                                        }
                                         ToolTip.visible: launcherHover.hovered
                                         ToolTip.text: modelData.name
                                     }
@@ -459,7 +601,9 @@ Rectangle {
                                 wrapMode: Text.WordWrap
                                 color: Theme.textSecondaryColor
                             }
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                         }
                     }
 
@@ -472,27 +616,42 @@ Rectangle {
                         // Preferred hardware family for explicit codec picks.
                         property string hwFamily: hardwareInfo ? (hardwareInfo.nvencAvailable ? "nvenc" : (hardwareInfo.vaapiAvailable ? "vaapi" : "")) : ""
                         function currentCodec() {
-                            if (!settingsManager || settingsManager.encoder === "auto") return "auto";
+                            if (!settingsManager || settingsManager.encoder === "auto")
+                                return "auto";
                             var e = settingsManager.encoder;
-                            if (e.indexOf("av1") !== -1) return "av1";
-                            if (e.indexOf("hevc") !== -1) return "hevc";
+                            if (e.indexOf("av1") !== -1)
+                                return "av1";
+                            if (e.indexOf("hevc") !== -1)
+                                return "hevc";
                             return "h264";
                         }
                         function codecAvailable(c) {
-                            if (c === "h264" || c === "auto") return true;
-                            if (!app || !hardwareInfo) return false;
+                            if (c === "h264" || c === "auto")
+                                return true;
+                            if (!app || !hardwareInfo)
+                                return false;
                             var fams = [];
-                            if (hardwareInfo.nvencAvailable) fams.push("nvenc");
-                            if (hardwareInfo.vaapiAvailable) fams.push("vaapi");
+                            if (hardwareInfo.nvencAvailable)
+                                fams.push("nvenc");
+                            if (hardwareInfo.vaapiAvailable)
+                                fams.push("vaapi");
                             for (var i = 0; i < fams.length; i++) {
-                                if (app.isEncoderAvailable(fams[i] + "_" + c)) return true;
+                                if (app.isEncoderAvailable(fams[i] + "_" + c))
+                                    return true;
                             }
                             return false;
                         }
                         function setCodec(c) {
-                            if (!settingsManager) return;
-                            if (c === "auto") { settingsManager.encoder = "auto"; return; }
-                            if (stepHwScroll.hwFamily === "") { settingsManager.encoder = "x264"; return; }
+                            if (!settingsManager)
+                                return;
+                            if (c === "auto") {
+                                settingsManager.encoder = "auto";
+                                return;
+                            }
+                            if (stepHwScroll.hwFamily === "") {
+                                settingsManager.encoder = "x264";
+                                return;
+                            }
                             var candidate = stepHwScroll.hwFamily + "_" + c;
                             settingsManager.encoder = (app && !app.isEncoderAvailable(candidate)) ? "auto" : candidate;
                         }
@@ -500,12 +659,25 @@ Rectangle {
                             width: stepHwScroll.availableWidth
                             height: Math.max(implicitHeight, stepHwScroll.availableHeight)
                             spacing: Theme.spacingMedium
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                             ColumnLayout {
                                 Layout.alignment: Qt.AlignHCenter
                                 spacing: 2
-                                Label { text: qsTr("Your Hardware"); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; color: Theme.textColor }
-                                Label { text: qsTr("What Trophy found, and what it means for recording performance."); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                Label {
+                                    text: qsTr("Your Hardware")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeLarge
+                                    font.weight: Font.Bold
+                                    color: Theme.textColor
+                                }
+                                Label {
+                                    text: qsTr("What Trophy found, and what it means for recording performance.")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    color: Theme.textSecondaryColor
+                                }
                             }
                             // GPU hero card
                             Rectangle {
@@ -527,10 +699,14 @@ Rectangle {
                                         Layout.preferredHeight: 56
                                         sourceSize: Qt.size(56, 56)
                                         source: {
-                                            if (!hardwareInfo) return "qrc:/icons/gpu.svg";
-                                            if (hardwareInfo.hasNvidiaGpu) return "qrc:/icons/gpu-nvidia.svg";
-                                            if (hardwareInfo.hasAmdGpu) return "qrc:/icons/gpu-amd.svg";
-                                            if (hardwareInfo.hasIntelGpu) return "qrc:/icons/gpu-intel.svg";
+                                            if (!hardwareInfo)
+                                                return "qrc:/icons/gpu.svg";
+                                            if (hardwareInfo.hasNvidiaGpu)
+                                                return "qrc:/icons/gpu-nvidia.svg";
+                                            if (hardwareInfo.hasAmdGpu)
+                                                return "qrc:/icons/gpu-amd.svg";
+                                            if (hardwareInfo.hasIntelGpu)
+                                                return "qrc:/icons/gpu-intel.svg";
                                             return "qrc:/icons/gpu.svg";
                                         }
                                     }
@@ -547,7 +723,8 @@ Rectangle {
                                         }
                                         Label {
                                             text: {
-                                                if (!hardwareInfo || hardwareInfo.gpuDescriptions.length === 0) return qsTr("Software encoding will be used");
+                                                if (!hardwareInfo || hardwareInfo.gpuDescriptions.length === 0)
+                                                    return qsTr("Software encoding will be used");
                                                 var vendor = hardwareInfo.hasNvidiaGpu ? "NVIDIA" : (hardwareInfo.hasAmdGpu ? "AMD" : (hardwareInfo.hasIntelGpu ? "Intel" : ""));
                                                 var extra = hardwareInfo.gpuDescriptions.length > 1 ? (" · +" + (hardwareInfo.gpuDescriptions.length - 1)) : "";
                                                 return (vendor !== "" ? vendor + " graphics" : qsTr("Graphics")) + extra;
@@ -579,10 +756,23 @@ Rectangle {
                                     spacing: 2
                                     RowLayout {
                                         spacing: Theme.spacingSmall
-                                        TrophyIcon { source: "qrc:/icons/check.svg"; color: Theme.successColor }
-                                        Label { text: qsTr("NVENC"); font.weight: Font.Bold; color: Theme.textColor }
+                                        TrophyIcon {
+                                            source: "qrc:/icons/check.svg"
+                                            color: Theme.successColor
+                                        }
+                                        Label {
+                                            text: qsTr("NVENC")
+                                            font.weight: Font.Bold
+                                            color: Theme.textColor
+                                        }
                                     }
-                                    Label { text: qsTr("NVIDIA dedicated chip — barely touches game FPS."); font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                    Label {
+                                        text: qsTr("NVIDIA dedicated chip — barely touches game FPS.")
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: Theme.textSecondaryColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
                             Rectangle {
@@ -602,10 +792,23 @@ Rectangle {
                                     spacing: 2
                                     RowLayout {
                                         spacing: Theme.spacingSmall
-                                        TrophyIcon { source: "qrc:/icons/check.svg"; color: Theme.successColor }
-                                        Label { text: qsTr("VA-API"); font.weight: Font.Bold; color: Theme.textColor }
+                                        TrophyIcon {
+                                            source: "qrc:/icons/check.svg"
+                                            color: Theme.successColor
+                                        }
+                                        Label {
+                                            text: qsTr("VA-API")
+                                            font.weight: Font.Bold
+                                            color: Theme.textColor
+                                        }
                                     }
-                                    Label { text: qsTr("AMD/Intel media engine — small FPS cost."); font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                    Label {
+                                        text: qsTr("AMD/Intel media engine — small FPS cost.")
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: Theme.textSecondaryColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
                             Rectangle {
@@ -623,8 +826,18 @@ Rectangle {
                                     anchors.margins: Theme.spacingMedium
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
-                                    Label { text: qsTr("Software encoding (x264)"); font.weight: Font.Bold; color: Theme.textColor }
-                                    Label { text: qsTr("No hardware encoder found — works everywhere, but costs CPU and FPS."); font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                    Label {
+                                        text: qsTr("Software encoding (x264)")
+                                        font.weight: Font.Bold
+                                        color: Theme.textColor
+                                    }
+                                    Label {
+                                        text: qsTr("No hardware encoder found — works everywhere, but costs CPU and FPS.")
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: Theme.textSecondaryColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
                             // Your choice: codec + zero-copy (neutral card)
@@ -645,7 +858,12 @@ Rectangle {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: Theme.spacingMedium
-                                        Label { text: qsTr("Codec"); font.weight: Font.Bold; color: Theme.textColor; Layout.fillWidth: true }
+                                        Label {
+                                            text: qsTr("Codec")
+                                            font.weight: Font.Bold
+                                            color: Theme.textColor
+                                            Layout.fillWidth: true
+                                        }
                                         Label {
                                             text: settingsManager ? (settingsManager.encoder === "auto" ? qsTr("Auto — %1").arg(hardwareInfo ? hardwareInfo.recommendedEncoderDisplayName : "x264") : settingsManager.encoderDisplayName) : ""
                                             font.pixelSize: Theme.fontSizeSmall
@@ -657,18 +875,39 @@ Rectangle {
                                         columns: 2
                                         columnSpacing: Theme.spacingMedium
                                         rowSpacing: Theme.spacingSmall
-                                        TrophyRadioButton { text: qsTr("Automatic (recommended)"); checked: stepHwScroll.currentCodec() === "auto"; enabled: !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: stepHwScroll.setCodec("auto") }
-                                        TrophyRadioButton { text: qsTr("H.264 — widest support"); checked: stepHwScroll.currentCodec() === "h264"; enabled: !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: stepHwScroll.setCodec("h264") }
-                                        TrophyRadioButton { text: qsTr("HEVC — smaller files"); checked: stepHwScroll.currentCodec() === "hevc"; enabled: stepHwScroll.codecAvailable("hevc") && !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: stepHwScroll.setCodec("hevc") }
-                                        TrophyRadioButton { text: qsTr("AV1 — best quality"); checked: stepHwScroll.currentCodec() === "av1"; enabled: stepHwScroll.codecAvailable("av1") && !(recordingManager && recordingManager.isRecording); opacity: enabled ? 1.0 : 0.5; onClicked: stepHwScroll.setCodec("av1") }
+                                        TrophyRadioButton {
+                                            text: qsTr("Automatic (recommended)")
+                                            checked: stepHwScroll.currentCodec() === "auto"
+                                            enabled: !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: stepHwScroll.setCodec("auto")
+                                        }
+                                        TrophyRadioButton {
+                                            text: qsTr("H.264 — widest support")
+                                            checked: stepHwScroll.currentCodec() === "h264"
+                                            enabled: !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: stepHwScroll.setCodec("h264")
+                                        }
+                                        TrophyRadioButton {
+                                            text: qsTr("HEVC — smaller files")
+                                            checked: stepHwScroll.currentCodec() === "hevc"
+                                            enabled: stepHwScroll.codecAvailable("hevc") && !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: stepHwScroll.setCodec("hevc")
+                                        }
+                                        TrophyRadioButton {
+                                            text: qsTr("AV1 — best quality")
+                                            checked: stepHwScroll.currentCodec() === "av1"
+                                            enabled: stepHwScroll.codecAvailable("av1") && !(recordingManager && recordingManager.isRecording)
+                                            opacity: enabled ? 1.0 : 0.5
+                                            onClicked: stepHwScroll.setCodec("av1")
+                                        }
                                     }
                                     RowLayout {
                                         id: dmaBufRow
                                         objectName: "wizardDmaBufOption"
-                                        readonly property bool softwareEncoder: settingsManager &&
-                                            (settingsManager.encoder === "x264" ||
-                                             (settingsManager.encoder === "auto" && hardwareInfo &&
-                                              hardwareInfo.recommendedEncoderName === "x264"))
+                                        readonly property bool softwareEncoder: settingsManager && (settingsManager.encoder === "x264" || (settingsManager.encoder === "auto" && hardwareInfo && hardwareInfo.recommendedEncoderName === "x264"))
                                         Layout.fillWidth: true
                                         spacing: Theme.spacingMedium
                                         enabled: !softwareEncoder && (hardwareInfo ? hardwareInfo.dmaBufAvailable : false) && !(recordingManager && recordingManager.isRecording)
@@ -676,18 +915,29 @@ Rectangle {
                                         TrophySwitch {
                                             objectName: "wizardDmaBufSwitch"
                                             checked: settingsManager ? settingsManager.useDmaBuf : true
-                                            onToggled: if (settingsManager) settingsManager.useDmaBuf = checked
+                                            onToggled: if (settingsManager)
+                                                settingsManager.useDmaBuf = checked
                                         }
                                         ColumnLayout {
                                             Layout.fillWidth: true
                                             spacing: 0
-                                            Label { text: qsTr("Zero-copy capture"); font.weight: Font.Bold; color: Theme.textColor }
-                                            Label { text: dmaBufRow.softwareEncoder ? qsTr("Software encoding uses shared memory capture.") : (hardwareInfo && hardwareInfo.dmaBufAvailable) ? qsTr("Frames go straight to the encoder.") : qsTr("Not available on this system."); font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                            Label {
+                                                text: qsTr("Zero-copy capture")
+                                                font.weight: Font.Bold
+                                                color: Theme.textColor
+                                            }
+                                            Label {
+                                                text: dmaBufRow.softwareEncoder ? qsTr("Software encoding uses shared memory capture.") : (hardwareInfo && hardwareInfo.dmaBufAvailable) ? qsTr("Frames go straight to the encoder.") : qsTr("Not available on this system.")
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                color: Theme.textSecondaryColor
+                                            }
                                         }
                                     }
                                 }
                             }
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                         }
                     }
 
@@ -708,12 +958,25 @@ Rectangle {
                             width: stepKeysScroll.availableWidth
                             height: Math.max(implicitHeight, stepKeysScroll.availableHeight)
                             spacing: Theme.spacingMedium
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                             ColumnLayout {
                                 Layout.alignment: Qt.AlignHCenter
                                 spacing: 2
-                                Label { text: qsTr("Keyboard Shortcuts"); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; color: Theme.textColor }
-                                Label { text: qsTr("Two keys: record, and clip / bookmark."); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                Label {
+                                    text: qsTr("Keyboard Shortcuts")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeLarge
+                                    font.weight: Font.Bold
+                                    color: Theme.textColor
+                                }
+                                Label {
+                                    text: qsTr("Two keys: record, and clip / bookmark.")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    color: Theme.textSecondaryColor
+                                }
                             }
                             // User-assigned recording key
                             Rectangle {
@@ -730,12 +993,28 @@ Rectangle {
                                     anchors.margins: Theme.spacingMedium
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: Theme.spacingMedium
-                                    Label { text: stepKeysScroll.toggleKey !== "" ? stepKeysScroll.toggleKey : qsTr("N/A"); font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; color: Theme.primaryColor; Layout.preferredWidth: 64; Layout.minimumWidth: 64; elide: Text.ElideRight }
+                                    Label {
+                                        text: stepKeysScroll.toggleKey !== "" ? stepKeysScroll.toggleKey : qsTr("N/A")
+                                        font.pixelSize: Theme.fontSizeLarge
+                                        font.weight: Font.Bold
+                                        color: Theme.primaryColor
+                                        Layout.preferredWidth: 64
+                                        Layout.minimumWidth: 64
+                                        elide: Text.ElideRight
+                                    }
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 0
-                                        Label { text: qsTr("Start / stop recording"); font.weight: Font.Bold; color: Theme.textColor }
-                                        Label { text: qsTr("Works from anywhere — even in-game."); font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                        Label {
+                                            text: qsTr("Start / stop recording")
+                                            font.weight: Font.Bold
+                                            color: Theme.textColor
+                                        }
+                                        Label {
+                                            text: qsTr("Works from anywhere — even in-game.")
+                                            font.pixelSize: Theme.fontSizeSmall
+                                            color: Theme.textSecondaryColor
+                                        }
                                     }
                                 }
                             }
@@ -754,12 +1033,28 @@ Rectangle {
                                     anchors.margins: Theme.spacingMedium
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: Theme.spacingMedium
-                                    Label { text: stepKeysScroll.clipKey !== "" ? stepKeysScroll.clipKey : qsTr("N/A"); font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Bold; color: Theme.primaryColor; Layout.preferredWidth: 64; Layout.minimumWidth: 64; elide: Text.ElideRight }
+                                    Label {
+                                        text: stepKeysScroll.clipKey !== "" ? stepKeysScroll.clipKey : qsTr("N/A")
+                                        font.pixelSize: Theme.fontSizeLarge
+                                        font.weight: Font.Bold
+                                        color: Theme.primaryColor
+                                        Layout.preferredWidth: 64
+                                        Layout.minimumWidth: 64
+                                        elide: Text.ElideRight
+                                    }
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 0
-                                        Label { text: qsTr("Save a clip / bookmark"); font.weight: Font.Bold; color: Theme.textColor }
-                                        Label { text: qsTr("DVR: save a clip. Full recording: mark this moment."); font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor }
+                                        Label {
+                                            text: qsTr("Save a clip / bookmark")
+                                            font.weight: Font.Bold
+                                            color: Theme.textColor
+                                        }
+                                        Label {
+                                            text: qsTr("DVR: save a clip. Full recording: mark this moment.")
+                                            font.pixelSize: Theme.fontSizeSmall
+                                            color: Theme.textSecondaryColor
+                                        }
                                     }
                                 }
                             }
@@ -773,18 +1068,25 @@ Rectangle {
                                 border.color: stepKeysScroll.hasKeys ? Theme.successColor : Theme.borderColor
                                 ColumnLayout {
                                     id: keysEnableCol
-                                    anchors.left: parent.left; anchors.right: parent.right; anchors.margins: Theme.spacingMedium; anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: Theme.spacingMedium
+                                    anchors.verticalCenter: parent.verticalCenter
                                     spacing: Theme.spacingSmall
                                     Label {
-                                        text: (stepKeysScroll.portalBound && globalShortcuts && !globalShortcuts.canConfigure)
-                                              ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.")
-                                              : (stepKeysScroll.hasKeys ? qsTr("Enabled — remap anytime in Settings → Keyboard Shortcuts.") : (stepKeysScroll.portalBound ? qsTr("Almost there — the system came back with no keys chosen. Pick them in the dialog.") : qsTr("Not enabled yet. Nothing will pop up until you press the button.")))
-                                        font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                        text: (stepKeysScroll.portalBound && globalShortcuts && !globalShortcuts.canConfigure) ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.") : (stepKeysScroll.hasKeys ? qsTr("Enabled — remap anytime in Settings → Keyboard Shortcuts.") : (stepKeysScroll.portalBound ? qsTr("Almost there — the system came back with no keys chosen. Pick them in the dialog.") : qsTr("Not enabled yet. Nothing will pop up until you press the button.")))
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: Theme.textSecondaryColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
                                     }
                                     Label {
                                         visible: globalShortcuts && !globalShortcuts.available
                                         text: qsTr("Your system doesn't offer portal shortcuts — bind \"trophy --toggle-record\" and \"trophy --save-clip\" in your compositor's own key settings instead.")
-                                        font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: Theme.textSecondaryColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -794,27 +1096,33 @@ Rectangle {
                                             highlighted: !stepKeysScroll.hasKeys
                                             enabled: !stepKeysScroll.portalBound || (globalShortcuts && globalShortcuts.canConfigure)
                                             onClicked: {
-                                                if (settingsManager) settingsManager.globalShortcutsEnabled = true;
-                                                if (globalShortcuts) globalShortcuts.ensureSetup();
+                                                if (settingsManager)
+                                                    settingsManager.globalShortcutsEnabled = true;
+                                                if (globalShortcuts)
+                                                    globalShortcuts.ensureSetup();
                                             }
                                         }
                                     }
                                     Label {
                                         objectName: "stepKeysError"
                                         visible: globalShortcuts && globalShortcuts.lastError.length > 0
-                                        text: (globalShortcuts && globalShortcuts.lastError.length > 0)
-                                              ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError)
-                                              : ""
-                                        font.pixelSize: Theme.fontSizeSmall; color: Theme.errorColor; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                        text: (globalShortcuts && globalShortcuts.lastError.length > 0) ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError) : ""
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: Theme.errorColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
                                     }
                                     Label {
                                         visible: !stepKeysScroll.hasKeys
                                         text: qsTr("Skip this and Trophy will ask on next launch instead.")
-                                        font.pixelSize: Theme.fontSizeSmall; color: Theme.textSecondaryColor
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: Theme.textSecondaryColor
                                     }
                                 }
                             }
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                         }
                     }
 
@@ -828,7 +1136,9 @@ Rectangle {
                             width: step5Scroll.availableWidth
                             height: Math.max(implicitHeight, step5Scroll.availableHeight)
                             spacing: Theme.spacingMedium
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
 
                             ColumnLayout {
                                 Layout.alignment: Qt.AlignHCenter
@@ -841,8 +1151,19 @@ Rectangle {
                                     Layout.preferredWidth: 48
                                     Layout.preferredHeight: 48
                                 }
-                                Label { text: qsTr("You're All Set!"); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeTitle; font.weight: Font.Bold; color: Theme.textColor }
-                                Label { text: qsTr("Trophy is now configured and ready to go."); Layout.alignment: Qt.AlignHCenter; font.pixelSize: Theme.fontSizeMedium; color: Theme.textSecondaryColor }
+                                Label {
+                                    text: qsTr("You're All Set!")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeTitle
+                                    font.weight: Font.Bold
+                                    color: Theme.textColor
+                                }
+                                Label {
+                                    text: qsTr("Trophy is now configured and ready to go.")
+                                    Layout.alignment: Qt.AlignHCenter
+                                    font.pixelSize: Theme.fontSizeMedium
+                                    color: Theme.textSecondaryColor
+                                }
                             }
 
                             Rectangle {
@@ -862,25 +1183,29 @@ Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: Theme.spacingMedium // Gap between toggle boxes and tip box
 
-
                                     // Box 1: Enable Auto-Record
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: Theme.spacingMedium
-                                        TrophySwitch { 
+                                        TrophySwitch {
                                             checked: settingsManager ? settingsManager.autoRecordEnabled : false
-                                            onToggled: if (settingsManager) settingsManager.autoRecordEnabled = checked 
+                                            onToggled: if (settingsManager)
+                                                settingsManager.autoRecordEnabled = checked
                                         }
                                         ColumnLayout {
                                             spacing: 0
                                             Layout.fillWidth: true
-                                            Label { text: qsTr("Enable Auto-Record"); font.weight: Font.Bold; color: Theme.textColor }
-                                            Label { 
-                                                text: qsTr("Automatically record authorized games when detected.");
-                                                font.pixelSize: Theme.fontSizeSmall; 
-                                                color: Theme.textSecondaryColor; 
-                                                wrapMode: Text.WordWrap; 
-                                                Layout.fillWidth: true 
+                                            Label {
+                                                text: qsTr("Enable Auto-Record")
+                                                font.weight: Font.Bold
+                                                color: Theme.textColor
+                                            }
+                                            Label {
+                                                text: qsTr("Automatically record authorized games when detected.")
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                color: Theme.textSecondaryColor
+                                                wrapMode: Text.WordWrap
+                                                Layout.fillWidth: true
                                             }
                                         }
                                     }
@@ -893,27 +1218,31 @@ Rectangle {
                                         opacity: enabled ? 1.0 : 0.5
                                         TrophySwitch {
                                             checked: settingsManager ? settingsManager.startOnLogin : false
-                                            onToggled: if (settingsManager) settingsManager.startOnLogin = checked
+                                            onToggled: if (settingsManager)
+                                                settingsManager.startOnLogin = checked
                                         }
                                         ColumnLayout {
                                             spacing: 0
                                             Layout.fillWidth: true
-                                            Label { text: qsTr("Start on login"); font.weight: Font.Bold; color: Theme.textColor }
                                             Label {
-                                                text: (app && app.trayAvailable)
-                                                      ? qsTr("Launch automatically when you log in (starts minimized to the tray).")
-                                                      : qsTr("Launch automatically when you log in (starts in the background; launch Trophy again to show it).");
-                                                font.pixelSize: Theme.fontSizeSmall;
-                                                color: Theme.textSecondaryColor;
-                                                wrapMode: Text.WordWrap;
+                                                text: qsTr("Start on login")
+                                                font.weight: Font.Bold
+                                                color: Theme.textColor
+                                            }
+                                            Label {
+                                                text: (app && app.trayAvailable) ? qsTr("Launch automatically when you log in (starts minimized to the tray).") : qsTr("Launch automatically when you log in (starts in the background; launch Trophy again to show it).")
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                color: Theme.textSecondaryColor
+                                                wrapMode: Text.WordWrap
                                                 Layout.fillWidth: true
                                             }
                                         }
                                     }
-
                                 }
                             }
-                            Item { Layout.fillHeight: true }
+                            Item {
+                                Layout.fillHeight: true
+                            }
                         }
                     }
                 }
@@ -921,12 +1250,29 @@ Rectangle {
 
             // Footer
             Rectangle {
-                Layout.fillWidth: true; Layout.preferredHeight: 80; color: "transparent"
-                Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.borderColor }
+                Layout.fillWidth: true
+                Layout.preferredHeight: 80
+                color: "transparent"
+                Rectangle {
+                    anchors.top: parent.top
+                    width: parent.width
+                    height: 1
+                    color: Theme.borderColor
+                }
                 RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: Theme.spacingXLarge; anchors.rightMargin: Theme.spacingXLarge; spacing: Theme.spacingMedium
-                    TrophyButton { objectName: "wizardBackButton"; text: qsTr("Back"); visible: root.currentStep > 0; onClicked: root.currentStep-- }
-                    Item { Layout.fillWidth: true }
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.spacingXLarge
+                    anchors.rightMargin: Theme.spacingXLarge
+                    spacing: Theme.spacingMedium
+                    TrophyButton {
+                        objectName: "wizardBackButton"
+                        text: qsTr("Back")
+                        visible: root.currentStep > 0
+                        onClicked: root.currentStep--
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
                     TrophyButton {
                         objectName: "wizardNextButton"
                         // Finishing closes setup without restarting Trophy.
@@ -934,12 +1280,12 @@ Rectangle {
                         highlighted: true
                         onClicked: {
                             if (root.currentStep < root.totalSteps - 1) {
-                                root.currentStep++
-                                return
+                                root.currentStep++;
+                                return;
                             }
                             if (settingsManager) {
-                                settingsManager.setupCompleted = true
-                                settingsManager.wizardStep = 0
+                                settingsManager.setupCompleted = true;
+                                settingsManager.wizardStep = 0;
                             }
                         }
                     }
@@ -955,7 +1301,8 @@ Rectangle {
         currentFolder: settingsManager ? recordingLibrary.localFileUrl(settingsManager.recordingsPath) : ""
         onAccepted: {
             var path = selectedFolder.toLocalFile();
-            if (settingsManager) settingsManager.recordingsPath = path;
+            if (settingsManager)
+                settingsManager.recordingsPath = path;
         }
     }
 }

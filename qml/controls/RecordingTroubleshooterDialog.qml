@@ -24,28 +24,37 @@ TrophyDialog {
     readonly property bool finished: started && !running && !waitingForChecks && !!report.status
     readonly property string statusLabel: {
         switch (report.status) {
-        case "passed": return qsTr("Passed");
-        case "warning": return qsTr("Check");
-        case "failed": return qsTr("Failed");
-        case "fallback": return qsTr("Fallback");
-        case "cancelled": return qsTr("Cancelled");
-        default: return qsTr("Not verified");
+        case "passed":
+            return qsTr("Passed");
+        case "warning":
+            return qsTr("Check");
+        case "failed":
+            return qsTr("Failed");
+        case "fallback":
+            return qsTr("Fallback");
+        case "cancelled":
+            return qsTr("Cancelled");
+        default:
+            return qsTr("Not verified");
         }
     }
     readonly property color statusColor: {
         switch (report.status) {
-        case "passed": return Theme.successColor;
+        case "passed":
+            return Theme.successColor;
         case "warning":
-        case "fallback": return Theme.warningColor;
-        case "failed": return Theme.errorColor;
-        default: return Theme.textSecondaryColor;
+        case "fallback":
+            return Theme.warningColor;
+        case "failed":
+            return Theme.errorColor;
+        default:
+            return Theme.textSecondaryColor;
         }
     }
 
     width: Math.min(600, parent ? parent.width - Theme.spacingLarge * 2 : 600)
     padding: Theme.spacingLarge
-    implicitHeight: Math.min(body.implicitHeight + topPadding + bottomPadding,
-                             parent ? parent.height - Theme.spacingLarge * 2 : 800)
+    implicitHeight: Math.min(body.implicitHeight + topPadding + bottomPadding, parent ? parent.height - Theme.spacingLarge * 2 : 800)
     closePolicy: Popup.CloseOnEscape
 
     function completeChecks() {
@@ -95,7 +104,9 @@ TrophyDialog {
 
     Connections {
         target: wizard.started ? wizard.diagnostics : null
-        function onRecordingChecksChanged() { wizard.completeChecks(); }
+        function onRecordingChecksChanged() {
+            wizard.completeChecks();
+        }
     }
 
     contentItem: ColumnLayout {
@@ -188,9 +199,7 @@ TrophyDialog {
                         Label {
                             objectName: wizard.testMode === "dma-buf" ? "dmaBufTestResults" : "guidedTestResults"
                             Layout.fillWidth: true
-                            text: wizard.reportDetails.length > 0
-                                ? qsTr("Result: %1\n%2").arg(wizard.statusLabel).arg(wizard.reportDetails)
-                                : qsTr("Result: %1").arg(wizard.statusLabel)
+                            text: wizard.reportDetails.length > 0 ? qsTr("Result: %1\n%2").arg(wizard.statusLabel).arg(wizard.reportDetails) : qsTr("Result: %1").arg(wizard.statusLabel)
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             color: Theme.textSecondaryColor
@@ -219,9 +228,7 @@ TrophyDialog {
                             delegate: Label {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                text: modelData.statusText
-                                    ? qsTr("%1 (%2): %3").arg(modelData.title).arg(modelData.statusText).arg(modelData.detail)
-                                    : qsTr("%1: %2").arg(modelData.title).arg(modelData.detail)
+                                text: modelData.statusText ? qsTr("%1 (%2): %3").arg(modelData.title).arg(modelData.statusText).arg(modelData.detail) : qsTr("%1: %2").arg(modelData.title).arg(modelData.detail)
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
                                 color: Theme.textSecondaryColor
@@ -251,7 +258,9 @@ TrophyDialog {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             TrophyButton {
                 text: wizard.running ? qsTr("Cancel") : qsTr("Close")
                 onClicked: wizard.close()
@@ -259,8 +268,7 @@ TrophyDialog {
             TrophyButton {
                 objectName: wizard.testMode === "dma-buf" ? "startDmaBufTest" : "startGuidedTest"
                 visible: !wizard.started || wizard.finished || wizard.readyForAudio
-                text: wizard.readyForAudio ? qsTr("Check Audio")
-                    : wizard.finished ? qsTr("Test Again") : qsTr("Start Test")
+                text: wizard.readyForAudio ? qsTr("Check Audio") : wizard.finished ? qsTr("Test Again") : qsTr("Start Test")
                 baseColor: Theme.accentColor
                 enabled: wizard.readyForAudio || (wizard.tester !== null && wizard.tester.available && !wizard.tester.busy)
                 opacity: enabled ? 1 : 0.5

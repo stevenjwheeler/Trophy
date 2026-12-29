@@ -9,8 +9,7 @@ Image {
     property int modelRevision: 0
     // The provider uses a transparent 1x1 image for expected local-artwork
     // misses, avoiding Qt warnings while preserving the parent's fallback.
-    readonly property bool hasArtwork: status === Image.Ready
-        && implicitWidth > 1 && implicitHeight > 1
+    readonly property bool hasArtwork: status === Image.Ready && implicitWidth > 1 && implicitHeight > 1
     source: {
         // Reading the revision keeps model-reset invalidation in this binding.
         const revision = root.modelRevision;
@@ -26,6 +25,8 @@ Image {
 
     Connections {
         target: root.detector !== null ? root.detector.gamesModel : null
-        function onModelReset() { root.modelRevision++; }
+        function onModelReset() {
+            root.modelRevision++;
+        }
     }
 }

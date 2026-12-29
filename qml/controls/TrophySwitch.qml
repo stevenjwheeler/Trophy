@@ -44,25 +44,20 @@ Switch {
                     duration: 200
                     easing.type: Easing.OutCubic
                 }
-
             }
 
             Behavior on scale {
                 NumberAnimation {
                     duration: 100
                 }
-
             }
-
         }
 
         Behavior on color {
             ColorAnimation {
                 duration: 200
             }
-
         }
-
     }
 
     // Adjusting the label position to match our style
@@ -73,5 +68,4 @@ Switch {
         verticalAlignment: Text.AlignVCenter
         leftPadding: control.indicator.width + control.spacing
     }
-
 }

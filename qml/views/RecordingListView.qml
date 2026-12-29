@@ -31,7 +31,11 @@ ListView {
             full = full.slice(skip);
         }
         if (root.recorder && root.recorder.isRecording)
-            return [{ __live: true }].concat(full);
+            return [
+                {
+                    __live: true
+                }
+            ].concat(full);
         return full;
     }
 
@@ -42,8 +46,7 @@ ListView {
         library: root.library
         recorder: root.recorder
         previewController: root.previewController
-        previewAllowed: !root.moving && root.visible
-            && (!root.hostWindow || typeof root.hostWindow.hoverPreviewsAllowed === "undefined" || root.hostWindow.hoverPreviewsAllowed)
+        previewAllowed: !root.moving && root.visible && (!root.hostWindow || typeof root.hostWindow.hoverPreviewsAllowed === "undefined" || root.hostWindow.hoverPreviewsAllowed)
         live: modelData && modelData.__live === true
         objectName: live ? "liveListRow" : "savedListRow"
         recording: live ? null : modelData
@@ -54,9 +57,7 @@ ListView {
     Label {
         anchors.centerIn: parent
         visible: root.count === 0 && !(root.recorder && root.recorder.isRecording)
-        text: root.library && (root.library.kindFilter !== 0 || root.library.searchQuery.length > 0)
-            ? qsTr("No matching captures\nTry another filter or search.")
-            : qsTr("No captures yet\nRecord some gameplay to see it here!")
+        text: root.library && (root.library.kindFilter !== 0 || root.library.searchQuery.length > 0) ? qsTr("No matching captures\nTry another filter or search.") : qsTr("No captures yet\nRecord some gameplay to see it here!")
         color: Theme.textMutedColor
         horizontalAlignment: Text.AlignHCenter
         font.pixelSize: Theme.fontSizeMedium
@@ -67,5 +68,4 @@ ListView {
     }
 
     ScrollBar.vertical: TrophyScrollBar {}
-
 }

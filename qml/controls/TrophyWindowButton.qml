@@ -45,11 +45,8 @@ T.Button {
                 ColorAnimation {
                     duration: 150
                 }
-
             }
-
         }
-
     }
 
     background: Rectangle {
@@ -61,9 +58,6 @@ T.Button {
             ColorAnimation {
                 duration: 150
             }
-
         }
-
     }
-
 }

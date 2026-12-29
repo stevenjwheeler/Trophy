@@ -25,7 +25,8 @@ GridView {
     cellWidth: {
         var availableWidth = width - leftMargin - rightMargin;
         var cols = Math.floor(availableWidth / minCellWidth);
-        if (cols <= 0) cols = 1;
+        if (cols <= 0)
+            cols = 1;
         return availableWidth / cols;
     }
     cellHeight: Theme.recordingCardHeight + Theme.spacingMedium
@@ -40,7 +41,11 @@ GridView {
         // Prepend a sentinel for the in-progress recording so the live
         // card renders as the first grid cell while recording.
         if (root.recorder && root.recorder.isRecording) {
-            return [{ __live: true }].concat(full);
+            return [
+                {
+                    __live: true
+                }
+            ].concat(full);
         }
         return full;
     }
@@ -49,9 +54,7 @@ GridView {
     Label {
         anchors.centerIn: parent
         visible: root.count === 0
-        text: root.library && (root.library.kindFilter !== 0 || root.library.searchQuery.length > 0)
-            ? qsTr("No matching captures\nTry another filter or search.")
-            : qsTr("No captures yet\nRecord some gameplay to see it here!")
+        text: root.library && (root.library.kindFilter !== 0 || root.library.searchQuery.length > 0) ? qsTr("No matching captures\nTry another filter or search.") : qsTr("No captures yet\nRecord some gameplay to see it here!")
         color: Theme.textMutedColor
         horizontalAlignment: Text.AlignHCenter
         font.pixelSize: Theme.fontSizeMedium
@@ -89,8 +92,7 @@ GridView {
             library: root.library
             anchors.fill: parent
             previewController: root.previewController
-            previewAllowed: !root.moving && root.visible
-                && (!root.hostWindow || typeof root.hostWindow.hoverPreviewsAllowed === "undefined" || root.hostWindow.hoverPreviewsAllowed)
+            previewAllowed: !root.moving && root.visible && (!root.hostWindow || typeof root.hostWindow.hoverPreviewsAllowed === "undefined" || root.hostWindow.hoverPreviewsAllowed)
             recording: cell ? cell.recData : null
             // Delegate index includes the live sentinel while recording
             // (scrollToRecording adds the same offset in reverse): subtract
@@ -119,5 +121,4 @@ GridView {
     }
 
     ScrollBar.vertical: TrophyScrollBar {}
-
 }

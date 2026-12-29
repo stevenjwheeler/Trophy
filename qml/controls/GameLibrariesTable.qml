@@ -42,10 +42,31 @@ ColumnLayout {
                 Layout.rightMargin: 12
                 Layout.preferredHeight: 36
                 spacing: 12
-                Label { Layout.fillWidth: true; text: qsTr("Launcher"); color: Theme.textMutedColor; font.pixelSize: Theme.fontSizeSmall }
-                Label { objectName: "libraryStatusColumnHeader"; Layout.preferredWidth: root.statusWidth; text: qsTr("Status"); color: Theme.textMutedColor; font.pixelSize: Theme.fontSizeSmall }
-                Label { Layout.preferredWidth: root.gamesWidth; text: qsTr("Games"); color: Theme.textMutedColor; font.pixelSize: Theme.fontSizeSmall }
-                Label { Layout.preferredWidth: root.locationsWidth; text: qsTr("Locations"); color: Theme.textMutedColor; font.pixelSize: Theme.fontSizeSmall }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Launcher")
+                    color: Theme.textMutedColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                Label {
+                    objectName: "libraryStatusColumnHeader"
+                    Layout.preferredWidth: root.statusWidth
+                    text: qsTr("Status")
+                    color: Theme.textMutedColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                Label {
+                    Layout.preferredWidth: root.gamesWidth
+                    text: qsTr("Games")
+                    color: Theme.textMutedColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                Label {
+                    Layout.preferredWidth: root.locationsWidth
+                    text: qsTr("Locations")
+                    color: Theme.textMutedColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
             }
 
             Repeater {
@@ -56,14 +77,18 @@ ColumnLayout {
                     required property int index
                     readonly property var library: root.detector.gameLibraries[index]
                     readonly property var games: library.games || []
-                    readonly property bool hasErrors: (library.locations || []).some(function(location) {
-                        return location.status !== "Detected"
+                    readonly property bool hasErrors: (library.locations || []).some(function (location) {
+                        return location.status !== "Detected";
                     })
                     Layout.fillWidth: true
                     implicitHeight: 52
                     color: index % 2 === 0 ? Theme.withOpacity(Theme.textColor, 0.025) : "transparent"
 
-                    Rectangle { width: parent.width; height: 1; color: Theme.borderColor }
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: Theme.borderColor
+                    }
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 12
@@ -75,10 +100,7 @@ ColumnLayout {
                             Layout.preferredHeight: 24
                             sourceSize: Qt.size(48, 48)
                             fillMode: Image.PreserveAspectFit
-                            source: launcherRow.library.id === "steam"
-                                ? "qrc:/icons/default-apps/steam.svg"
-                                : "qrc:/icons/launchers/" + launcherRow.library.id
-                                    + (launcherRow.library.id === "legendary" ? ".ico" : ".svg")
+                            source: launcherRow.library.id === "steam" ? "qrc:/icons/default-apps/steam.svg" : "qrc:/icons/launchers/" + launcherRow.library.id + (launcherRow.library.id === "legendary" ? ".ico" : ".svg")
                         }
                         Label {
                             Layout.fillWidth: true
@@ -97,16 +119,14 @@ ColumnLayout {
                                 Layout.preferredWidth: 8
                                 Layout.preferredHeight: 8
                                 radius: 4
-                                color: launcherRow.hasErrors ? Theme.warningColor
-                                    : launcherRow.library.detected ? Theme.successColor : "transparent"
+                                color: launcherRow.hasErrors ? Theme.warningColor : launcherRow.library.detected ? Theme.successColor : "transparent"
                                 border.width: launcherRow.library.detected || launcherRow.hasErrors ? 0 : 1
                                 border.color: Theme.mutedDecorationColor
                             }
                             Label {
                                 objectName: launcherRow.library.id + "LibraryStatus"
                                 Layout.fillWidth: true
-                                text: launcherRow.hasErrors ? qsTr("Check location")
-                                    : launcherRow.library.detected ? qsTr("Detected") : qsTr("Not detected")
+                                text: launcherRow.hasErrors ? qsTr("Check location") : launcherRow.library.detected ? qsTr("Detected") : qsTr("Not detected")
                                 color: launcherRow.hasErrors ? Theme.warningColor : Theme.textSecondaryColor
                                 font.pixelSize: Theme.fontSizeSmall
                                 elide: Text.ElideRight
@@ -127,7 +147,12 @@ ColumnLayout {
                             onClicked: gamesPopup.opened ? gamesPopup.close() : gamesPopup.open()
                             contentItem: RowLayout {
                                 spacing: 6
-                                Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: launcherRow.library.count; color: Theme.textColor }
+                                Label {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignRight
+                                    text: launcherRow.library.count
+                                    color: Theme.textColor
+                                }
                                 Label {
                                     Layout.preferredWidth: 24
                                     text: "⌄"
@@ -150,7 +175,11 @@ ColumnLayout {
                                 // would close and immediately reopen it. Only presses
                                 // outside the opener (its parent item) dismiss it.
                                 closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-                                background: Rectangle { color: Theme.cardColor; radius: Theme.radiusMedium; border.color: Theme.borderColor }
+                                background: Rectangle {
+                                    color: Theme.cardColor
+                                    radius: Theme.radiusMedium
+                                    border.color: Theme.borderColor
+                                }
                                 contentItem: ColumnLayout {
                                     spacing: 12
                                     Label {
@@ -228,7 +257,11 @@ ColumnLayout {
                                 // Keep the opener click from closing the popup before
                                 // onClicked runs; a second click on Manage then closes it.
                                 closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-                                background: Rectangle { color: Theme.cardColor; radius: Theme.radiusMedium; border.color: Theme.borderColor }
+                                background: Rectangle {
+                                    color: Theme.cardColor
+                                    radius: Theme.radiusMedium
+                                    border.color: Theme.borderColor
+                                }
                                 contentItem: ScrollView {
                                     id: locationScroll
                                     clip: true
@@ -238,10 +271,18 @@ ColumnLayout {
                                         id: locationContent
                                         width: locationScroll.availableWidth
                                         spacing: 12
-                                        Label { text: qsTr("%1 locations").arg(launcherRow.library.name); color: Theme.textColor; font.weight: Font.Medium }
+                                        Label {
+                                            text: qsTr("%1 locations").arg(launcherRow.library.name)
+                                            color: Theme.textColor
+                                            font.weight: Font.Medium
+                                        }
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            Label { Layout.fillWidth: true; text: qsTr("Use automatic locations"); color: Theme.textSecondaryColor }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: qsTr("Use automatic locations")
+                                                color: Theme.textSecondaryColor
+                                            }
                                             TrophySwitch {
                                                 objectName: launcherRow.library.id + "LibraryAutomaticSwitch"
                                                 checked: launcherRow.library.automatic
@@ -250,13 +291,7 @@ ColumnLayout {
                                         }
                                         Label {
                                             Layout.fillWidth: true
-                                            text: launcherRow.library.id === "steam" ? qsTr("Select the Steam directory containing steamapps or config/config.vdf.")
-                                                : launcherRow.library.id === "faugus" ? qsTr("Select the Faugus data directory containing games.json, or its config directory containing config.json.")
-                                                : launcherRow.library.id === "heroic" ? qsTr("Select the heroic config directory containing config.json or its store library metadata.")
-                                                : launcherRow.library.id === "itch" ? qsTr("Select the itch config directory containing config.json, preferences.json or db/butler.db.")
-                                                : launcherRow.library.id === "lutris" ? qsTr("Select the Lutris data directory containing pga.db and game YAML files, or its config directory containing lutris.conf.")
-                                                : launcherRow.library.id === "legendary" ? qsTr("Select the Legendary directory containing config.ini or installed.json.")
-                                                : qsTr("Select the Nile directory containing current_user.json, library.json or installed.json.")
+                                            text: launcherRow.library.id === "steam" ? qsTr("Select the Steam directory containing steamapps or config/config.vdf.") : launcherRow.library.id === "faugus" ? qsTr("Select the Faugus data directory containing games.json, or its config directory containing config.json.") : launcherRow.library.id === "heroic" ? qsTr("Select the heroic config directory containing config.json or its store library metadata.") : launcherRow.library.id === "itch" ? qsTr("Select the itch config directory containing config.json, preferences.json or db/butler.db.") : launcherRow.library.id === "lutris" ? qsTr("Select the Lutris data directory containing pga.db and game YAML files, or its config directory containing lutris.conf.") : launcherRow.library.id === "legendary" ? qsTr("Select the Legendary directory containing config.ini or installed.json.") : qsTr("Select the Nile directory containing current_user.json, library.json or installed.json.")
                                             wrapMode: Text.WordWrap
                                             color: Theme.textSecondaryColor
                                             font.pixelSize: Theme.fontSizeSmall
@@ -278,7 +313,12 @@ ColumnLayout {
                                                 id: customLocation
                                                 required property var modelData
                                                 Layout.fillWidth: true
-                                                Label { Layout.fillWidth: true; text: customLocation.modelData; wrapMode: Text.WrapAnywhere; color: Theme.textSecondaryColor }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: customLocation.modelData
+                                                    wrapMode: Text.WrapAnywhere
+                                                    color: Theme.textSecondaryColor
+                                                }
                                                 TrophyButton {
                                                     text: qsTr("Remove")
                                                     onClicked: root.detector.removeLibraryLocation(launcherRow.library.id, customLocation.modelData)
@@ -289,8 +329,8 @@ ColumnLayout {
                                             text: qsTr("Add location…")
                                             enabled: (launcherRow.library.paths || []).length < 16
                                             onClicked: {
-                                                locationsPopup.close()
-                                                root.addLocationRequested(launcherRow.library.id)
+                                                locationsPopup.close();
+                                                root.addLocationRequested(launcherRow.library.id);
                                             }
                                         }
                                         TrophyButton {

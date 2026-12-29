@@ -26,8 +26,7 @@ Rectangle {
     property HoverPreview requestedController: null
     property bool previewAllowed: true
     readonly property string previewPath: recording ? recording.filePath : ""
-    readonly property bool previewEligible: hovered && visible && previewAllowed
-        && !isSelectionModeActive && previewPath.length > 0
+    readonly property bool previewEligible: hovered && visible && previewAllowed && !isSelectionModeActive && previewPath.length > 0
     readonly property bool previewArmed: currentPreview !== null
     readonly property bool previewFailed: previewController !== null && previewController.failedTarget === previewSurface
     readonly property HoverPreview currentPreview: previewController !== null && previewController.target === previewSurface ? previewController : null
@@ -35,14 +34,14 @@ Rectangle {
 
     function resetPreview() {
         if (requestedController && requestedController !== previewController)
-            requestedController.release(previewSurface)
-        requestedController = previewController
+            requestedController.release(previewSurface);
+        requestedController = previewController;
         if (!previewController)
-            return
+            return;
         if (previewEligible)
-            previewController.request(previewSurface, root.library.localFileUrl(previewPath))
+            previewController.request(previewSurface, root.library.localFileUrl(previewPath));
         else
-            previewController.release(previewSurface)
+            previewController.release(previewSurface);
     }
     onPreviewControllerChanged: resetPreview()
     onPreviewEligibleChanged: resetPreview()
@@ -51,7 +50,7 @@ Rectangle {
 
     Component.onDestruction: {
         if (requestedController)
-            requestedController.release(previewSurface)
+            requestedController.release(previewSurface);
     }
     property bool isSelected: !!(root.hostWindow && root.hostWindow.selectedRecordings && recording && root.hostWindow.selectedRecordings.indexOf(recording.filePath) !== -1)
     property bool isSelectionModeActive: !!(root.hostWindow && root.hostWindow.selectedRecordings && root.hostWindow.selectedRecordings.length > 0)
@@ -60,43 +59,49 @@ Rectangle {
     // survives renames; the filename suffix covers older files and the
     // first paint before the background probe lands.
     readonly property bool isClip: root.recording && (root.recording.isClip || (root.recording.fileName || "").endsWith("_Replay.mkv"))
-    
+
     height: Theme.recordingCardHeight
     radius: Theme.radiusMedium
     color: Theme.cardColor
     clip: true
-    
+
     layer.enabled: false
 
-    signal play()
-    signal shareRequested()
-    signal renameRequested()
-    signal deleteRequested()
+    signal play
+    signal shareRequested
+    signal renameRequested
+    signal deleteRequested
 
     function formatDuration(seconds) {
-        if (!seconds || seconds <= 0) return "0:00";
+        if (!seconds || seconds <= 0)
+            return "0:00";
         var h = Math.floor(seconds / 3600);
         var m = Math.floor((seconds % 3600) / 60);
         var s = seconds % 60;
-        if (h > 0) return h + ":" + m.toString().padStart(2, '0') + ":" + s.toString().padStart(2, '0');
+        if (h > 0)
+            return h + ":" + m.toString().padStart(2, '0') + ":" + s.toString().padStart(2, '0');
         return m + ":" + s.toString().padStart(2, '0');
     }
 
     function formatSize(bytes) {
-        if (!bytes || bytes <= 0) return "0 B";
+        if (!bytes || bytes <= 0)
+            return "0 B";
         var kb = 1024;
         var mb = kb * 1024;
         var gb = mb * 1024;
-        if (bytes >= gb) return (bytes / gb).toFixed(1) + " GB";
-        if (bytes >= mb) return (bytes / mb).toFixed(1) + " MB";
-        if (bytes >= kb) return (bytes / kb).toFixed(0) + " KB";
+        if (bytes >= gb)
+            return (bytes / gb).toFixed(1) + " GB";
+        if (bytes >= mb)
+            return (bytes / mb).toFixed(1) + " MB";
+        if (bytes >= kb)
+            return (bytes / kb).toFixed(0) + " KB";
         return bytes + " B";
     }
 
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton
-        onClicked: (mouse) => {
+        onClicked: mouse => {
             if (root.isSelectionModeActive) {
                 if (root.recording) {
                     if (mouse.modifiers & Qt.ShiftModifier) {
@@ -112,7 +117,7 @@ Rectangle {
                 root.play();
             }
         }
-        z: 0 
+        z: 0
     }
 
     ColumnLayout {
@@ -126,7 +131,7 @@ Rectangle {
             objectName: "gridThumbnail"
             Layout.fillWidth: true
             Layout.preferredHeight: 180
-            
+
             // This keeps the bottom edge razor sharp where it meets the info section
             clip: true
 
@@ -149,7 +154,12 @@ Rectangle {
                     fillMode: Image.PreserveAspectCrop
                     opacity: root.recording && root.recording.thumbnailPath ? 1.0 : 0.3
                     scale: root.hovered ? 1.05 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 400
+                            easing.type: Easing.OutCubic
+                        }
+                    }
                 }
             }
 
@@ -158,14 +168,14 @@ Rectangle {
                 id: sourceMask
                 width: parent.width
                 // Push bottom radius out of bounds so the clip catches it
-                height: parent.height + root.radius 
+                height: parent.height + root.radius
                 topLeftRadius: root.radius
                 topRightRadius: root.radius
-                color: "black" 
-                visible: false 
-                
+                color: "black"
+                visible: false
+
                 // CRITICAL FIX: The mask MUST be a layer for MultiEffect to read its alpha channel
-                layer.enabled: true 
+                layer.enabled: true
             }
 
             // 4. Hover Buttons Overlay
@@ -178,7 +188,11 @@ Rectangle {
                     height: parent.height + root.radius
                     radius: root.radius
                     color: root.previewVisible ? "#33000000" : "#99000000"
-                    Behavior on color { ColorAnimation { duration: 180 } }
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 180
+                        }
+                    }
                 }
 
                 Row {
@@ -187,8 +201,12 @@ Rectangle {
 
                     RoundButton {
                         id: playButton
-                        width: 42; height: 42
-                        icon.source: "qrc:/icons/play.svg"; icon.color: "white"; icon.width: 20; icon.height: 20
+                        width: 42
+                        height: 42
+                        icon.source: "qrc:/icons/play.svg"
+                        icon.color: "white"
+                        icon.width: 20
+                        icon.height: 20
                         Accessible.name: qsTr("Play")
                         ToolTip.text: qsTr("Play")
                         ToolTip.visible: hovered
@@ -200,16 +218,29 @@ Rectangle {
                             border.color: playButton.hovered ? "#ffffffff" : "#00ffffff"
                             border.width: 1.5
                             scale: playButton.hovered ? 1.1 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 150
+                                }
+                            }
                         }
                     }
 
                     RoundButton {
                         id: shareButton
                         objectName: "gridShareExport"
-                        width: 42; height: 42
-                        icon.source: "qrc:/icons/share.svg"; icon.color: "white"; icon.width: 20; icon.height: 20
+                        width: 42
+                        height: 42
+                        icon.source: "qrc:/icons/share.svg"
+                        icon.color: "white"
+                        icon.width: 20
+                        icon.height: 20
                         Accessible.name: qsTr("Export to share")
                         ToolTip.text: qsTr("Export to share")
                         ToolTip.visible: hovered
@@ -221,15 +252,28 @@ Rectangle {
                             border.color: shareButton.hovered ? "#b3ffffff" : "#59ffffff"
                             border.width: 1.5
                             scale: shareButton.hovered ? 1.08 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 150
+                                }
+                            }
                         }
                     }
 
                     RoundButton {
                         id: renameButton
-                        width: 42; height: 42
-                        icon.source: "qrc:/icons/edit.svg"; icon.color: "white"; icon.width: 20; icon.height: 20
+                        width: 42
+                        height: 42
+                        icon.source: "qrc:/icons/edit.svg"
+                        icon.color: "white"
+                        icon.width: 20
+                        icon.height: 20
                         Accessible.name: qsTr("Rename")
                         ToolTip.text: qsTr("Rename")
                         ToolTip.visible: hovered
@@ -241,15 +285,28 @@ Rectangle {
                             border.color: renameButton.hovered ? "#b3ffffff" : "#59ffffff"
                             border.width: 1.5
                             scale: renameButton.hovered ? 1.08 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 150
+                                }
+                            }
                         }
                     }
 
                     RoundButton {
                         id: deleteButton
-                        width: 42; height: 42
-                        icon.source: "qrc:/icons/trash.svg"; icon.color: "white"; icon.width: 20; icon.height: 20
+                        width: 42
+                        height: 42
+                        icon.source: "qrc:/icons/trash.svg"
+                        icon.color: "white"
+                        icon.width: 20
+                        icon.height: 20
                         Accessible.name: qsTr("Delete")
                         ToolTip.text: qsTr("Delete")
                         ToolTip.visible: hovered
@@ -261,8 +318,17 @@ Rectangle {
                             border.color: deleteButton.hovered ? "#ffffffff" : "#59ffffff"
                             border.width: 1.5
                             scale: deleteButton.hovered ? 1.08 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 150
+                                }
+                            }
                         }
                     }
                 }
@@ -270,28 +336,41 @@ Rectangle {
 
             // 5. Duration badge
             Rectangle {
-                anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: Theme.spacingSmall
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.spacingSmall
                 visible: !root.hovered && root.recording
-                width: durationLabel.width + 12; height: durationLabel.height + 4
-                radius: 4; color: "#CC000000"
+                width: durationLabel.width + 12
+                height: durationLabel.height + 4
+                radius: 4
+                color: "#CC000000"
                 Label {
-                    id: durationLabel; anchors.centerIn: parent
+                    id: durationLabel
+                    anchors.centerIn: parent
                     text: root.recording ? root.formatDuration(root.recording.duration) : ""
-                    color: "white"; font.pixelSize: Theme.fontSizeTiny
+                    color: "white"
+                    font.pixelSize: Theme.fontSizeTiny
                 }
             }
         }
 
         // --- INFO SECTION ---
         RowLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: Theme.spacingSmall; spacing: 2
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Theme.spacingSmall
+            spacing: 2
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
                 Label {
                     objectName: "gridTitle"
                     text: root.recording ? (root.isClip ? qsTr("%1 Clip").arg(root.recording.gameName || qsTr("Unknown Game")) : (root.recording.gameName || qsTr("Unknown Game"))) : ""
-                    font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Bold; color: Theme.textColor; elide: Text.ElideRight; Layout.fillWidth: true
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.Bold
+                    color: Theme.textColor
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -300,9 +379,7 @@ Rectangle {
                     Label {
                         objectName: "gridType"
                         text: root.isClip ? qsTr("Clip") : qsTr("Recording")
-                        color: root.isSelected
-                            ? (root.isClip ? Theme.selectedClipTextColor : Theme.selectedRecordingTypeTextColor)
-                            : (root.isClip ? Theme.highlightedTextColor : Theme.recordingTypeTextColor)
+                        color: root.isSelected ? (root.isClip ? Theme.selectedClipTextColor : Theme.selectedRecordingTypeTextColor) : (root.isClip ? Theme.highlightedTextColor : Theme.recordingTypeTextColor)
                         font.pixelSize: Theme.fontSizeTiny
                         font.weight: Font.Medium
                     }
@@ -310,8 +387,10 @@ Rectangle {
                     Label {
                         objectName: "gridMetadata"
                         text: root.recording ? "• " + root.formatDuration(root.recording.duration) + " • " + root.formatSize(root.recording.size) : ""
-                        font.pixelSize: Theme.fontSizeTiny; color: Theme.textSecondaryColor
-                        elide: Text.ElideRight; Layout.fillWidth: true
+                        font.pixelSize: Theme.fontSizeTiny
+                        color: Theme.textSecondaryColor
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
                 }
                 Label {
@@ -358,7 +437,7 @@ Rectangle {
             rotation: 45
             anchors.verticalCenterOffset: -2
             anchors.horizontalCenterOffset: -1
-            
+
             Rectangle {
                 width: 2
                 height: 8
@@ -377,7 +456,7 @@ Rectangle {
 
         MouseArea {
             anchors.fill: parent
-            onClicked: (mouse) => {
+            onClicked: mouse => {
                 if (root.recording) {
                     if (mouse.modifiers & Qt.ShiftModifier) {
                         // Shift+click: range select
@@ -408,12 +487,16 @@ Rectangle {
         z: 20
         visible: !!root.recording && (root.hovered || protectionOn)
         icon.source: "qrc:/icons/lock.svg"
-        icon.width: 16; icon.height: 16
+        icon.width: 16
+        icon.height: 16
         icon.color: "white"
         Accessible.name: qsTr("Protect from auto-cleanup")
         ToolTip.text: protectionOn ? qsTr("Protected from auto-cleanup — click to unprotect") : qsTr("Protect from auto-cleanup (manual deletion still allowed)")
         ToolTip.visible: hovered
-            onClicked: { if (root.recording) root.hostWindow.toggleCaptureProtection(root.recording.filePath) }
+        onClicked: {
+            if (root.recording)
+                root.hostWindow.toggleCaptureProtection(root.recording.filePath);
+        }
         background: Rectangle {
             radius: 12
             color: protectionButton.protectionOn ? Theme.primaryColor : "#80000000"
@@ -431,11 +514,21 @@ Rectangle {
         border.width: root.isSelected ? 2 : (root.hovered ? 2 : 1)
         z: 10
     }
-    
+
     scale: root.isSelected ? 1.03 : (root.hovered ? 1.02 : 1.0)
-    Behavior on scale { NumberAnimation { duration: Theme.animationFast } }
+    Behavior on scale {
+        NumberAnimation {
+            duration: Theme.animationFast
+        }
+    }
 
-    HoverHandler { id: hoverHandler }
+    HoverHandler {
+        id: hoverHandler
+    }
 
-    Behavior on color { ColorAnimation { duration: Theme.animationFast } }
+    Behavior on color {
+        ColorAnimation {
+            duration: Theme.animationFast
+        }
+    }
 }

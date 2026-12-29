@@ -25,30 +25,26 @@ Page {
     // row synchronously, but the explanation still needs to be delivered.
     function promptGame(key, blockKey, name) {
         if (!detector)
-            return
-        detector.unblockGame(key)
+            return;
+        detector.unblockGame(key);
         if (blockKey && blockKey !== key)
-            detector.unblockGame(blockKey)
-        policyNoticeRequested("game-policy:" + key, qsTr("Prompt · %1").arg(name),
-            qsTr("Launch the game, then request capture to approve it. This does not start recording."))
+            detector.unblockGame(blockKey);
+        policyNoticeRequested("game-policy:" + key, qsTr("Prompt · %1").arg(name), qsTr("Launch the game, then request capture to approve it. This does not start recording."));
     }
     function denyGame(key, blockKey, name) {
         if (!detector)
-            return
-        detector.moveToBlacklist(blockKey || key)
-        policyNoticeRequested("game-policy:" + key, qsTr("Deny · %1").arg(name),
-            qsTr("Automatic capture is denied. The game and launcher files are unchanged."))
+            return;
+        detector.moveToBlacklist(blockKey || key);
+        policyNoticeRequested("game-policy:" + key, qsTr("Deny · %1").arg(name), qsTr("Automatic capture is denied. The game and launcher files are unchanged."));
     }
     function withdrawApproval(key, tokenKey, name) {
         if (!preferences)
-            return
-        preferences.removeRestoreToken(tokenKey)
-        policyNoticeRequested("game-policy:" + key, qsTr("Approval revoked · %1").arg(name),
-            qsTr("Saved capture approval was removed. A future capture may ask for approval again."))
+            return;
+        preferences.removeRestoreToken(tokenKey);
+        policyNoticeRequested("game-policy:" + key, qsTr("Approval revoked · %1").arg(name), qsTr("Saved capture approval was removed. A future capture may ask for approval again."));
     }
     function sectionCollapsed(section) {
-        return gamesModel && gamesModel.collapsedSections !== undefined
-            && gamesModel.collapsedSections.indexOf(section) >= 0
+        return gamesModel && gamesModel.collapsedSections !== undefined && gamesModel.collapsedSections.indexOf(section) >= 0;
     }
 
     ColumnLayout {
@@ -78,9 +74,9 @@ Page {
                 Layout.preferredWidth: 220
                 placeholderText: qsTr("Search games…")
                 text: root.detector ? root.detector.gameFilterText : ""
-                onSearchTextChanged: function(query) {
+                onSearchTextChanged: function (query) {
                     if (root.detector)
-                        root.detector.gameFilterText = query
+                        root.detector.gameFilterText = query;
                 }
             }
 
@@ -89,7 +85,6 @@ Page {
                 icon.name: "list-add"
                 onClicked: addGameDialog.open()
             }
-
         }
 
         RowLayout {
@@ -105,15 +100,15 @@ Page {
                 textRole: "label"
                 currentIndex: {
                     if (!root.detector || !root.detector.instances)
-                        return -1
+                        return -1;
                     for (let i = 0; i < root.detector.instances.length; ++i)
                         if (root.detector.instances[i].selected)
-                            return i
-                    return -1
+                            return i;
+                    return -1;
                 }
-                onActivated: function(index) {
+                onActivated: function (index) {
                     if (root.detector)
-                        root.detector.selectInstance(root.detector.instances[index].id)
+                        root.detector.selectInstance(root.detector.instances[index].id);
                 }
             }
         }
@@ -124,8 +119,7 @@ Page {
             spacing: Theme.spacingMedium
 
             Label {
-                text: qsTr("%n game(s)", "", root.gamesModel && root.gamesModel.matchingGameCount !== undefined
-                    ? root.gamesModel.matchingGameCount : gamesList.count)
+                text: qsTr("%n game(s)", "", root.gamesModel && root.gamesModel.matchingGameCount !== undefined ? root.gamesModel.matchingGameCount : gamesList.count)
                 color: Theme.textMutedColor
                 font.pixelSize: Theme.fontSizeSmall
             }
@@ -144,10 +138,9 @@ Page {
                 checked: root.detector ? root.detector.showDefaultExclusions : false
                 onToggled: {
                     if (root.detector)
-                        root.detector.showDefaultExclusions = checked
+                        root.detector.showDefaultExclusions = checked;
                 }
             }
-
         }
 
         // Installed launcher libraries, custom games and optional exclusions.
@@ -199,8 +192,7 @@ Page {
                 }
 
                 Label {
-                    text: searchField.text ? qsTr("No games match your search")
-                        : qsTr("Add a running game or configure launcher libraries in Settings")
+                    text: searchField.text ? qsTr("No games match your search") : qsTr("Add a running game or configure launcher libraries in Settings")
                     color: Theme.textMutedColor
                     Layout.alignment: Qt.AlignCenter
                     Layout.fillHeight: true
@@ -219,11 +211,15 @@ Page {
                     // otherwise section-size estimation triggers native fixups
                     // during a rapid wheel pull. Only the visual layer stretches.
                     property real wheelTopStretch: 0
-                    contentItem.transform: Translate { y: -gamesList.wheelTopStretch }
+                    contentItem.transform: Translate {
+                        y: -gamesList.wheelTopStretch
+                    }
                     spacing: 0
                     visible: count > 0
                     model: root.detector ? root.detector.gamesModel : null
-                    ScrollBar.vertical: TrophyScrollBar { id: gamesScrollBar }
+                    ScrollBar.vertical: TrophyScrollBar {
+                        id: gamesScrollBar
+                    }
 
                     section.property: "section"
                     section.delegate: ItemDelegate {
@@ -239,7 +235,7 @@ Page {
                         Accessible.description: collapsed ? qsTr("Collapsed") : qsTr("Expanded")
                         onClicked: {
                             if (root.gamesModel && typeof root.gamesModel.toggleSection === "function")
-                                root.gamesModel.toggleSection(section)
+                                root.gamesModel.toggleSection(section);
                         }
                         background: Rectangle {
                             color: groupHeader.hovered ? Theme.withOpacity(Theme.textColor, 0.05) : Theme.surfaceColor
@@ -253,16 +249,13 @@ Page {
                                 Layout.preferredHeight: 20
                                 sourceSize: Qt.size(40, 40)
                                 fillMode: Image.PreserveAspectFit
-                                source: !visible ? "" : launcher === "steam" ? "qrc:/icons/default-apps/steam.svg"
-                                    : "qrc:/icons/launchers/" + (launcher === "itch.io" ? "itch" : launcher) + (launcher === "legendary" ? ".ico" : ".svg")
+                                source: !visible ? "" : launcher === "steam" ? "qrc:/icons/default-apps/steam.svg" : "qrc:/icons/launchers/" + (launcher === "itch.io" ? "itch" : launcher) + (launcher === "legendary" ? ".ico" : ".svg")
                             }
                             Label {
                                 objectName: "gamesSectionHeading"
                                 text: {
-                                    const counts = root.gamesModel ? root.gamesModel.sectionCounts : null
-                                    return counts !== undefined && counts !== null
-                                        ? qsTr("%1 (%2)").arg(groupHeader.section).arg(counts[groupHeader.section] || 0)
-                                        : groupHeader.section
+                                    const counts = root.gamesModel ? root.gamesModel.sectionCounts : null;
+                                    return counts !== undefined && counts !== null ? qsTr("%1 (%2)").arg(groupHeader.section).arg(counts[groupHeader.section] || 0) : groupHeader.section;
                                 }
                                 color: Theme.textMutedColor
                                 font.pixelSize: Theme.fontSizeSmall
@@ -301,9 +294,7 @@ Page {
                         entryBlockKey: model.blockKey || ""
                         entrySupportTool: model.supportTool || false
                     }
-
                 }
-
             }
 
             Rectangle {
@@ -314,13 +305,17 @@ Page {
                 opacity: Math.max(0, Math.min(1, (gamesList.originY + gamesList.contentHeight - gamesList.height - gamesList.contentY) / height))
                 visible: gamesList.visible && opacity > 0
                 gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.alpha(Theme.cardColor, 0) }
-                    GradientStop { position: 1; color: Theme.cardColor }
+                    GradientStop {
+                        position: 0
+                        color: Qt.alpha(Theme.cardColor, 0)
+                    }
+                    GradientStop {
+                        position: 1
+                        color: Theme.cardColor
+                    }
                 }
             }
-
         }
-
     }
 
     // Add game: use the cached /proc census, independent of window systems.
@@ -333,37 +328,37 @@ Page {
         property var pickedProcess: null
         property string errorMessage: ""
         property bool showAllProcesses: false
-        readonly property var shownProcesses: allProcesses.filter(function(w) {
+        readonly property var shownProcesses: allProcesses.filter(function (w) {
             if (!showAllProcesses && w.likelyApplication !== true)
-                return false
+                return false;
             if (searchQuery === "")
-                return true
-            const q = searchQuery.toLowerCase()
-            return ((w.title || "").toLowerCase().indexOf(q) !== -1) || ((w.path || "").toLowerCase().indexOf(q) !== -1) || String(w.pid).indexOf(q) !== -1
+                return true;
+            const q = searchQuery.toLowerCase();
+            return ((w.title || "").toLowerCase().indexOf(q) !== -1) || ((w.path || "").toLowerCase().indexOf(q) !== -1) || String(w.pid).indexOf(q) !== -1;
         })
         onShownProcessesChanged: {
             if (pickedProcess !== null && shownProcesses.indexOf(pickedProcess) === -1)
-                pickedProcess = null
+                pickedProcess = null;
         }
 
         function refreshProcesses() {
             if (typeof gameDetector !== "undefined" && gameDetector && typeof gameDetector.runningProcesses === "function")
-                allProcesses = gameDetector.runningProcesses()
+                allProcesses = gameDetector.runningProcesses();
             else
-                allProcesses = []
+                allProcesses = [];
         }
 
         function addPicked() {
             if (pickedProcess === null)
-                return
-            const display = displayField.text.trim()
-            const ok = gameDetector.addProcessGame(pickedProcess.pid, pickedProcess.identity, display || pickedProcess.title, blacklistRadio.checked)
+                return;
+            const display = displayField.text.trim();
+            const ok = gameDetector.addProcessGame(pickedProcess.pid, pickedProcess.identity, display || pickedProcess.title, blacklistRadio.checked);
             if (ok) {
-                addGameDialog.close()
+                addGameDialog.close();
             } else {
-                errorMessage = qsTr("That process exited, changed, or is already listed. Refresh and try again.")
-                refreshProcesses()
-                pickedProcess = null
+                errorMessage = qsTr("That process exited, changed, or is already listed. Refresh and try again.");
+                refreshProcesses();
+                pickedProcess = null;
             }
         }
 
@@ -372,15 +367,15 @@ Page {
         height: 600
         anchors.centerIn: Overlay.overlay
         onOpened: {
-            errorMessage = ""
-            pickedProcess = null
-            searchQuery = ""
-            showAllProcesses = false
-            processSearch.text = ""
-            displayField.text = ""
-            whitelistRadio.checked = true
-            blacklistRadio.checked = false
-            refreshProcesses()
+            errorMessage = "";
+            pickedProcess = null;
+            searchQuery = "";
+            showAllProcesses = false;
+            processSearch.text = "";
+            displayField.text = "";
+            whitelistRadio.checked = true;
+            blacklistRadio.checked = false;
+            refreshProcesses();
         }
 
         background: Rectangle {
@@ -390,8 +385,7 @@ Page {
             border.width: 1
         }
 
-        header: Item {
-        }
+        header: Item {}
 
         contentItem: ColumnLayout {
             spacing: 0
@@ -425,11 +419,10 @@ Page {
 
                     Layout.preferredWidth: 200
                     placeholderText: qsTr("Search processes…")
-                    onSearchTextChanged: function(query) {
-                        addGameDialog.searchQuery = query
+                    onSearchTextChanged: function (query) {
+                        addGameDialog.searchQuery = query;
                     }
                 }
-
             }
 
             RowLayout {
@@ -488,8 +481,8 @@ Page {
                     padding: 0
                     highlighted: addGameDialog.pickedProcess !== null && modelData === addGameDialog.pickedProcess
                     onClicked: {
-                        addGameDialog.pickedProcess = modelData
-                        displayField.text = modelData.title || ""
+                        addGameDialog.pickedProcess = modelData;
+                        displayField.text = modelData.title || "";
                     }
 
                     contentItem: RowLayout {
@@ -517,8 +510,7 @@ Page {
 
                             Image {
                                 id: pickerIcon
-                                readonly property bool hasArtwork: status === Image.Ready
-                                    && implicitWidth > 1 && implicitHeight > 1
+                                readonly property bool hasArtwork: status === Image.Ready && implicitWidth > 1 && implicitHeight > 1
                                 objectName: "pickerIcon"
                                 anchors.fill: parent
                                 anchors.margins: 2
@@ -528,7 +520,6 @@ Page {
                                 asynchronous: true
                                 visible: hasArtwork
                             }
-
                         }
 
                         ColumnLayout {
@@ -552,29 +543,23 @@ Page {
                                 Layout.fillWidth: true
                                 visible: text !== ""
                             }
-
                         }
-
                     }
 
                     background: Rectangle {
                         color: parent.highlighted ? Theme.withOpacity(Theme.primaryColor, 0.2) : (parent.hovered ? Theme.cardHoverColor : "transparent")
                         radius: Theme.radiusSmall
                     }
-
                 }
 
                 ScrollBar.vertical: TrophyScrollBar {}
-
             }
 
             Label {
                 Layout.fillWidth: true
                 Layout.margins: Theme.spacingLarge
                 visible: processList.count === 0
-                text: addGameDialog.showAllProcesses
-                    ? qsTr("No matching processes found. Start the game and refresh.")
-                    : qsTr("No likely applications found. Try Show all processes, or start the game and refresh.")
+                text: addGameDialog.showAllProcesses ? qsTr("No matching processes found. Start the game and refresh.") : qsTr("No likely applications found. Try Show all processes, or start the game and refresh.")
                 color: Theme.textMutedColor
                 font.pixelSize: Theme.fontSizeSmall
                 wrapMode: Text.WordWrap
@@ -614,8 +599,8 @@ Page {
                         text: qsTr("Watch")
                         checked: true
                         onClicked: {
-                            whitelistRadio.checked = true
-                            blacklistRadio.checked = false
+                            whitelistRadio.checked = true;
+                            blacklistRadio.checked = false;
                         }
                     }
 
@@ -626,8 +611,8 @@ Page {
                         text: qsTr("Deny")
                         checked: false
                         onClicked: {
-                            whitelistRadio.checked = false
-                            blacklistRadio.checked = true
+                            whitelistRadio.checked = false;
+                            blacklistRadio.checked = true;
                         }
                     }
 
@@ -638,8 +623,8 @@ Page {
                     TrophyButton {
                         text: qsTr("Refresh")
                         onClicked: {
-                            addGameDialog.pickedProcess = null
-                            addGameDialog.refreshProcesses()
+                            addGameDialog.pickedProcess = null;
+                            addGameDialog.refreshProcesses();
                         }
                     }
 
@@ -653,13 +638,9 @@ Page {
                         enabled: addGameDialog.pickedProcess !== null
                         onClicked: addGameDialog.addPicked()
                     }
-
                 }
-
             }
-
         }
-
     }
 
     background: Rectangle {
@@ -676,8 +657,8 @@ Page {
         property string gameName: ""
         property color rowBackground: Theme.cardColor
 
-        signal promptSelected()
-        signal blockSelected()
+        signal promptSelected
+        signal blockSelected
 
         width: 148
         height: 30
@@ -694,8 +675,14 @@ Page {
             Repeater {
                 id: poles
                 model: [
-                    { blocked: false, label: qsTr("Prompt") },
-                    { blocked: true, label: qsTr("Deny") },
+                    {
+                        blocked: false,
+                        label: qsTr("Prompt")
+                    },
+                    {
+                        blocked: true,
+                        label: qsTr("Deny")
+                    },
                 ]
 
                 RadioButton {
@@ -713,14 +700,12 @@ Page {
                     checked: duoSwitch.blocked === modelData.blocked
                     Accessible.checkable: true
                     Accessible.checked: checked
-                    Accessible.name: modelData.blocked ? qsTr("Deny capture for %1").arg(duoSwitch.gameName)
-                        : qsTr("Prompt for capture approval for %1").arg(duoSwitch.gameName)
+                    Accessible.name: modelData.blocked ? qsTr("Deny capture for %1").arg(duoSwitch.gameName) : qsTr("Prompt for capture approval for %1").arg(duoSwitch.gameName)
                     readonly property color color: {
-                        const active = (duoSwitch.blocked === pole.modelData.blocked)
+                        const active = (duoSwitch.blocked === pole.modelData.blocked);
                         if (!active)
-                            return "transparent"
-                        return pole.modelData.blocked ? Qt.alpha(Theme.errorColor, 0.25)
-                                                 : Qt.alpha(Theme.warningColor, 0.15)
+                            return "transparent";
+                        return pole.modelData.blocked ? Qt.alpha(Theme.errorColor, 0.25) : Qt.alpha(Theme.warningColor, 0.15);
                     }
                     background: Rectangle {
                         radius: 4
@@ -737,8 +722,8 @@ Page {
                         font.weight: duoSwitch.blocked === pole.modelData.blocked ? Font.Bold : Font.Normal
                         color: {
                             if (duoSwitch.blocked !== pole.modelData.blocked)
-                                return Theme.textMutedColor
-                            return pole.modelData.blocked ? Theme.errorColor : Theme.warningColor
+                                return Theme.textMutedColor;
+                            return pole.modelData.blocked ? Theme.errorColor : Theme.warningColor;
                         }
                     }
 
@@ -748,15 +733,13 @@ Page {
                     }
                     ToolTip.visible: poleHover.hovered
                     ToolTip.delay: 500
-                    ToolTip.text: pole.modelData.blocked
-                        ? qsTr("Prevent automatic capture of this game. Launcher files are unchanged.")
-                        : qsTr("Allow Trophy to request capture approval. This does not approve or start recording.")
+                    ToolTip.text: pole.modelData.blocked ? qsTr("Prevent automatic capture of this game. Launcher files are unchanged.") : qsTr("Allow Trophy to request capture approval. This does not approve or start recording.")
                     onClicked: {
                         if (enabled) {
                             if (pole.modelData.blocked)
-                                duoSwitch.blockSelected()
+                                duoSwitch.blockSelected();
                             else
-                                duoSwitch.promptSelected()
+                                duoSwitch.promptSelected();
                         }
                     }
                     function selectOther() {
@@ -764,15 +747,13 @@ Page {
                         other.forceActiveFocus(Qt.TabFocusReason);
                         other.clicked();
                     }
-                    Keys.onLeftPressed: if (index === 1) selectOther()
-                    Keys.onRightPressed: if (index === 0) selectOther()
-
+                    Keys.onLeftPressed: if (index === 1)
+                        selectOther()
+                    Keys.onRightPressed: if (index === 0)
+                        selectOther()
                 }
-
             }
-
         }
-
     }
 
     component GameListItem: Item {
@@ -794,27 +775,24 @@ Page {
         property int rowIndex: 0
         readonly property string identifierDetails: {
             if (entryDefault)
-                return entryIdentifiers.join("\n")
-            return entryKey + (entrySteamAppId > 0 ? "\nSteam App ID: " + entrySteamAppId : "")
+                return entryIdentifiers.join("\n");
+            return entryKey + (entrySteamAppId > 0 ? "\nSteam App ID: " + entrySteamAppId : "");
         }
         readonly property string statusText: {
             if (entrySupportTool)
-                return qsTr("Excluded")
+                return qsTr("Excluded");
             if (entryListed === 2)
-                return qsTr("Denied")
+                return qsTr("Denied");
             if (!entryHasToken)
-                return entryRunning ? qsTr("Waiting for approval") : qsTr("Waiting for launch")
-            return entryRunning ? qsTr("Active") : qsTr("Ready to capture")
+                return entryRunning ? qsTr("Waiting for approval") : qsTr("Waiting for launch");
+            return entryRunning ? qsTr("Active") : qsTr("Ready to capture");
         }
-        readonly property color statusColor: entrySupportTool ? Theme.textMutedColor
-            : entryListed === 2 ? Theme.errorColor
-            : entryHasToken ? Theme.successColor : Theme.warningColor
+        readonly property color statusColor: entrySupportTool ? Theme.textMutedColor : entryListed === 2 ? Theme.errorColor : entryHasToken ? Theme.successColor : Theme.warningColor
 
         height: 52
         Rectangle {
             anchors.fill: parent
-            color: gameItem.entryRunning ? Theme.withOpacity(gameItem.statusColor, 0.06)
-                : gameItem.rowIndex % 2 === 0 ? Theme.withOpacity(Theme.textColor, 0.025) : "transparent"
+            color: gameItem.entryRunning ? Theme.withOpacity(gameItem.statusColor, 0.06) : gameItem.rowIndex % 2 === 0 ? Theme.withOpacity(Theme.textColor, 0.025) : "transparent"
         }
 
         RowLayout {
@@ -842,8 +820,7 @@ Page {
 
                 Image {
                     id: gameIcon
-                    readonly property bool hasArtwork: status === Image.Ready
-                        && implicitWidth > 1 && implicitHeight > 1
+                    readonly property bool hasArtwork: status === Image.Ready && implicitWidth > 1 && implicitHeight > 1
                     objectName: "gameIcon"
                     anchors.fill: parent
                     anchors.margins: 2
@@ -853,7 +830,6 @@ Page {
                     asynchronous: true
                     visible: hasArtwork
                 }
-
             }
 
             ColumnLayout {
@@ -872,25 +848,24 @@ Page {
                     font.weight: gameItem.entryRunning ? Font.Bold : Font.Medium
                     elide: Text.ElideRight
                     Layout.fillWidth: true
-                    HoverHandler { id: nameHover }
+                    HoverHandler {
+                        id: nameHover
+                    }
                     ToolTip.visible: nameHover.hovered
                     ToolTip.delay: 500
-                    ToolTip.text: (gameItem.entryDisplay || gameItem.entryKey) + "\n" + gameItem.identifierDetails
-                        + (gameItem.entryLibrary ? "\n" + gameItem.entryLibrary : "")
+                    ToolTip.text: (gameItem.entryDisplay || gameItem.entryKey) + "\n" + gameItem.identifierDetails + (gameItem.entryLibrary ? "\n" + gameItem.entryLibrary : "")
                 }
 
                 Label {
                     objectName: "gameEntrySubtitle"
                     text: {
                         if (gameItem.entrySupportTool)
-                            return gameItem.entrySteamAppId > 0
-                                ? qsTr("Steam compatibility / support tool") : qsTr("Game installer or support helper")
+                            return gameItem.entrySteamAppId > 0 ? qsTr("Steam compatibility / support tool") : qsTr("Game installer or support helper");
                         if (gameItem.entryDefault) {
-                            const count = gameItem.entryIdentifiers.length
-                            return count === 1 ? qsTr("Default exclusion · 1 identifier")
-                                               : qsTr("Default exclusion · %1 identifiers").arg(count)
+                            const count = gameItem.entryIdentifiers.length;
+                            return count === 1 ? qsTr("Default exclusion · 1 identifier") : qsTr("Default exclusion · %1 identifiers").arg(count);
                         }
-                        return ""
+                        return "";
                     }
                     color: Theme.textMutedColor
                     font.pixelSize: Theme.fontSizeSmall
@@ -905,7 +880,6 @@ Page {
                         id: identifierHover
                     }
                 }
-
             }
 
             RowLayout {
@@ -919,8 +893,7 @@ Page {
                     Layout.preferredWidth: 8
                     Layout.preferredHeight: 8
                     radius: 4
-                    color: gameItem.entryHasToken || gameItem.entryRunning || gameItem.entryListed === 2
-                        ? gameItem.statusColor : "transparent"
+                    color: gameItem.entryHasToken || gameItem.entryRunning || gameItem.entryListed === 2 ? gameItem.statusColor : "transparent"
                     border.width: color.a === 0 ? 1 : 0
                     border.color: gameItem.statusColor
                 }
@@ -931,11 +904,10 @@ Page {
                     font.pixelSize: Theme.fontSizeSmall
                     color: gameItem.statusColor
                     elide: Text.ElideRight
-                    HoverHandler { id: statusHover }
-                    ToolTip.text: gameItem.entrySupportTool ? qsTr("Support tools are excluded from game detection")
-                        : gameItem.entryListed === 2 ? qsTr("Automatic capture denied")
-                        : gameItem.entryHasToken ? qsTr("Capture approval saved; the desktop portal may still require authorization")
-                        : qsTr("No saved capture approval; the desktop portal will ask for authorization")
+                    HoverHandler {
+                        id: statusHover
+                    }
+                    ToolTip.text: gameItem.entrySupportTool ? qsTr("Support tools are excluded from game detection") : gameItem.entryListed === 2 ? qsTr("Automatic capture denied") : gameItem.entryHasToken ? qsTr("Capture approval saved; the desktop portal may still require authorization") : qsTr("No saved capture approval; the desktop portal will ask for authorization")
                     ToolTip.visible: statusHover.hovered
                     ToolTip.delay: 500
                 }
@@ -958,8 +930,7 @@ Page {
                     ToolTip.delay: 500
                     ToolTip.text: qsTr("Forget saved capture approval. Future capture may ask for approval again.")
                     onClicked: {
-                        root.withdrawApproval(gameItem.entryKey, gameItem.entryTokenKey,
-                            gameItem.entryDisplay || gameItem.entryKey)
+                        root.withdrawApproval(gameItem.entryKey, gameItem.entryTokenKey, gameItem.entryDisplay || gameItem.entryKey);
                     }
                 }
 
@@ -970,16 +941,12 @@ Page {
                     Layout.maximumWidth: Layout.preferredWidth
                     blocked: gameItem.entryListed === 2
                     gameName: gameItem.entryDisplay || gameItem.entryKey
-                    rowBackground: gameItem.rowIndex % 2 === 0
-                        ? Theme.composite(Theme.withOpacity(Theme.textColor, 0.025), Theme.cardColor)
-                        : Theme.cardColor
+                    rowBackground: gameItem.rowIndex % 2 === 0 ? Theme.composite(Theme.withOpacity(Theme.textColor, 0.025), Theme.cardColor) : Theme.cardColor
                     onPromptSelected: {
-                        root.promptGame(gameItem.entryKey, gameItem.entryBlockKey,
-                            gameItem.entryDisplay || gameItem.entryKey)
+                        root.promptGame(gameItem.entryKey, gameItem.entryBlockKey, gameItem.entryDisplay || gameItem.entryKey);
                     }
                     onBlockSelected: {
-                        root.denyGame(gameItem.entryKey, gameItem.entryBlockKey,
-                            gameItem.entryDisplay || gameItem.entryKey)
+                        root.denyGame(gameItem.entryKey, gameItem.entryBlockKey, gameItem.entryDisplay || gameItem.entryKey);
                     }
                 }
 
@@ -996,12 +963,10 @@ Page {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Remove this game rule")
                     onClicked: {
-                        gameDetector.forgetGame(gameItem.entryKey)
+                        gameDetector.forgetGame(gameItem.entryKey);
                     }
                 }
-
             }
-
         }
 
         Rectangle {
@@ -1011,7 +976,5 @@ Page {
             height: 1
             color: Theme.borderColor
         }
-
     }
-
 }

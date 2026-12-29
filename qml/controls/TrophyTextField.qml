@@ -40,9 +40,6 @@ TextField {
             ColorAnimation {
                 duration: 150
             }
-
         }
-
     }
-
 }

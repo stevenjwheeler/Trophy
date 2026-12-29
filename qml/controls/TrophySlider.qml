@@ -26,16 +26,13 @@ Slider {
             ColorAnimation {
                 duration: 100
             }
-
         }
 
         Behavior on border.width {
             NumberAnimation {
                 duration: 100
             }
-
         }
-
     }
 
     // The Track (The line the knob slides on)
@@ -56,7 +53,5 @@ Slider {
             color: control._accent
             radius: 3
         }
-
     }
-
 }

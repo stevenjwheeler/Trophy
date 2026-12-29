@@ -5,8 +5,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import QtQuick
 pragma Singleton
+
+import QtQuick
 
 QtObject {
     id: theme
@@ -26,13 +27,41 @@ QtObject {
     readonly property color cardColor: amoled ? "#090909" : neutral ? "#27272c" : "#1f2940"
     readonly property color cardHoverColor: amoled ? "#161616" : neutral ? "#323238" : "#283553"
     readonly property var accentOptions: [
-        { key: "rose", label: qsTr("Rose"), color: "#e94560" },
-        { key: "blue", label: qsTr("Blue"), color: "#397bdc" },
-        { key: "purple", label: qsTr("Purple"), color: "#8055cc" },
-        { key: "teal", label: qsTr("Teal"), color: "#167e78" },
-        { key: "orange", label: qsTr("Orange"), color: "#f97316" },
-        { key: "cyan", label: qsTr("Cyan"), color: "#0891b2" },
-        { key: "pink", label: qsTr("Pink"), color: "#db2777" }
+        {
+            key: "rose",
+            label: qsTr("Rose"),
+            color: "#e94560"
+        },
+        {
+            key: "blue",
+            label: qsTr("Blue"),
+            color: "#397bdc"
+        },
+        {
+            key: "purple",
+            label: qsTr("Purple"),
+            color: "#8055cc"
+        },
+        {
+            key: "teal",
+            label: qsTr("Teal"),
+            color: "#167e78"
+        },
+        {
+            key: "orange",
+            label: qsTr("Orange"),
+            color: "#f97316"
+        },
+        {
+            key: "cyan",
+            label: qsTr("Cyan"),
+            color: "#0891b2"
+        },
+        {
+            key: "pink",
+            label: qsTr("Pink"),
+            color: "#db2777"
+        }
     ]
     readonly property color accentColor: {
         for (var i = 0; i < accentOptions.length; ++i) {
@@ -54,12 +83,9 @@ QtObject {
     readonly property color highlightedTextColor: readableColor(highlightedColor, cardColor, 4.5)
     readonly property color recordingDateColor: readableColor(mutedDecorationColor, cardColor, 4.5)
     readonly property color recordingTypeTextColor: readableColor(primaryColor, cardColor, 4.5)
-    readonly property color selectedRecordingDateColor: overlaidTextColor(
-        mutedDecorationColor, cardColor, recordingSelectionTint)
-    readonly property color selectedClipTextColor: overlaidTextColor(
-        highlightedColor, cardColor, recordingSelectionTint)
-    readonly property color selectedRecordingTypeTextColor: overlaidTextColor(
-        primaryColor, cardColor, recordingSelectionTint)
+    readonly property color selectedRecordingDateColor: overlaidTextColor(mutedDecorationColor, cardColor, recordingSelectionTint)
+    readonly property color selectedClipTextColor: overlaidTextColor(highlightedColor, cardColor, recordingSelectionTint)
+    readonly property color selectedRecordingTypeTextColor: overlaidTextColor(primaryColor, cardColor, recordingSelectionTint)
     readonly property color borderColor: neutral ? "#38383f" : "#2d3a4f"
     readonly property color dividerColor: neutral ? "#29292e" : "#252a3a"
     readonly property color successColor: "#4ade80"
@@ -69,8 +95,7 @@ QtObject {
     readonly property color recordingColor: "#ef4444"
     readonly property color recordingPulseColor: "#ff6b6b"
     // Gradients
-    readonly property var
-    primaryGradient: Gradient {
+    readonly property var primaryGradient: Gradient {
         GradientStop {
             position: 0
             color: theme.primaryColor
@@ -80,7 +105,6 @@ QtObject {
             position: 1
             color: theme.primaryHoverColor
         }
-
     }
 
     // Typography
@@ -129,8 +153,7 @@ QtObject {
     }
 
     function luminance(color: color): real {
-        return 0.2126 * linearChannel(color.r) + 0.7152 * linearChannel(color.g)
-            + 0.0722 * linearChannel(color.b);
+        return 0.2126 * linearChannel(color.r) + 0.7152 * linearChannel(color.g) + 0.0722 * linearChannel(color.b);
     }
 
     function contrastRatio(foreground: color, background: color): real {
@@ -150,9 +173,7 @@ QtObject {
 
     function composite(overlay: color, base: color): color {
         const keep = 1 - overlay.a;
-        return Qt.rgba(overlay.r * overlay.a + base.r * keep,
-                       overlay.g * overlay.a + base.g * keep,
-                       overlay.b * overlay.a + base.b * keep, 1);
+        return Qt.rgba(overlay.r * overlay.a + base.r * keep, overlay.g * overlay.a + base.g * keep, overlay.b * overlay.a + base.b * keep, 1);
     }
 
     function colorForContrast(foreground: color, background: color, overlay: color, minimum: real): color {
@@ -167,9 +188,7 @@ QtObject {
         let result = whiteColor;
         for (let i = 0; i < 10; ++i) {
             const amount = (low + high) / 2;
-            const candidate = Qt.rgba(foreground.r + (1 - foreground.r) * amount,
-                                      foreground.g + (1 - foreground.g) * amount,
-                                      foreground.b + (1 - foreground.b) * amount, 1);
+            const candidate = Qt.rgba(foreground.r + (1 - foreground.r) * amount, foreground.g + (1 - foreground.g) * amount, foreground.b + (1 - foreground.b) * amount, 1);
             if (contrastRatio(composite(overlay, candidate), renderedBackground) >= minimum + 0.05) {
                 result = candidate;
                 high = amount;

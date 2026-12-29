@@ -24,8 +24,8 @@ Item {
     signal muteToggled(bool muted)
 
     function toggleMute() {
-        muted = !muted
-        muteToggled(muted)
+        muted = !muted;
+        muteToggled(muted);
     }
 
     function getIcon() {
@@ -80,16 +80,13 @@ Item {
                         position: 1
                         color: root.muted ? Theme.errorColor : Theme.successColor
                     }
-
                 }
 
                 Behavior on height {
                     NumberAnimation {
                         duration: 50
                     }
-
                 }
-
             }
 
             // Peak indicator lines
@@ -103,9 +100,7 @@ Item {
                     height: 1
                     color: Theme.withOpacity(Theme.borderColor, 0.5)
                 }
-
             }
-
         }
 
         // Icon label at bottom - clickable to mute
@@ -142,9 +137,7 @@ Item {
                 radius: Theme.radiusSmall
                 color: verticalMuteButton.hovered ? Theme.withOpacity(Theme.textColor, 0.1) : "transparent"
             }
-
         }
-
     }
 
     // Horizontal icon+bar row for tight cards (dashboard). Same mute
@@ -187,7 +180,6 @@ Item {
                 radius: Theme.radiusSmall
                 color: horizontalMuteButton.hovered ? Theme.withOpacity(Theme.textColor, 0.1) : "transparent"
             }
-
         }
 
         Rectangle {
@@ -218,20 +210,14 @@ Item {
                         position: 1
                         color: root.muted ? Theme.errorColor : Theme.successColor
                     }
-
                 }
 
                 Behavior on width {
                     NumberAnimation {
                         duration: 50
                     }
-
                 }
-
             }
-
         }
-
     }
-
 }

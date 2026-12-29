@@ -31,7 +31,9 @@ T.Dialog {
     Overlay.modal: Rectangle {
         color: Theme.withOpacity("#000000", 0.5)
         Behavior on opacity {
-            NumberAnimation { duration: Theme.animationFast }
+            NumberAnimation {
+                duration: Theme.animationFast
+            }
         }
     }
 
@@ -115,12 +117,10 @@ T.Dialog {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.spacingLarge
             Layout.rightMargin: Theme.spacingLarge
-            Layout.topMargin: control.message.length > 0
-                ? Theme.spacingMedium
-                : Theme.spacingLarge
+            Layout.topMargin: control.message.length > 0 ? Theme.spacingMedium : Theme.spacingLarge
             maximumHeight: control.notesMaximumHeight
             html: control.notesHtml
-            onLinkActivated: (link) => Qt.openUrlExternally(link)
+            onLinkActivated: link => Qt.openUrlExternally(link)
         }
 
         Rectangle {
@@ -187,7 +187,6 @@ T.Dialog {
                             duration: 100
                         }
                     }
-
                 }
 
                 contentItem: Text {
@@ -200,7 +199,6 @@ T.Dialog {
                     // Ensure the text takes up the same height as the indicator for centering
                     height: dontAskCheckbox.indicator.height
                 }
-
             }
 
             Item {
@@ -223,11 +221,7 @@ T.Dialog {
                     opacity: enabled ? 1 : 0.5
                     onClicked: control.accept()
                 }
-
             }
-
         }
-
     }
-
 }

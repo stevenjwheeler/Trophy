@@ -85,7 +85,6 @@ Rectangle {
             checked: root.currentIndex === 3
             onClicked: root.navigate(3)
         }
-
     }
 
     component NavigationButton: AbstractButton {
@@ -118,7 +117,6 @@ Rectangle {
                 font.weight: navButton.checked ? Font.Medium : Font.Normal
                 color: navButton.checked ? Theme.primaryColor : Theme.textSecondaryColor
             }
-
         }
 
         background: Rectangle {
@@ -135,11 +133,7 @@ Rectangle {
                 ColorAnimation {
                     duration: Theme.animationFast
                 }
-
             }
-
         }
-
     }
-
 }

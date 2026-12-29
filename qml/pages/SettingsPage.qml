@@ -27,11 +27,11 @@ Page {
     // Voice choices update from the shared audio registry automatically.
     onVisibleChanged: {
         if (!visible)
-            return
+            return;
         // Another AppImage manager may have listed Trophy since launch: settle
         // the menu-entry visibility when the page is opened.
         if (typeof desktopIntegration !== "undefined" && desktopIntegration)
-            desktopIntegration.refreshVisibility()
+            desktopIntegration.refreshVisibility();
     }
 
     property var scrollTargetCard: null
@@ -52,7 +52,7 @@ Page {
         target: root.scrollTargetCard
         function onExpansionFinished() {
             var card = root.scrollTargetCard;
-            Qt.callLater(function() {
+            Qt.callLater(function () {
                 if (root.scrollTargetCard !== card)
                     return;
                 root.scrollSectionIntoView(card);
@@ -93,7 +93,7 @@ Page {
 
         scrollTargetCard = card;
         card.expanded = true;
-        Qt.callLater(function() {
+        Qt.callLater(function () {
             root.scrollSectionIntoView(card);
             if (card.expansionProgress === 1 && root.scrollTargetCard === card)
                 root.scrollTargetCard = null;
@@ -125,7 +125,7 @@ Page {
     property string storageConfirmTitle: ""
     property string storageConfirmMessage: ""
     property string storageConfirmConfirmText: qsTr("Confirm")
-    property var storageConfirmAction: function() {}
+    property var storageConfirmAction: function () {}
 
     function openStorageConfirmDialog(title, message, confirmText, callback) {
         storageConfirmTitle = title;
@@ -149,21 +149,14 @@ Page {
         if (isCurrentUsageAbove(bytes)) {
             pendingStorageLimitGB = valueGB;
             var autoCleanupActive = storageManager.autoDeleteOldest;
-            var message = autoCleanupActive ?
-                qsTr("Your recordings already exceed the selected limit. Old recordings will be deleted until usage fits the new limit.") :
-                qsTr("Your recordings already exceed the selected limit. Old recordings can be deleted once to fit the new limit without enabling Auto-Cleanup.");
+            var message = autoCleanupActive ? qsTr("Your recordings already exceed the selected limit. Old recordings will be deleted until usage fits the new limit.") : qsTr("Your recordings already exceed the selected limit. Old recordings can be deleted once to fit the new limit without enabling Auto-Cleanup.");
 
-            openStorageConfirmDialog(
-                qsTr("Storage limit is below current usage"),
-                message,
-                autoCleanupActive ? qsTr("Apply and cleanup") : qsTr("Apply and cleanup once"),
-                function() {
-                    app.suppressNextStorageNotification = true;
-                    settingsManager.maxStorageSize = bytes;
-                    storageManager.requestCleanup(true);
-                    previousStorageLimitGB = pendingStorageLimitGB;
-                }
-            );
+            openStorageConfirmDialog(qsTr("Storage limit is below current usage"), message, autoCleanupActive ? qsTr("Apply and cleanup") : qsTr("Apply and cleanup once"), function () {
+                app.suppressNextStorageNotification = true;
+                settingsManager.maxStorageSize = bytes;
+                storageManager.requestCleanup(true);
+                previousStorageLimitGB = pendingStorageLimitGB;
+            });
             return;
         }
 
@@ -178,16 +171,11 @@ Page {
 
         if (enabled && storageManager.maxSize > 0 && storageManager.usedSize > storageManager.maxSize) {
             autoCleanupConfirmPending = true;
-            openStorageConfirmDialog(
-                qsTr("Enable Auto-Cleanup?"),
-                qsTr("Storage is already over the current limit. Enabling Auto-Cleanup will delete the oldest recordings until usage fits the limit."),
-                qsTr("Enable Auto-Cleanup"),
-                function() {
-                    app.suppressNextStorageNotification = true;
-                    settingsManager.autoDeleteOldest = true;
-                    storageManager.requestCleanup();
-                }
-            );
+            openStorageConfirmDialog(qsTr("Enable Auto-Cleanup?"), qsTr("Storage is already over the current limit. Enabling Auto-Cleanup will delete the oldest recordings until usage fits the limit."), qsTr("Enable Auto-Cleanup"), function () {
+                app.suppressNextStorageNotification = true;
+                settingsManager.autoDeleteOldest = true;
+                storageManager.requestCleanup();
+            });
             return;
         }
 
@@ -293,7 +281,7 @@ Page {
 
                         AccentColorPicker {
                             selectedKey: settingsManager ? settingsManager.accentColor : "rose"
-                            onColorSelected: function(key) {
+                            onColorSelected: function (key) {
                                 if (settingsManager)
                                     settingsManager.accentColor = key;
                             }
@@ -342,7 +330,7 @@ Page {
 
                             onCurrentIndexChanged: {
                                 if (!settingsManager)
-                                    return ;
+                                    return;
 
                                 if (app.isEncoderAvailable(values[currentIndex])) {
                                     settingsManager.encoder = values[currentIndex];
@@ -367,7 +355,7 @@ Page {
                                 hoverEnabled: isAvailable
                                 onClicked: {
                                     if (!isAvailable)
-                                        return ;
+                                        return;
 
                                     encoderBox.currentIndex = index;
                                     encoderBox.popup.close();
@@ -445,8 +433,7 @@ Page {
                         readonly property real bytesPerMinute: totalKbps * 1000 / 8 * 60
 
                         function formatEstimate(bytes) {
-                            return bytes >= 1000000000 ? (bytes / 1000000000).toFixed(1) + " GB"
-                                                       : (bytes / 1000000).toFixed(0) + " MB";
+                            return bytes >= 1000000000 ? (bytes / 1000000000).toFixed(1) + " GB" : (bytes / 1000000).toFixed(0) + " MB";
                         }
 
                         label: qsTr("Estimated File Size")
@@ -455,10 +442,7 @@ Page {
                         Label {
                             objectName: "recordingSizeEstimateText"
                             Layout.fillWidth: true
-                            text: qsTr("1 minute: ~%1  •  10 minutes: ~%2  •  1 hour: ~%3")
-                                .arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute))
-                                .arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 10))
-                                .arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 60))
+                            text: qsTr("1 minute: ~%1  •  10 minutes: ~%2  •  1 hour: ~%3").arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute)).arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 10)).arg(sizeEstimate.formatEstimate(sizeEstimate.bytesPerMinute * 60))
                             color: Theme.textColor
                             font.pixelSize: Theme.fontSizeSmall
                             wrapMode: Text.WordWrap
@@ -499,8 +483,7 @@ Page {
                                         checked: isChecked
                                         Accessible.checkable: true
                                         Accessible.checked: checked
-                                        Accessible.name: modelData === 0 ? qsTr("Uncapped frame rate")
-                                            : qsTr("%1 frames per second").arg(modelData)
+                                        Accessible.name: modelData === 0 ? qsTr("Uncapped frame rate") : qsTr("%1 frames per second").arg(modelData)
 
                                         Layout.preferredWidth: 56
                                         Layout.preferredHeight: 28
@@ -531,8 +514,7 @@ Page {
                                                 settingsManager.fps = modelData;
                                         }
                                         function selectAdjacent(step) {
-                                            const next = fpsChoices.itemAt(
-                                                (index + step + fpsChoices.count) % fpsChoices.count);
+                                            const next = fpsChoices.itemAt((index + step + fpsChoices.count) % fpsChoices.count);
                                             next.forceActiveFocus(Qt.TabFocusReason);
                                             next.clicked();
                                         }
@@ -612,14 +594,9 @@ Page {
                         id: dmaBufRow
                         objectName: "settingsDmaBufOption"
                         readonly property bool dmaBufAvailable: hardwareInfo ? hardwareInfo.dmaBufAvailable === true : false
-                        readonly property bool softwareEncoder: settingsManager &&
-                            (settingsManager.encoder === "x264" ||
-                             (settingsManager.encoder === "auto" && hardwareInfo &&
-                              hardwareInfo.recommendedEncoderName === "x264"))
+                        readonly property bool softwareEncoder: settingsManager && (settingsManager.encoder === "x264" || (settingsManager.encoder === "auto" && hardwareInfo && hardwareInfo.recommendedEncoderName === "x264"))
                         label: qsTr("Zero-Copy Capture (DMA-BUF)")
-                        help: softwareEncoder ? qsTr("Not available with software encoding. Shared memory capture is used instead.")
-                                              : !dmaBufAvailable ? qsTr("DMA-BUF capture is not available on this system.")
-                                              : qsTr("Hardware-accelerated capture with much lower CPU usage. Turn off if you see green screens or crashes.")
+                        help: softwareEncoder ? qsTr("Not available with software encoding. Shared memory capture is used instead.") : !dmaBufAvailable ? qsTr("DMA-BUF capture is not available on this system.") : qsTr("Hardware-accelerated capture with much lower CPU usage. Turn off if you see green screens or crashes.")
                         rowEnabled: dmaBufAvailable && !softwareEncoder && !(recordingManager && recordingManager.isRecording)
 
                         TrophySwitch {
@@ -789,9 +766,7 @@ Page {
 
                     SettingRow {
                         label: qsTr("Capture")
-                        help: settingsManager && settingsManager.audioMode === "desktop"
-                            ? qsTr("Everything you hear, plus your microphone.")
-                            : qsTr("Game audio, with desktop audio as a fallback until the game is available.")
+                        help: settingsManager && settingsManager.audioMode === "desktop" ? qsTr("Everything you hear, plus your microphone.") : qsTr("Game audio, with desktop audio as a fallback until the game is available.")
 
                         RowLayout {
                             objectName: "audioCaptureMode"
@@ -805,7 +780,8 @@ Page {
                                 radius: 0
                                 outlined: true
                                 checked: !settingsManager || settingsManager.audioMode === "game"
-                                onClicked: if (settingsManager) settingsManager.audioMode = "game"
+                                onClicked: if (settingsManager)
+                                    settingsManager.audioMode = "game"
                             }
                             TrophyButton {
                                 Layout.preferredWidth: 146
@@ -813,16 +789,15 @@ Page {
                                 radius: 0
                                 outlined: true
                                 checked: settingsManager && settingsManager.audioMode === "desktop"
-                                onClicked: if (settingsManager) settingsManager.audioMode = "desktop"
+                                onClicked: if (settingsManager)
+                                    settingsManager.audioMode = "desktop"
                             }
                         }
                     }
 
                     SettingRow {
                         label: qsTr("Tracks")
-                        help: settingsManager && !settingsManager.separateAudioTracks
-                            ? qsTr("Combine game, voice chat and microphone into one track.")
-                            : qsTr("Keep game, voice chat and microphone separate for editing.")
+                        help: settingsManager && !settingsManager.separateAudioTracks ? qsTr("Combine game, voice chat and microphone into one track.") : qsTr("Keep game, voice chat and microphone separate for editing.")
                         // Desktop mode always uses a single mixed track.
                         visible: settingsManager ? settingsManager.audioMode === "game" : true
 
@@ -838,7 +813,8 @@ Page {
                                 radius: 0
                                 outlined: true
                                 checked: !settingsManager || settingsManager.separateAudioTracks
-                                onClicked: if (settingsManager) settingsManager.separateAudioTracks = true
+                                onClicked: if (settingsManager)
+                                    settingsManager.separateAudioTracks = true
                             }
                             TrophyButton {
                                 Layout.preferredWidth: 146
@@ -846,7 +822,8 @@ Page {
                                 radius: 0
                                 outlined: true
                                 checked: settingsManager && !settingsManager.separateAudioTracks
-                                onClicked: if (settingsManager) settingsManager.separateAudioTracks = false
+                                onClicked: if (settingsManager)
+                                    settingsManager.separateAudioTracks = false
                             }
                         }
                     }
@@ -863,20 +840,27 @@ Page {
 
                             model: {
                                 let names = ["Default Input"];
-                                for (let d of devices) { if (d.id !== "default") names.push(d.name); }
+                                for (let d of devices) {
+                                    if (d.id !== "default")
+                                        names.push(d.name);
+                                }
                                 names;
                             }
 
                             Binding {
                                 target: microphoneBox
                                 property: "currentIndex"
-                                value: (function() {
-                                    if (!settingsManager || !audioDeviceEnumerator) return 0;
-                                    let devs = audioDeviceEnumerator.inputDevices;
-                                    let saved = settingsManager.microphoneDevice;
-                                    for (let i = 0; i < devs.length; i++) { if (devs[i].id === saved) return i; }
-                                    return 0;
-                                })()
+                                value: (function () {
+                                        if (!settingsManager || !audioDeviceEnumerator)
+                                            return 0;
+                                        let devs = audioDeviceEnumerator.inputDevices;
+                                        let saved = settingsManager.microphoneDevice;
+                                        for (let i = 0; i < devs.length; i++) {
+                                            if (devs[i].id === saved)
+                                                return i;
+                                        }
+                                        return 0;
+                                    })()
                             }
 
                             onActivated: {
@@ -900,20 +884,27 @@ Page {
 
                             model: {
                                 let names = ["Default Output"];
-                                for (let d of devices) { if (d.id !== "default") names.push(d.name); }
+                                for (let d of devices) {
+                                    if (d.id !== "default")
+                                        names.push(d.name);
+                                }
                                 names;
                             }
 
                             Binding {
                                 target: gameAudioBox
                                 property: "currentIndex"
-                                value: (function() {
-                                    if (!settingsManager || !audioDeviceEnumerator) return 0;
-                                    let devs = audioDeviceEnumerator.outputDevices;
-                                    let saved = settingsManager.gameAudioDevice;
-                                    for (let i = 0; i < devs.length; i++) { if (devs[i].id === saved) return i; }
-                                    return 0;
-                                })()
+                                value: (function () {
+                                        if (!settingsManager || !audioDeviceEnumerator)
+                                            return 0;
+                                        let devs = audioDeviceEnumerator.outputDevices;
+                                        let saved = settingsManager.gameAudioDevice;
+                                        for (let i = 0; i < devs.length; i++) {
+                                            if (devs[i].id === saved)
+                                                return i;
+                                        }
+                                        return 0;
+                                    })()
                             }
 
                             onActivated: {
@@ -936,12 +927,12 @@ Page {
                             // Live-applied to the running pipeline; no lock needed.
                             apps: audioDeviceEnumerator ? audioDeviceEnumerator.audioApps : []
                             savedApp: settingsManager ? settingsManager.voiceChatApp : ""
-                            onAppSelected: function(binary) {
-                                if (settingsManager) settingsManager.voiceChatApp = binary;
+                            onAppSelected: function (binary) {
+                                if (settingsManager)
+                                    settingsManager.voiceChatApp = binary;
                             }
                         }
                     }
-
                 }
 
                 // ================= STORAGE =================
@@ -982,7 +973,9 @@ Page {
                                     color: Theme.textSecondaryColor
                                 }
 
-                                Item { Layout.fillWidth: true }
+                                Item {
+                                    Layout.fillWidth: true
+                                }
 
                                 Label {
                                     text: storageManager ? (formatSize(storageManager.usedSize) + (storageManager.maxSize > 0 ? " / " + formatSize(storageManager.maxSize) : " / " + qsTr("Unlimited"))) : ""
@@ -1005,7 +998,11 @@ Page {
                                     radius: 4
                                     width: parent.width * ((storageManager && storageManager.maxSize > 0) ? Math.min(1, storageManager.usedSize / storageManager.maxSize) : 0)
                                     color: (storageManager && storageManager.maxSize > 0 && storageManager.usedSize > storageManager.maxSize) ? Theme.errorColor : Theme.primaryColor
-                                    Behavior on width { NumberAnimation { duration: 400 } }
+                                    Behavior on width {
+                                        NumberAnimation {
+                                            duration: 400
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1075,8 +1072,7 @@ Page {
                             objectName: "storageAutoCleanupSwitch"
                             Layout.alignment: Qt.AlignVCenter
                             // Backend state is display state; only a real click is user intent.
-                            checked: autoCleanupConfirmPending ? false
-                                : (settingsManager ? settingsManager.autoDeleteOldest : false)
+                            checked: autoCleanupConfirmPending ? false : (settingsManager ? settingsManager.autoDeleteOldest : false)
                             onClicked: setAutoCleanupEnabled(checked)
                         }
                     }
@@ -1141,12 +1137,14 @@ Page {
 
                             TrophyButton {
                                 text: qsTr("Clip")
-                                onClicked: if (app) app.playClipPing(true)
+                                onClicked: if (app)
+                                    app.playClipPing(true)
                             }
 
                             TrophyButton {
                                 text: qsTr("Stop")
-                                onClicked: if (app) app.playRecordingStoppedPing(true)
+                                onClicked: if (app)
+                                    app.playRecordingStoppedPing(true)
                             }
 
                             TrophySwitch {
@@ -1190,7 +1188,8 @@ Page {
                             objectName: "discordPresenceSwitch"
                             Layout.alignment: Qt.AlignVCenter
                             checked: settingsManager ? settingsManager.discordPresenceEnabled : false
-                            onToggled: if (settingsManager) settingsManager.discordPresenceEnabled = checked
+                            onToggled: if (settingsManager)
+                                settingsManager.discordPresenceEnabled = checked
                         }
                     }
                     SettingRow {
@@ -1203,7 +1202,8 @@ Page {
                             Layout.alignment: Qt.AlignVCenter
                             enabled: settingsManager ? settingsManager.discordPresenceEnabled : false
                             checked: settingsManager ? settingsManager.discordShowGameNames : true
-                            onToggled: if (settingsManager) settingsManager.discordShowGameNames = checked
+                            onToggled: if (settingsManager)
+                                settingsManager.discordShowGameNames = checked
                         }
                     }
                     SettingRow {
@@ -1216,7 +1216,8 @@ Page {
                             Layout.alignment: Qt.AlignVCenter
                             enabled: settingsManager ? settingsManager.discordPresenceEnabled : false
                             checked: settingsManager ? settingsManager.discordShowWhenIdle : false
-                            onToggled: if (settingsManager) settingsManager.discordShowWhenIdle = checked
+                            onToggled: if (settingsManager)
+                                settingsManager.discordShowWhenIdle = checked
                         }
                     }
 
@@ -1299,9 +1300,9 @@ Page {
                         GameLibrariesTable {
                             Layout.fillWidth: true
                             detector: root.libraryDetector
-                            onAddLocationRequested: function(launcherId) {
-                                libraryFolderDialog.launcherId = launcherId
-                                libraryFolderDialog.open()
+                            onAddLocationRequested: function (launcherId) {
+                                libraryFolderDialog.launcherId = launcherId;
+                                libraryFolderDialog.open();
                             }
                         }
                         Label {
@@ -1314,24 +1315,17 @@ Page {
                     }
                 }
 
-
                 // ================= TRAY =================
                 SectionCard {
                     id: trayCard
                     Layout.row: 6
                     sectionTitle: qsTr("System Tray")
                     iconSource: "qrc:/icons/tray.svg"
-                    description: (app && !app.trayAvailable && app.runWithoutTraySupported)
-                                 ? qsTr("No legacy system tray host was detected. Trophy can still keep running when closed; launch Trophy again to bring the window back. For a tray icon on GNOME, install the “AppIndicator and KStatusNotifierItem Support” extension.")
-                                 : ((app && !app.trayAvailable && !app.runWithoutTraySupported)
-                                    ? qsTr("No system tray host was detected on this desktop. The options below stay disabled until one is available.")
-                                    : qsTr("How Trophy behaves when you close it or log in."))
+                    description: (app && !app.trayAvailable && app.runWithoutTraySupported) ? qsTr("No legacy system tray host was detected. Trophy can still keep running when closed; launch Trophy again to bring the window back. For a tray icon on GNOME, install the “AppIndicator and KStatusNotifierItem Support” extension.") : ((app && !app.trayAvailable && !app.runWithoutTraySupported) ? qsTr("No system tray host was detected on this desktop. The options below stay disabled until one is available.") : qsTr("How Trophy behaves when you close it or log in."))
 
                     SettingRow {
                         label: qsTr("Minimize to tray on close")
-                        help: (app && app.trayAvailable)
-                              ? qsTr("Closing the window keeps Trophy (and any recording) running in the system tray instead of quitting.")
-                              : qsTr("Closing the window keeps Trophy (and any recording) running in the background instead of quitting. Launch Trophy again to show the window.")
+                        help: (app && app.trayAvailable) ? qsTr("Closing the window keeps Trophy (and any recording) running in the system tray instead of quitting.") : qsTr("Closing the window keeps Trophy (and any recording) running in the background instead of quitting. Launch Trophy again to show the window.")
                         rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
 
                         TrophySwitch {
@@ -1346,9 +1340,7 @@ Page {
 
                     SettingRow {
                         label: qsTr("Start minimized")
-                        help: (app && app.trayAvailable)
-                              ? qsTr("Launch Trophy directly into the system tray without showing the window.")
-                              : qsTr("Launch Trophy in the background without showing the window. Launch Trophy again to show it.")
+                        help: (app && app.trayAvailable) ? qsTr("Launch Trophy directly into the system tray without showing the window.") : qsTr("Launch Trophy in the background without showing the window. Launch Trophy again to show it.")
                         rowEnabled: app ? (app.trayAvailable || app.runWithoutTraySupported) : false
 
                         TrophySwitch {
@@ -1387,11 +1379,7 @@ Page {
 
                     SettingRow {
                         label: qsTr("Enable global shortcuts")
-                        help: (globalShortcuts && globalShortcuts.lastError.length > 0)
-                              ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError)
-                              : ((globalShortcuts && globalShortcuts.bound)
-                                 ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.")
-                                 : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
+                        help: (globalShortcuts && globalShortcuts.lastError.length > 0) ? qsTr("The system rejected this: %1").arg(globalShortcuts.lastError) : ((globalShortcuts && globalShortcuts.bound) ? qsTr("Turning this off takes effect immediately — bound keys are simply ignored while off.") : qsTr("Use shortcuts while you're in-game. The system asks for approval when you turn this on."))
 
                         TrophySwitch {
                             Layout.alignment: Qt.AlignVCenter
@@ -1434,18 +1422,18 @@ Page {
 
                     SettingRow {
                         label: qsTr("Change keys")
-                        help: (globalShortcuts && !globalShortcuts.canConfigure)
-                              ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.")
-                              : qsTr("Opens the system dialog to remap Trophy's global keys.")
+                        help: (globalShortcuts && !globalShortcuts.canConfigure) ? qsTr("Your desktop does not offer a portal shortcut editor. Existing shortcuts still work; use your desktop's shortcut settings to change keys.") : qsTr("Opens the system dialog to remap Trophy's global keys.")
                         rowEnabled: globalShortcuts ? (globalShortcuts.bound && globalShortcuts.canConfigure) : false
 
                         TrophyButton {
                             Layout.alignment: Qt.AlignVCenter
                             text: qsTr("Configure")
-                            onClicked: { if (globalShortcuts) globalShortcuts.reconfigureShortcuts() }
+                            onClicked: {
+                                if (globalShortcuts)
+                                    globalShortcuts.reconfigureShortcuts();
+                            }
                         }
                     }
-
                 }
 
                 // ================= DESKTOP INTEGRATION =================
@@ -1467,11 +1455,7 @@ Page {
                             Layout.alignment: Qt.AlignVCenter
                             healthy: typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.isRegistered
                             attention: !healthy
-                            text: !healthy ? qsTr("Not registered")
-                                           : ((typeof desktopIntegration !== "undefined" && desktopIntegration
-                                               && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0)
-                                              ? qsTr("Registered · Launcher entry")
-                                              : qsTr("Registered"))
+                            text: !healthy ? qsTr("Not registered") : ((typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0) ? qsTr("Registered · Launcher entry") : qsTr("Registered"))
                         }
                     }
 
@@ -1524,9 +1508,7 @@ Page {
                         objectName: "desktopIntegrationRestartRow"
                         visible: typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.restartRequired
                         label: qsTr("Restart")
-                        help: (typeof app !== "undefined" && app && !app.canRestartTrophy)
-                              ? qsTr("Stop recording to restart and apply this.")
-                              : qsTr("File dialogs and capture approvals use Trophy's desktop identity after a restart.")
+                        help: (typeof app !== "undefined" && app && !app.canRestartTrophy) ? qsTr("Stop recording to restart and apply this.") : qsTr("File dialogs and capture approvals use Trophy's desktop identity after a restart.")
 
                         TrophyButton {
                             objectName: "desktopIntegrationRestartButton"
@@ -1543,9 +1525,7 @@ Page {
                     Label {
                         objectName: "desktopIntegrationManagedNote"
                         visible: typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0
-                        text: (typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0)
-                              ? qsTr("Registered by %1. Trophy uses that launcher's identity, so no second menu entry is needed.").arg(desktopIntegration.managedEntry.split("/").pop())
-                              : ""
+                        text: (typeof desktopIntegration !== "undefined" && desktopIntegration && desktopIntegration.managedEntry && desktopIntegration.managedEntry.length > 0) ? qsTr("Registered by %1. Trophy uses that launcher's identity, so no second menu entry is needed.").arg(desktopIntegration.managedEntry.split("/").pop()) : ""
                         color: Theme.textSecondaryColor
                         font.pixelSize: Theme.fontSizeSmall
                         wrapMode: Text.WordWrap
@@ -1721,8 +1701,14 @@ Page {
         opacity: Math.max(0, Math.min(1, (settingsFlick.contentHeight - settingsFlick.height - settingsFlick.contentY) / height))
         visible: opacity > 0
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.alpha(Theme.backgroundColor, 0) }
-            GradientStop { position: 1; color: Theme.backgroundColor }
+            GradientStop {
+                position: 0
+                color: Qt.alpha(Theme.backgroundColor, 0)
+            }
+            GradientStop {
+                position: 1
+                color: Theme.backgroundColor
+            }
         }
     }
 
@@ -1734,11 +1720,7 @@ Page {
         testMode: "audio"
         tester: root.dmaBufTester
         diagnostics: root.recordingDiagnostics
-        steps: [
-            qsTr("Select a moving window from an app that can play sound."),
-            qsTr("Start app and voice-chat audio, then click Check Audio and speak into the microphone during the eight-second sample."),
-            qsTr("Review the signal results alongside your saved audio settings and detected devices.")
-        ]
+        steps: [qsTr("Select a moving window from an app that can play sound."), qsTr("Start app and voice-chat audio, then click Check Audio and speak into the microphone during the eight-second sample."), qsTr("Review the signal results alongside your saved audio settings and detected devices.")]
         notes: [qsTr("Trophy measures signal levels only. No audio, video, or sharing permission is saved.")]
         readChecks: () => root.recordingDiagnostics.audioRoutingChecks()
         refreshChecks: () => root.recordingDiagnostics.refreshAudioRoutingChecks()
@@ -1751,11 +1733,7 @@ Page {
         testMode: "capture"
         tester: root.dmaBufTester
         diagnostics: root.recordingDiagnostics
-        steps: [
-            qsTr("Select a moving window in the sharing dialog."),
-            qsTr("Keep it visible and moving while Trophy checks whether video frames arrive."),
-            qsTr("Review frame delivery, portal capabilities, and capture permissions together.")
-        ]
+        steps: [qsTr("Select a moving window in the sharing dialog."), qsTr("Keep it visible and moving while Trophy checks whether video frames arrive."), qsTr("Review frame delivery, portal capabilities, and capture permissions together.")]
         notes: [qsTr("Sharing closes after the test. No video or capture permission is saved.")]
         readChecks: () => root.recordingDiagnostics.capturePermissionChecks()
         refreshChecks: () => root.recordingDiagnostics.refreshCapturePermissionChecks()
@@ -1768,11 +1746,7 @@ Page {
         testMode: "encoder"
         tester: root.dmaBufTester
         diagnostics: root.recordingDiagnostics
-        steps: [
-            qsTr("Select a moving window in the sharing dialog."),
-            qsTr("Keep it moving while Trophy encodes and decodes a short sample using your saved settings."),
-            qsTr("Review the detected encoders, encoded and decoded frames, timing, and drops.")
-        ]
+        steps: [qsTr("Select a moving window in the sharing dialog."), qsTr("Keep it moving while Trophy encodes and decodes a short sample using your saved settings."), qsTr("Review the detected encoders, encoded and decoded frames, timing, and drops.")]
         notes: [qsTr("The sample is discarded from memory. This short check does not predict long-session performance.")]
         readChecks: () => root.recordingDiagnostics.encoderHealthChecks()
         refreshChecks: () => root.recordingDiagnostics.refreshEncoderHealthChecks()
@@ -1858,7 +1832,8 @@ Page {
         property string launcherId: ""
         title: qsTr("Select launcher metadata directory")
         options: typeof app !== "undefined" && app && !app.useNativeDialogs ? FolderDialog.DontUseNativeDialog : 0
-        onAccepted: if (root.libraryDetector) root.libraryDetector.addLibraryLocation(launcherId, selectedFolder)
+        onAccepted: if (root.libraryDetector)
+            root.libraryDetector.addLibraryLocation(launcherId, selectedFolder)
     }
 
     component SectionCard: SettingsSectionCard {}
@@ -1906,8 +1881,7 @@ Page {
         property bool healthy: false
         property bool attention: false
         property bool enrolled: false
-        readonly property color statusColor: healthy ? Theme.successColor
-                                                   : (enrolled ? Theme.cautionColor : (attention ? Theme.warningColor : Theme.textSecondaryColor))
+        readonly property color statusColor: healthy ? Theme.successColor : (enrolled ? Theme.cautionColor : (attention ? Theme.warningColor : Theme.textSecondaryColor))
 
         implicitWidth: statusRow.implicitWidth + Theme.spacingSmall * 2
         implicitHeight: statusRow.implicitHeight + Theme.spacingTiny * 2
@@ -1980,8 +1954,7 @@ Page {
         property bool helperInstalled: false
         property int bundledVersion: 0
         property int installedVersion: 0
-        readonly property string versionText: qsTr("Bundled: %1").arg(bundledVersion > 0 ? qsTr("Version %1").arg(bundledVersion) : qsTr("Version unknown"))
-            + (helperInstalled ? " · " + qsTr("Installed: %1").arg(installedVersion > 0 ? qsTr("Version %1").arg(installedVersion) : qsTr("Version unknown")) : "")
+        readonly property string versionText: qsTr("Bundled: %1").arg(bundledVersion > 0 ? qsTr("Version %1").arg(bundledVersion) : qsTr("Version unknown")) + (helperInstalled ? " · " + qsTr("Installed: %1").arg(installedVersion > 0 ? qsTr("Version %1").arg(installedVersion) : qsTr("Version unknown")) : "")
         default property alias control: controlHolder.data
 
         Layout.fillWidth: true
