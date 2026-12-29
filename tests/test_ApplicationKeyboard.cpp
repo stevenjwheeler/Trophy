@@ -570,6 +570,45 @@ TEST_F(ApplicationKeyboardTest, InfoPageActionsAreReachableAndScrolledIntoView) 
     EXPECT_EQ(window->activeFocusItem(), updates);
 }
 
+TEST_F(ApplicationKeyboardTest, ArrowKeysMoveKeyboardFocusBetweenButtons) {
+    auto *grid = findItem("libraryGridButton");
+    auto *list = findItem("libraryListButton");
+    auto *filter = findItem("libraryFilterButton");
+    ASSERT_TRUE(grid && list && filter);
+
+    grid->forceActiveFocus(Qt::TabFocusReason);
+    press(Qt::Key_Right);
+    EXPECT_EQ(window->activeFocusItem(), list);
+    press(Qt::Key_Right);
+    EXPECT_EQ(window->activeFocusItem(), filter);
+    press(Qt::Key_Left);
+    EXPECT_EQ(window->activeFocusItem(), list);
+    press(Qt::Key_Backtab, Qt::ShiftModifier);
+    EXPECT_EQ(window->activeFocusItem(), grid);
+
+    window->setProperty("currentPage", 2);
+    window->grabWindow();
+    auto *flick = findItem("settingsFlick");
+    ASSERT_NE(flick, nullptr);
+    const auto headerName = [](QQuickItem *item) {
+        auto *accessible = QAccessible::queryAccessibleInterface(item);
+        return accessible ? accessible->text(QAccessible::Name) : QString{};
+    };
+    QQuickItem *video = nullptr;
+    for (auto *header : flick->findChildren<QQuickItem *>("settingsSectionHeader")) {
+        if (headerName(header) == "Video Recording") {
+            video = header;
+            break;
+        }
+    }
+    ASSERT_NE(video, nullptr);
+    video->forceActiveFocus(Qt::TabFocusReason);
+    press(Qt::Key_Down);
+    EXPECT_EQ(headerName(window->activeFocusItem()), "Audio Recording");
+    press(Qt::Key_Up);
+    EXPECT_EQ(window->activeFocusItem(), video);
+}
+
 TEST_F(ApplicationKeyboardTest, SetupWizardKeepsKeyboardFocusAboveTheDashboard) {
     auto *preferences = window->property("settingsManager").value<QObject *>();
     auto *wizard = findItem("setupWizard");

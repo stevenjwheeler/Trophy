@@ -541,6 +541,7 @@ if(TROPHY_DBUS_RUN_SESSION)
         SettingsTraversalFollowsVisualSectionsAndReverses
         GamesRowsAndProcessPickerHaveKeyboardNavigation
         InfoPageActionsAreReachableAndScrolledIntoView
+        ArrowKeysMoveKeyboardFocusBetweenButtons
         SetupWizardKeepsKeyboardFocusAboveTheDashboard)
         add_test(NAME ApplicationKeyboardTest.${case}
             COMMAND "${TROPHY_DBUS_RUN_SESSION}"

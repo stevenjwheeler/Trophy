@@ -8,6 +8,7 @@
 import TrophyBackend
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import QtQuick.Window
 
@@ -549,9 +550,59 @@ ApplicationWindow {
         }
     }
 
+    // Child controls get first chance to handle the key. Use the native Tab
+    // chain as the candidate set so hidden and disabled items stay excluded.
+    function moveKeyboardFocus(scope, event) {
+        if (event.modifiers !== Qt.NoModifier)
+            return;
+        const horizontal = event.key === Qt.Key_Left || event.key === Qt.Key_Right;
+        if (!horizontal && event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
+            return;
+
+        const focused = window.activeFocusItem as T.Control;
+        if (!focused || !focused.visualFocus || (focused as T.Slider) || (focused as T.ComboBox) || (focused as T.SpinBox))
+            return;
+        for (let ancestor = focused.parent; ancestor && ancestor !== scope; ancestor = ancestor.parent) {
+            if ((ancestor as ListView) || (ancestor as GridView))
+                return;
+        }
+
+        const direction = event.key === Qt.Key_Left || event.key === Qt.Key_Up ? -1 : 1;
+        const origin = focused.mapToItem(scope, focused.width / 2, focused.height / 2);
+        let closest = null;
+        let bestScore = Infinity;
+        const visited = new Set([focused]);
+        let candidate = focused.nextItemInFocusChain(true);
+        while (candidate && !visited.has(candidate)) {
+            visited.add(candidate);
+            let ancestor = candidate;
+            while (ancestor && ancestor !== scope)
+                ancestor = ancestor.parent;
+            if (ancestor && candidate.visible && candidate.enabled && candidate.width > 0 && candidate.height > 0) {
+                const center = candidate.mapToItem(scope, candidate.width / 2, candidate.height / 2);
+                const forward = direction * (horizontal ? center.x - origin.x : center.y - origin.y);
+                const sideways = horizontal ? center.y - origin.y : center.x - origin.x;
+                if (forward > 1) {
+                    const score = forward + 2 * Math.abs(sideways);
+                    if (score < bestScore) {
+                        closest = candidate;
+                        bestScore = score;
+                    }
+                }
+            }
+            candidate = candidate.nextItemInFocusChain(true);
+        }
+
+        if (closest) {
+            closest.forceActiveFocus(Qt.TabFocusReason);
+            event.accepted = true;
+        }
+    }
+
     Rectangle {
         id: windowBody
         anchors.fill: parent
+        Keys.onPressed: event => window.moveKeyboardFocus(windowBody, event)
         enabled: !setupWizard.visible
         // Square and borderless in player fullscreen so
         // the video runs edge-to-edge.
@@ -1170,6 +1221,7 @@ ApplicationWindow {
     SetupWizard {
         id: setupWizard
         objectName: "setupWizard"
+        Keys.onPressed: event => window.moveKeyboardFocus(setupWizard, event)
         visible: window.settingsManager ? !window.settingsManager.setupCompleted : false
     }
 }
