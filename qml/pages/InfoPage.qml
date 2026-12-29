@@ -32,9 +32,11 @@ Page {
     property string updateReleaseUrl: ""
     property string updateAssetUrl: ""
     property string updateAssetFileName: ""
-    property string updateDigest: ""
     property string updateLatestVersion: ""
     property bool showUpdateDialog: false
+    readonly property bool isArchPackage: installKindValue === 5
+    readonly property bool hasUpdateAsset: updateAssetUrl !== "" && updateAssetFileName !== ""
+    readonly property string archCommand: isArchPackage && updates && hasUpdateAsset ? updates.archUpdateCommand(updateAssetFileName) : ""
     // GitHub publishes release bodies as Markdown. Render them with the
     // app theme before handing them to the dialog; re-evaluates when the
     // body or the theme colours change.
@@ -48,6 +50,9 @@ Page {
     Connections {
         target: root.updates
         function onCheckFinished(newerAvailable, latestVersion, releaseUrl) {
+            root.showUpdateDialog = false;
+            root.updateAssetUrl = "";
+            root.updateAssetFileName = "";
             root.updateChecking = false;
             root.updateNewer = newerAvailable;
             root.updateLatestVersion = newerAvailable ? latestVersion : "";
@@ -65,6 +70,9 @@ Page {
             }
         }
         function onCheckFailed() {
+            root.showUpdateDialog = false;
+            root.updateAssetUrl = "";
+            root.updateAssetFileName = "";
             root.updateChecking = false;
             root.updateNewer = false;
             root.updateLatestVersion = "";
@@ -72,10 +80,9 @@ Page {
             root.updateStatus = qsTr("Failed to check for updates.");
             updateDismissTimer.restart();
         }
-        function onDetailsReady(assetUrl, assetFileName, digest) {
+        function onDetailsReady(assetUrl, assetFileName) {
             root.updateAssetUrl = assetUrl;
             root.updateAssetFileName = assetFileName;
-            root.updateDigest = digest;
         }
     }
 
@@ -230,12 +237,18 @@ Page {
 
                         // Action button shown only when an update is available.
                         TrophyButton {
+                            objectName: "updateAction"
                             Layout.alignment: Qt.AlignHCenter
-                            visible: !(root.installer && root.installer.busy)
-                            text: root.installKindValue === 0 ? qsTr("Update now") : qsTr("Download update")
+                            visible: !(root.installer && root.installer.busy) && (!root.isArchPackage || root.archCommand !== "")
+                            text: root.isArchPackage ? qsTr("Use GitHub package…") : root.installKindValue === 0 ? (root.hasUpdateAsset ? qsTr("Update now") : qsTr("View release")) : qsTr("Download update")
                             enabled: !(recordingManager && recordingManager.isRecording)
                             opacity: enabled ? 1 : 0.5
                             onClicked: {
+                                if (root.installKindValue === 0 && !root.hasUpdateAsset) {
+                                    if (root.updateReleaseUrl !== "")
+                                        Qt.openUrlExternally(root.updateReleaseUrl);
+                                    return;
+                                }
                                 root.showUpdateDialog = true;
                             }
                         }
@@ -251,8 +264,30 @@ Page {
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            visible: root.installKindValue !== 0 && root.updateAssetFileName !== ""
-                            text: root.installKindValue === 1 ? qsTr("Then run: sudo apt install ./%1").arg(root.updateAssetFileName) : root.installKindValue === 2 ? qsTr("Then run: sudo dnf install ./%1").arg(root.updateAssetFileName) : root.installKindValue === 5 ? qsTr("Then run: sudo pacman -U ./%1").arg(root.updateAssetFileName) : qsTr("Extract with: tar -xf %1").arg(root.updateAssetFileName)
+                            Layout.fillWidth: true
+                            visible: root.isArchPackage
+                            text: root.updates && root.updates.archBinaryPackage ? qsTr("Update trophy-recorder-bin with your usual AUR helper or rebuild it from an updated AUR checkout.") : qsTr("If you installed Trophy from the AUR, update it with your usual AUR helper or rebuild it from an updated AUR checkout.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.textMutedColor
+                            font.pixelSize: Theme.fontSizeSmall
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            visible: !root.hasUpdateAsset && (root.installKindValue === 0 || (root.isArchPackage && !(root.updates && root.updates.archBinaryPackage)))
+                            text: qsTr("This release has no compatible package for your installation.")
+                            wrapMode: Text.WordWrap
+                            color: Theme.textMutedColor
+                            font.pixelSize: Theme.fontSizeSmall
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: !root.isArchPackage && root.installKindValue !== 0 && root.hasUpdateAsset
+                            text: root.installKindValue === 1 ? qsTr("Then run: sudo apt install ./%1").arg(root.updateAssetFileName) : root.installKindValue === 2 ? qsTr("Then run: sudo dnf install ./%1").arg(root.updateAssetFileName) : qsTr("Extract with: tar -xf %1").arg(root.updateAssetFileName)
                             color: Theme.textMutedColor
                             font.pixelSize: Theme.fontSizeSmall
                             horizontalAlignment: Text.AlignHCenter
@@ -880,6 +915,7 @@ Page {
 
     TrophyDialog {
         id: updateDialog
+        objectName: "updateConfirmation"
         modal: true
         anchors.centerIn: parent
         width: Math.min(parent.width - 40, 560)
@@ -888,21 +924,18 @@ Page {
         title: root.updateLatestVersion !== "" ? qsTr("Version %1").arg(root.updateLatestVersion) : qsTr("Update available")
         message: root.updateNotesHtml === "" ? qsTr("No release notes were provided for this release.") : ""
         notesHtml: root.updateNotesHtml
-        warningMessage: (recordingManager && recordingManager.isRecording) ? qsTr("Recording in progress. Stop recording to update.") : ""
+        warningMessage: (recordingManager && recordingManager.isRecording) ? qsTr("Recording in progress. Stop recording to update.") : root.isArchPackage && root.archCommand !== "" ? qsTr("Use this package if you installed Trophy from GitHub. After downloading, run this command from the download directory.\n\n%1").arg(root.archCommand) : ""
         confirmText: root.installKindValue === 0 ? qsTr("Auto-Update") : qsTr("Download")
         cancelText: qsTr("Cancel")
-        confirmEnabled: !(recordingManager && recordingManager.isRecording)
+        confirmEnabled: !(recordingManager && recordingManager.isRecording) && (!root.isArchPackage || root.archCommand !== "")
         confirmColor: Theme.accentColor || "#3498db"
         onAccepted: {
             root.showUpdateDialog = false;
-            if (root.installKindValue === 0) {
+            if (root.hasUpdateAsset) {
                 if (root.installer && !root.installer.busy)
-                    app.installUpdate();
-            } else {
-                if (root.updateAssetUrl !== "")
-                    Qt.openUrlExternally(root.updateAssetUrl);
-                else if (root.updateReleaseUrl !== "")
-                    Qt.openUrlExternally(root.updateReleaseUrl);
+                    app.installUpdate(root.isArchPackage);
+            } else if (!root.isArchPackage && root.updateReleaseUrl !== "") {
+                Qt.openUrlExternally(root.updateReleaseUrl);
             }
         }
     }

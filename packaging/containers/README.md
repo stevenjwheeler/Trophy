@@ -69,39 +69,62 @@ GPU devices, detection sockets or configuration directories are mounted.
 
 ## Arch package builds
 
-`arch.Dockerfile` is a pinned `archlinux:base-devel` builder with `namcap`
-and the smoke-test tools; `arch.sh` runs inside it as an unprivileged
-builder and builds the maintained `packaging/arch/trophy-recorder/PKGBUILD`
-from the checkout. For pull requests the script stages the checkout as
-`Trophy-<VERSION>` and rewrites only `pkgver`/`source`/`sha256sums`/
-`BUILD_TESTING` in its throwaway copy, so the real packaging logic
-(dependencies, the `trophy-recorder` renames) is exercised on unreleased
-code. Like the DEB/RPM jobs, CI does not rerun the test suite here: the
-dedicated test job owns that verdict, and this job verifies the Arch build
-by compiling against Arch libraries (`BUILD_TESTING=OFF`, `--nocheck` in
-the throwaway copy only — the committed PKGBUILD keeps `check()` for
-local/AUR builders), running `namcap` (failing on errors), and smoking the
-exact package payload. `arch-runtime.Dockerfile` is
-the clean runtime used for the `pacman -U`/reinstall/`pacman -R` lifecycle
-check via `test_native_install.py`.
+`arch.Dockerfile` has a production build stage and a checks stage that
+adds the explicit test dependencies. `arch.sh` runs makepkg as an
+unprivileged user in fresh work directories. Both source modes stage
+the current checkout as `Trophy-<VERSION>` and override version and
+inputs in a temporary PKGBUILD with a pinned SHA-256. CI compares both
+committed recipes against their generated `.SRCINFO` and checks that each
+source build has the expected CMake test inventory.
+
+The no-check build produces the native GitHub release asset. The binary
+mode repackages its exact bytes using the maintained `trophy-recorder-bin`
+recipe, with a local SHA-256-pinned input. The runtime container compares
+payloads and metadata, runs namcap and validates installed desktop files,
+AppStream, library linkage, offscreen startup and the generated autostart
+entry. It installs, reinstalls, switches and removes the packages with
+pacman. It uses synthetic user files and a racing-game package
+ownership fixture. The KDE and GPU acceptance checks are in the
+[Arch packaging notes](../README.md#current-branch-kde-wayland-acceptance).
+
+Run from the repository root with Docker and directories writable by
+UID 1000 inside the builder.
 
 ```sh
 work=$(mktemp -d)
-mkdir -p "$work/dist" "$work/pkg"
-chmod 777 "$work" "$work/pkg" "$work/dist"
-docker build -t trophy-native-arch - < packaging/containers/arch.Dockerfile
-docker run --rm --cap-drop ALL --security-opt no-new-privileges \
-    --user 1000:1000 \
-    --env VERSION=0.13.1 \
+mkdir "$work"/{check,nocheck,binary,dist,runtime}
+chmod 777 "$work"/{check,nocheck,binary,dist}
+version=$(cat VERSION)
+
+docker build --target build -t trophy-native-arch -f packaging/containers/arch.Dockerfile packaging/containers
+docker build --target checks -t trophy-native-arch-checks -f packaging/containers/arch.Dockerfile packaging/containers
+docker build -t trophy-runtime-arch -f packaging/containers/arch-runtime.Dockerfile packaging/containers
+
+for mode in check nocheck binary; do
+    image=trophy-native-arch
+    [ "$mode" != check ] || image=trophy-native-arch-checks
+    docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+        --network none --user 1000:1000 --env "VERSION=$version" \
+        --mount "type=bind,src=$PWD,dst=/source,readonly" \
+        --mount "type=bind,src=$work/$mode,dst=/work" \
+        --mount "type=bind,src=$work/dist,dst=/dist" \
+        "$image" bash /source/packaging/containers/arch.sh "$mode" || break
+done
+
+docker run --rm --env TROPHY_PACKAGE_TEST_CONTAINER=1 \
     --mount "type=bind,src=$PWD,dst=/source,readonly" \
-    --mount "type=bind,src=$work,dst=/work" \
-    --mount "type=bind,src=$work/dist,dst=/dist" \
-    trophy-native-arch bash /source/packaging/containers/arch.sh
+    --mount "type=bind,src=$work,dst=/artifacts,readonly" \
+    --mount "type=bind,src=$work/runtime,dst=/evidence" \
+    trophy-runtime-arch python3 /source/packaging/test_arch_packages.py \
+    "/artifacts/check/pkg/$(basename "$(cat "$work/check/package-path")")" \
+    "/artifacts/nocheck/pkg/$(basename "$(cat "$work/nocheck/package-path")")" \
+    "/artifacts/binary/pkg/$(basename "$(cat "$work/binary/package-path")")" \
+    /artifacts/binary/racing/trophy-2.0.4-1-any.pkg.tar.zst --logs /evidence
 ```
 
-The finished package lands at `dist/Trophy-0.13.1-x86_64.pkg.tar.zst`. A
-local install from the same PKGBUILD is simply `makepkg -si` in
-`packaging/arch/trophy-recorder/`; see the [Arch packaging notes](../README.md#arch-linux-aur).
+The native artifact is `$work/dist/Trophy-$version-x86_64.pkg.tar.zst`.
+The logs include makepkg wall times and the runtime checks. Keep your
+host configuration and recordings outside all mounts.
 
 ## CI parallelism and caches
 

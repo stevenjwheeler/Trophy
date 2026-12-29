@@ -363,16 +363,30 @@ jobs:
       - name: Refresh dependency layers weekly
         id: dependency-cache
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - name: Reuse Arch builder image layers
+      - name: Reuse Arch builder image without explicit test dependencies
         uses: docker/build-push-action@v6
         with:
           context: packaging/containers
           file: packaging/containers/arch.Dockerfile
+          target: build
           load: true
           tags: trophy-native-arch:ci
           build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
           cache-from: type=gha,scope=trophy-native-arch
           cache-to: type=gha,mode=max,scope=trophy-native-arch
+      - name: Reuse Arch builder image with test dependencies
+        uses: docker/build-push-action@v6
+        with:
+          context: packaging/containers
+          file: packaging/containers/arch.Dockerfile
+          target: checks
+          load: true
+          tags: trophy-native-arch-checks:ci
+          build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
+          cache-from: |
+            type=gha,scope=trophy-native-arch
+            type=gha,scope=trophy-native-arch-checks
+          cache-to: type=gha,mode=max,scope=trophy-native-arch-checks
       - name: Reuse clean Arch runtime image layers
         uses: docker/build-push-action@v6
         with:
@@ -383,35 +397,37 @@ jobs:
           build-args: DEPENDENCY_REFRESH=${{ steps.dependency-cache.outputs.week }}
           cache-from: type=gha,scope=trophy-runtime-arch
           cache-to: type=gha,mode=max,scope=trophy-runtime-arch
-      - name: Build, check and smoke-test the Arch package
+      - name: Build and validate both Arch package variants
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/trophy-native-arch"
-          mkdir -p "$work/runtime" "$work/pkg" "$GITHUB_WORKSPACE/dist"
-          # The builder user (uid 1000) inside the image writes here.
-          chmod 777 "$work" "$work/pkg" "$GITHUB_WORKSPACE/dist"
-          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
-            --user 1000:1000 --env "VERSION=$VERSION" \
-            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
-            --mount "type=bind,src=$work,dst=/work" \
-            --mount "type=bind,src=$GITHUB_WORKSPACE/dist,dst=/dist" \
-            trophy-native-arch:ci bash /source/packaging/containers/arch.sh \
-            > "$work/build.log" 2>&1
-          packages=()
-          for package in "$work/pkg"/*.pkg.tar.zst; do
-            case "$package" in
-              *-debug-*) ;; # the automatic -debug split is not the release asset
-              *) packages+=("$package") ;;
+          mkdir -p "$work"/{check,nocheck,binary,runtime} "$GITHUB_WORKSPACE/dist"
+          chmod 777 "$work"/{check,nocheck,binary} "$GITHUB_WORKSPACE/dist"
+          for mode in check nocheck binary; do
+            image=trophy-native-arch:ci
+            dist_mount="type=bind,src=$GITHUB_WORKSPACE/dist,dst=/dist"
+            case "$mode" in
+              check) image=trophy-native-arch-checks:ci ;;
+              binary) dist_mount+=,readonly ;;
             esac
+            docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+              --network none --user 1000:1000 --env "VERSION=$VERSION" \
+              --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+              --mount "type=bind,src=$work/$mode,dst=/work" \
+              --mount "$dist_mount" \
+              "$image" bash /source/packaging/containers/arch.sh "$mode" \
+              2>&1 | tee "$work/$mode/build.log"
           done
-          test "${#packages[@]}" -eq 1
           docker run --rm --env TROPHY_PACKAGE_TEST_CONTAINER=1 \
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
-            --mount "type=bind,src=$work/pkg,dst=/artifacts,readonly" \
+            --mount "type=bind,src=$work,dst=/artifacts,readonly" \
             --mount "type=bind,src=$work/runtime,dst=/evidence" \
-            trophy-runtime-arch:ci python3 /source/packaging/test_native_install.py \
-            "/artifacts/$(basename "${packages[0]}")" --logs /evidence
-          sha256sum dist/* > SHA256SUMS.arch
+            trophy-runtime-arch:ci python3 /source/packaging/test_arch_packages.py \
+            "/artifacts/check/pkg/$(basename "$(cat "$work/check/package-path")")" \
+            "/artifacts/nocheck/pkg/$(basename "$(cat "$work/nocheck/package-path")")" \
+            "/artifacts/binary/pkg/$(basename "$(cat "$work/binary/package-path")")" \
+            /artifacts/binary/racing/trophy-2.0.4-1-any.pkg.tar.zst --logs /evidence
+          sha256sum "dist/Trophy-${VERSION}-x86_64.pkg.tar.zst" > SHA256SUMS.arch
       - name: Upload Arch package immediately
         uses: actions/upload-artifact@v4
         with:
@@ -427,9 +443,8 @@ jobs:
         with:
           name: Trophy-arch-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/trophy-native-arch/build.log
-            ${{ runner.temp }}/trophy-native-arch/namcap.log
-            ${{ runner.temp }}/trophy-native-arch/arch-startup.log
+            ${{ runner.temp }}/trophy-native-arch/*/build.log
+            ${{ runner.temp }}/trophy-native-arch/check/pkg/src/build/Testing/Temporary/LastTest.log
             ${{ runner.temp }}/trophy-native-arch/runtime/*.log
             ${{ runner.temp }}/trophy-native-arch/runtime/*.json
           if-no-files-found: ignore

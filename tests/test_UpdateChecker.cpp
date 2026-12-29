@@ -1,18 +1,37 @@
 /*
  * Trophy - Unit Tests
- * UpdateChecker: release-tag parsing and version comparison
- * (pure statics; no network involved).
+ * UpdateChecker: release tags, asset selection and simulated updates.
  */
 
 #include "core/UpdateChecker.h"
 
 #include <QColor>
 #include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QSignalSpy>
+#include <QSysInfo>
 
 #include <gtest/gtest.h>
 
 using namespace TrophyBackend;
+
+namespace TrophyBackend {
+class UpdateCheckerTestPeer {
+public:
+    static void release(UpdateChecker &checker, const QJsonArray &assets) {
+        checker.processRelease({{"tag_name", "v2.3.4"},
+                                {"html_url", "https://example.com/releases/v2.3.4"},
+                                {"assets", assets}});
+    }
+};
+} // namespace TrophyBackend
+
+static QJsonObject releaseAsset(const QString &name) {
+    return {{"name", name},
+            {"browser_download_url", "https://example.com/releases/" + name},
+            {"digest", "sha256:fixture"}};
+}
 
 class UpdateCheckerTestEnvironment : public ::testing::Environment {
 public:
@@ -94,4 +113,85 @@ TEST(UpdateCheckerTest, EmptyVersionFinishesWithoutNetwork) {
     EXPECT_FALSE(spy.last()[0].toBool());
     EXPECT_TRUE(spy.last()[1].toString().isEmpty());
     EXPECT_TRUE(spy.last()[2].toString().isEmpty());
+}
+
+TEST(UpdateCheckerTest, ArchReleaseUsesTheMatchingNativePackageAndClearsMissingAssets) {
+    if (QSysInfo::buildCpuArchitecture() != QStringLiteral("x86_64"))
+        GTEST_SKIP() << "The published Arch package targets x86_64";
+    UpdateChecker checker;
+    checker.setCurrentVersion("1.2.3");
+    checker.setInstallKind(InstallKind::ArchPackage);
+    checker.setArchPackageName("trophy-recorder");
+    QSignalSpy checks(&checker, &UpdateChecker::checkFinished);
+    QSignalSpy details(&checker, &UpdateChecker::detailsReady);
+    QJsonArray assets{releaseAsset("Trophy-2.3.4-x86_64.AppImage"),
+                      releaseAsset("Trophy-2.3.4-x86_64.rpm"),
+                      releaseAsset("Trophy-2.3.4-aarch64.pkg.tar.zst"),
+                      releaseAsset("Trophy-2.3.3-x86_64.pkg.tar.zst"),
+                      releaseAsset("Trophy-2.3.4-debug-x86_64.pkg.tar.zst")};
+    const QString name = "Trophy-2.3.4-x86_64.pkg.tar.zst";
+    auto compatible = assets;
+    compatible.append(QJsonObject{{"name", name}});
+    compatible.append(releaseAsset(name));
+    UpdateCheckerTestPeer::release(checker, compatible);
+    ASSERT_EQ(details.count(), 1);
+    EXPECT_EQ(details.last()[0].toString(), "https://example.com/releases/" + name);
+    EXPECT_EQ(details.last()[1].toString(), name);
+    EXPECT_EQ(details.last()[2].toString(), "sha256:fixture");
+    EXPECT_EQ(checker.archUpdateCommand(name), "sudo pacman -U ./" + name);
+    EXPECT_TRUE(checker.archUpdateCommand("Trophy-2.3.4-x86_64.AppImage").isEmpty());
+
+    UpdateCheckerTestPeer::release(checker, assets);
+    ASSERT_EQ(checks.count(), 2);
+    EXPECT_TRUE(checks.last()[0].toBool());
+    EXPECT_EQ(checks.last()[2].toString(), "https://example.com/releases/v2.3.4");
+    ASSERT_EQ(details.count(), 2);
+    for (const auto &field : details.last())
+        EXPECT_TRUE(field.toString().isEmpty());
+    EXPECT_TRUE(checker.archUpdateCommand(name).isEmpty());
+}
+
+TEST(UpdateCheckerTest, ArchBinaryVariantLeavesUpdatingToPackageManagement) {
+    UpdateChecker checker;
+    checker.setCurrentVersion("1.2.3");
+    checker.setInstallKind(InstallKind::ArchPackage);
+    checker.setArchPackageName("trophy-recorder-bin");
+    QSignalSpy details(&checker, &UpdateChecker::detailsReady);
+    UpdateCheckerTestPeer::release(checker, {releaseAsset("Trophy-2.3.4-x86_64.pkg.tar.zst")});
+    checker.setForceFakeUpdate(true);
+    checker.checkNow();
+    ASSERT_EQ(details.count(), 2);
+    for (const auto &result : details)
+        for (const auto &field : result)
+            EXPECT_TRUE(field.toString().isEmpty());
+}
+
+TEST(UpdateCheckerTest, RealAndSimulatedAssetsRespectTheInstalledFormat) {
+    const std::pair<InstallKind, QString> formats[]{
+        {InstallKind::AppImage, "Trophy-2.3.4-x86_64.AppImage"},
+        {InstallKind::DebianPackage, "Trophy-2.3.4-amd64.deb"},
+        {InstallKind::RpmPackage, "Trophy-2.3.4-x86_64.rpm"},
+        {InstallKind::PortablePrefix, "Trophy-2.3.4.tar.xz"},
+        {InstallKind::ArchPackage, "Trophy-2.3.4-x86_64.pkg.tar.zst"},
+    };
+    QJsonArray assets;
+    for (const auto &[kind, name] : formats)
+        assets.append(releaseAsset(name));
+    for (const auto &[kind, name] : formats) {
+        if (kind == InstallKind::ArchPackage &&
+            QSysInfo::buildCpuArchitecture() != QStringLiteral("x86_64"))
+            continue;
+        UpdateChecker checker;
+        checker.setCurrentVersion("1.2.3");
+        checker.setInstallKind(kind);
+        UpdateCheckerTestPeer::release(checker, assets);
+        EXPECT_EQ(checker.latestAssetFileName(), name);
+        checker.setForceFakeUpdate(true);
+        checker.setFakeUpdateVersion("2.3.4");
+        QSignalSpy checks(&checker, &UpdateChecker::checkFinished);
+        checker.checkNow();
+        EXPECT_EQ(checker.latestAssetFileName(), name);
+        ASSERT_EQ(checks.count(), 1);
+        EXPECT_TRUE(checks.last()[2].toString().isEmpty());
+    }
 }

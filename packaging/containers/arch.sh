@@ -1,67 +1,68 @@
 #!/bin/bash
-# Clean Arch package build from the checkout. Runs as the unprivileged
-# builder user the image provides (makepkg refuses root); dependencies are
-# preinstalled in the image layers, and makepkg still verifies the declared
-# depends/makedepends/checkdepends are present. The source mount stays
-# read-only and all outputs stay in /work and /dist, which the caller makes
-# writable.
+# Build in a clean Arch container as an unprivileged user.
+# Mount the checkout read-only, a fresh writable /work, and a shared /dist.
 set -euo pipefail
 : "${VERSION:?set the intended artifact version}"
+mode=${1:-nocheck}
 ver="$(tr -d '[:space:]' < /source/VERSION)"
 export HOME=/work/home LANG=C.UTF-8
-mkdir -p "$HOME" /dist /work/pkg /work/stage/src
+mkdir -p "$HOME" /work/pkg
 
-# Stage the checkout as the upstream Trophy-<ver> tree the PKGBUILD expects.
-# PR versions differ from the released pkgver, so the PKGBUILD is rewritten
-# to build this exact tree (with integrity checking skipped for the local
-# tarball); the committed PKGBUILD itself is validated untouched by the
-# .SRCINFO comparison below and by local clean builds.
-mkdir -p "/work/stage/src/Trophy-$ver"
-tar -C /source --exclude=.git --exclude=build --exclude=AppDir --exclude=dist \
-    --exclude='*.AppImage' --exclude='*.pkg.tar.*' --exclude='__pycache__' \
-    --exclude='*.log' --exclude='.qmlls.ini' --exclude='*.qmlc' \
-    --exclude='.qtcreator' \
-    -cf - . | tar -C "/work/stage/src/Trophy-$ver" -xf -
-tar -czf "/work/pkg/Trophy-$ver.tar.gz" -C /work/stage/src "Trophy-$ver"
-cp /source/packaging/arch/trophy-recorder/PKGBUILD \
-   /source/packaging/arch/trophy-recorder/.SRCINFO /work/pkg/
+variant=trophy-recorder
+flags=()
+case "$mode" in
+    check) ;;
+    nocheck) flags+=(--nocheck) ;;
+    binary) variant=trophy-recorder-bin ;;
+    *) echo "Unknown Arch build mode: $mode" >&2; exit 2 ;;
+esac
 
 cd /work/pkg
+cp "/source/packaging/arch/$variant/"{PKGBUILD,.SRCINFO} .
 makepkg --printsrcinfo | diff - .SRCINFO
-committed_pkgver="$(sed -n 's/^pkgver=//p' PKGBUILD | head -n 1)"
-if [[ "$committed_pkgver" != "$ver" ]]; then
-    echo "WARNING: committed PKGBUILD pkgver=$committed_pkgver differs from VERSION=$ver;" >&2
-    echo "         expected between releases; the release must sync pkgver, sha256sums and .SRCINFO." >&2
+release_artifact="/dist/Trophy-$VERSION-x86_64.pkg.tar.zst"
+
+if [[ "$mode" == binary ]]; then
+    archive="Trophy-$ver-x86_64.pkg.tar.zst"
+    staged_source='"$_archive"'
+    cp "$release_artifact" "$archive"
+else
+    archive="Trophy-$ver.tar.gz"
+    staged_source='"Trophy-$pkgver.tar.gz"'
+    # Stage the checkout under the release tarball's expected directory.
+    stage="/work/stage/Trophy-$ver"
+    mkdir -p "$stage"
+    tar -C /source --exclude=.git --exclude=build --exclude=AppDir --exclude=dist \
+        --exclude='*.AppImage' --exclude='*.pkg.tar.*' --exclude='__pycache__' \
+        --exclude='*.log' --exclude='.qmlls.ini' --exclude='*.qmlc' \
+        --exclude='.qtcreator' -cf - . | tar -C "$stage" -xf -
+    tar -czf "$archive" -C /work/stage "Trophy-$ver"
 fi
+digest="$(sha256sum "$archive")"
+# Only the disposable PKGBUILD points to CI inputs. makepkg still verifies SHA-256.
 sed -i \
     -e "s/^pkgver=.*/pkgver=$ver/" \
-    -e "s|^source=.*|source=(\"Trophy-\$pkgver.tar.gz\")|" \
-    -e "s/^sha256sums=.*/sha256sums=('SKIP')/" \
-    -e "s/-DBUILD_TESTING=ON/-DBUILD_TESTING=OFF/" \
+    -e "s/^source=.*/source=($staged_source)/" \
+    -e "s/^sha256sums=.*/sha256sums=('${digest%% *}')/" \
     PKGBUILD
 
-# No check() here: like the DEB/RPM jobs, CI reuses the dedicated test job's
-# suite verdict and verifies this package by building it against Arch
-# libraries plus the payload smoke below. The committed PKGBUILD keeps
-# BUILD_TESTING=ON and check() for local/AUR builders.
-makepkg -f --noconfirm --nocheck
+time makepkg --noconfirm --log "${flags[@]}"
+makepkg --packagelist | sed -n '1p' > /work/package-path
+case "$mode" in
+    check)
+        grep -Fx 'BUILD_TESTING:BOOL=ON' src/build/CMakeCache.txt
+        test -f src/build/CTestTestfile.cmake
+        ;;
+    nocheck)
+        grep -Fx 'BUILD_TESTING:BOOL=OFF' src/build/CMakeCache.txt
+        test ! -e src/build/CTestTestfile.cmake
+        install -m644 "$(cat /work/package-path)" "$release_artifact"
+        ;;
+esac
 
-packages=()
-for package in /work/pkg/*.pkg.tar.zst; do
-    case "$package" in
-        *-debug-*) ;; # the automatic -debug split is not the release asset
-        *) packages+=("$package") ;;
-    esac
-done
-test "${#packages[@]}" -eq 1
-namcap /work/pkg/PKGBUILD "${packages[0]}" \
-    > /work/namcap.log 2>&1 || true
-cat /work/namcap.log
-if grep -q '^E:' /work/namcap.log; then
-    echo 'ERROR: namcap reported errors' >&2
-    exit 1
+if [[ "$mode" == binary ]]; then
+    mkdir /work/racing
+    cd /work/racing
+    cp /source/tests/fixtures/arch-racing-package/PKGBUILD .
+    makepkg --noconfirm
 fi
-
-# Smoke the exact package payload (linkage + isolated startup/shutdown).
-python3 /source/packaging/smoke_native.py "${packages[0]}" --log /work/arch-startup.log
-install -m644 "${packages[0]}" "/dist/Trophy-${VERSION}-x86_64.pkg.tar.zst"

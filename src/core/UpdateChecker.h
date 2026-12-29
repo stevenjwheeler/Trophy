@@ -42,6 +42,7 @@ class UpdateChecker : public QObject {
     Q_PROPERTY(QString currentVersion READ currentVersion WRITE setCurrentVersion NOTIFY
                    currentVersionChanged)
     Q_PROPERTY(QString latestReleaseNotes READ latestReleaseNotes NOTIFY latestReleaseNotesChanged)
+    Q_PROPERTY(bool archBinaryPackage READ archBinaryPackage CONSTANT)
 
 public:
     explicit UpdateChecker(QObject *parent = nullptr);
@@ -58,6 +59,14 @@ public:
     void setInstallKind(InstallKind kind) {
         m_installKind = kind;
     }
+
+    void setArchPackageName(const QString &name) {
+        m_archBinaryPackage = name == QStringLiteral("trophy-recorder-bin");
+    }
+    bool archBinaryPackage() const {
+        return m_archBinaryPackage;
+    }
+    Q_INVOKABLE QString archUpdateCommand(const QString &assetFileName) const;
 
     // Testing hook: when true, checkNow() skips the network and emits a
     // synthetic "newer version available" result using fakeUpdateVersion().
@@ -125,7 +134,11 @@ private slots:
     void onReplyFinished();
 
 private:
+    friend class UpdateCheckerTestPeer;
+
     void startRequest();
+    void processRelease(const QJsonObject &root);
+    void publishRelease(const QJsonObject &root, bool newer);
     QString selectAssetUrl(const QJsonObject &root, QString *outFileName, QString *outDigest) const;
 
     QNetworkAccessManager m_network;
@@ -133,6 +146,7 @@ private:
     QPointer<QNetworkReply> m_reply;
 
     InstallKind m_installKind = InstallKind::Unknown;
+    bool m_archBinaryPackage = false;
     bool m_forceFakeUpdate = false;
     QString m_fakeUpdateVersion = QStringLiteral("99.0.0");
     QString m_latestAssetUrl;

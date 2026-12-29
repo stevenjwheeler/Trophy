@@ -66,6 +66,15 @@ class NativePackageSmokeTest(unittest.TestCase):
         self.payload(app_name="trophy-recorder")
         self.assertEqual(self.check(), self.prefix)
 
+    def test_installed_arch_recorder_can_share_prefix_with_racing_game(self):
+        self.payload(app_name="trophy-recorder")
+        (self.prefix / "bin/trophy").write_text("racing fixture")
+        with patch.object(native, "command", side_effect=self.output):
+            self.assertEqual(native.check_tree(self.root, application_name="trophy-recorder"),
+                             self.prefix)
+        with self.assertRaisesRegex(RuntimeError, "exactly one application binary"):
+            self.check()
+
     def test_lib64_symlink_to_lib_is_not_a_second_library(self):
         # Arch installs /usr/lib64 as a symlink to /usr/lib.
         self.payload()

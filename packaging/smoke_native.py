@@ -41,26 +41,28 @@ def required(prefix, relative, executable=False):
     return path
 
 
-def find_binary(prefix):
+def find_binary(prefix, application_name=None):
     """The one application binary in a payload: bin/trophy, or the Arch
     package's bin/trophy-recorder (renamed to avoid the AUR racing game
     installed as trophy)."""
-    found = [prefix / "bin" / name for name in ("trophy", "trophy-recorder")
+    names = (application_name,) if application_name else ("trophy", "trophy-recorder")
+    found = [prefix / "bin" / name for name in names
              if (prefix / "bin" / name).is_file()]
     if len(found) != 1:
         raise RuntimeError(f"Expected exactly one application binary, found {len(found)}")
     return found[0]
 
 
-def check_tree(root):
+def check_tree(root, *, application_name=None):
     # Accept a prefix, DESTDIR tree, or CPack's single enclosing directory.
-    binaries = list(root.rglob("bin/trophy")) + list(root.rglob("bin/trophy-recorder"))
+    names = (application_name,) if application_name else ("trophy", "trophy-recorder")
+    binaries = [binary for name in names for binary in root.rglob(f"bin/{name}")]
     if len(binaries) != 1:
         raise RuntimeError(f"Expected exactly one application binary, found {len(binaries)}")
     prefix = binaries[0].parent.parent
     if (prefix / "share/trophy/kwin").exists():
         raise RuntimeError("Obsolete compositor helper bundled: share/trophy/kwin")
-    binary = find_binary(prefix)
+    binary = binaries[0]
     required(prefix, f"bin/{binary.name}", executable=True)
     # The Arch package renames the icon and license tree with the binary.
     app_name = binary.name
@@ -128,10 +130,13 @@ def extract_archive(archive, destination):
         stream.extractall(destination, members=members, filter="data")
 
 
-def verify(root, log):
-    prefix = check_tree(root)
+def verify(root, log, *, expect_arch_autostart=False):
+    # An installed Arch prefix can also contain the racing game's bin/trophy.
+    application_name = "trophy-recorder" if expect_arch_autostart else None
+    prefix = check_tree(root, application_name=application_name)
     # Native prefixes link the host's Qt/FFmpeg by design.
-    smoke(find_binary(prefix), log, expect_bundled_runtime=False)
+    smoke(find_binary(prefix, application_name), log, expect_bundled_runtime=False,
+          expect_arch_autostart=expect_arch_autostart)
     print(f"Native payload/linkage/startup passed: {prefix}")
 
 

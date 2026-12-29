@@ -24,7 +24,8 @@ enum class InstallKind {
 class InstallInfo {
 public:
     // Detect how the running binary was installed. Safe to call at startup.
-    static InstallKind detect();
+    // Pacman can identify the owning package name, regardless of its source.
+    static InstallKind detect(QString *archPackageName = nullptr);
 
     static QString name(InstallKind kind);
 

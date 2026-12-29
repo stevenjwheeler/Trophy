@@ -2,7 +2,7 @@
 
 pkgname=trophy-recorder
 pkgver=0.13.1
-pkgrel=1
+pkgrel=2
 pkgdesc="Wayland-native game recording and clipping tool"
 arch=('x86_64')
 url="https://github.com/stevenjwheeler/Trophy"
@@ -14,12 +14,12 @@ license=('GPL-3.0-or-later' 'CC-BY-4.0')
 # provide the daemon and pw-play (used for the completion chime); libva is
 # dlopened by VaapiVideoProcessor (deliberately not linked, so the app still
 # starts without it); mesa provides libgbm/libEGL for the DMA-BUF path;
-# xdg-desktop-portal is contacted over D-Bus for ScreenCast. gcc-libs is
-# listed explicitly for libstdc++/libgcc_s even though namcap calls it
-# implicitly satisfied. Remove an entry only with its runtime use.
+# xdg-desktop-portal is contacted over D-Bus for ScreenCast.
+# libgcc and libstdc++ provide the directly linked GCC runtimes.
 depends=(
   glibc
-  gcc-libs
+  libgcc
+  libstdc++
   qt6-base
   qt6-declarative
   qt6-multimedia
@@ -40,21 +40,17 @@ depends=(
   xdg-desktop-portal
 )
 makedepends=(
-  base-devel
   cmake
   ninja
-  pkgconf
 )
 checkdepends=(
   gtest
   git
-  qt6-svg
   dbus
   python
   wireplumber
   appstream
   desktop-file-utils
-  nodejs
   ttf-dejavu
 )
 optdepends=(
@@ -69,11 +65,15 @@ source=("$pkgname-$pkgver.tar.gz::https://github.com/stevenjwheeler/Trophy/archi
 sha256sums=('c50c01bc5dad4ab0b37273c1af55ac9c71698dfc95593a6d1a63372be78a5cf2')
 
 build() {
+  # makepkg sets CHECKFUNC from its check option (including --check/--nocheck).
+  local build_testing=OFF
+  if (( CHECKFUNC )); then
+    build_testing=ON
+  fi
   cmake -S "Trophy-$pkgver" -B build -GNinja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
-    -DBUILD_TESTING=ON \
-    -DTROPHY_ENABLE_DEVELOPMENT_CHECKS=OFF \
+    -DBUILD_TESTING="$build_testing" \
     -DAPP_VERSION="$pkgver" \
     -DQT_QML_GENERATE_QMLLS_INI=OFF
   cmake --build build
@@ -95,7 +95,7 @@ check() {
   desktop-file-validate "Trophy-$pkgver/packaging/io.github.stevenjwheeler.Trophy.desktop"
   appstreamcli validate --no-net "Trophy-$pkgver/packaging/io.github.stevenjwheeler.Trophy.metainfo.xml"
 
-  ctest --test-dir build --output-on-failure --timeout 300
+  ctest --test-dir build --output-on-failure --no-tests=error --timeout 300
 }
 
 package() {

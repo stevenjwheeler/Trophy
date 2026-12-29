@@ -14,10 +14,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-
-#include <cstdio>
+#include <QSysInfo>
 
 namespace TrophyBackend {
+namespace {
+QString archAssetName(const QString &version) {
+    return QStringLiteral("Trophy-%1-x86_64.pkg.tar.zst").arg(version);
+}
+} // namespace
 
 UpdateChecker::UpdateChecker(QObject *parent) : QObject(parent), m_network(this) {
     m_network.setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
@@ -79,6 +83,13 @@ QString UpdateChecker::formatReleaseNotes(const QString &markdown, const QColor 
     return TrophyBackend::releaseNotesHtml(markdown, accentColor, cardColor);
 }
 
+QString UpdateChecker::archUpdateCommand(const QString &assetFileName) const {
+    if (m_installKind != InstallKind::ArchPackage || m_archBinaryPackage ||
+        assetFileName != m_latestAssetFileName || m_latestAssetUrl.isEmpty())
+        return {};
+    return InstallInfo::manualCommand(m_installKind, assetFileName);
+}
+
 QString UpdateChecker::selectAssetUrl(const QJsonObject &root, QString *outFileName,
                                       QString *outDigest) const {
     if (outFileName)
@@ -88,6 +99,7 @@ QString UpdateChecker::selectAssetUrl(const QJsonObject &root, QString *outFileN
 
     const QJsonArray assets = root.value("assets").toArray();
     QString wantedSuffix;
+    QString wantedName;
     switch (m_installKind) {
     case InstallKind::AppImage:
         wantedSuffix = QStringLiteral(".AppImage");
@@ -101,6 +113,15 @@ QString UpdateChecker::selectAssetUrl(const QJsonObject &root, QString *outFileN
     case InstallKind::PortablePrefix:
         wantedSuffix = QStringLiteral(".tar.xz");
         break;
+    case InstallKind::ArchPackage: {
+        if (m_archBinaryPackage || QSysInfo::buildCpuArchitecture() != QStringLiteral("x86_64"))
+            return {};
+        QString version = root.value("tag_name").toString().trimmed();
+        if (version.startsWith('v'))
+            version.remove(0, 1);
+        wantedName = archAssetName(version);
+        break;
+    }
     default:
         return QString();
     }
@@ -108,13 +129,15 @@ QString UpdateChecker::selectAssetUrl(const QJsonObject &root, QString *outFileN
     for (const QJsonValue &v : assets) {
         const QJsonObject a = v.toObject();
         const QString name = a.value("name").toString();
-        if (!name.endsWith(wantedSuffix))
+        const QString url = a.value("browser_download_url").toString();
+        if (url.isEmpty() ||
+            (wantedName.isEmpty() ? !name.endsWith(wantedSuffix) : name != wantedName))
             continue;
         if (outFileName)
             *outFileName = name;
         if (outDigest)
             *outDigest = a.value("digest").toString();
-        return a.value("browser_download_url").toString();
+        return url;
     }
     return QString();
 }
@@ -132,6 +155,9 @@ void UpdateChecker::checkNow() {
         const QString ver = m_fakeUpdateVersion;
         QString assetName;
         switch (m_installKind) {
+        case InstallKind::AppImage:
+            assetName = QStringLiteral("Trophy-%1-x86_64.AppImage").arg(ver);
+            break;
         case InstallKind::DebianPackage:
             assetName = QStringLiteral("Trophy-%1-amd64.deb").arg(ver);
             break;
@@ -139,25 +165,31 @@ void UpdateChecker::checkNow() {
             assetName = QStringLiteral("Trophy-%1-x86_64.rpm").arg(ver);
             break;
         case InstallKind::PortablePrefix:
-            assetName = QStringLiteral("Trophy-%1-Linux.tar.xz").arg(ver);
+            assetName = QStringLiteral("Trophy-%1.tar.xz").arg(ver);
             break;
-        default:
-            assetName = QStringLiteral("Trophy-%1-x86_64.AppImage").arg(ver);
+        case InstallKind::ArchPackage:
+            assetName = archAssetName(ver);
+            break;
+        case InstallKind::Unknown:
             break;
         }
-        m_latestAssetUrl =
-            QStringLiteral("https://github.com/stevenjwheeler/Trophy/releases/download/v%1/%2")
-                .arg(ver, assetName);
-        m_latestAssetFileName = assetName;
-        m_latestDigest.clear();
-        m_latestReleaseNotes = QStringLiteral("## What's new in %1\n\n- Fake changelog entry one.\n"
-                                              "- Fake changelog entry two.")
-                                   .arg(ver);
-        emit latestReleaseNotesChanged();
-        emit checkFinished(
-            true, QStringLiteral("v%1").arg(ver),
-            QStringLiteral("https://github.com/stevenjwheeler/Trophy/releases/tag/v%1").arg(ver));
-        emit detailsReady(m_latestAssetUrl, m_latestAssetFileName, m_latestDigest);
+        const QString releaseBase =
+            QStringLiteral("https://github.com/stevenjwheeler/Trophy/releases/");
+        QJsonArray assets;
+        if (!assetName.isEmpty()) {
+            assets.append(QJsonObject{
+                {"name", assetName},
+                {"browser_download_url",
+                 releaseBase + QStringLiteral("download/v%1/%2").arg(ver, assetName)},
+            });
+        }
+        publishRelease(
+            {
+                {"tag_name", QStringLiteral("v%1").arg(ver)},
+                {"body", QStringLiteral("## What's new in %1\n\n- Simulated release.").arg(ver)},
+                {"assets", assets},
+            },
+            true);
         return;
     }
     startRequest();
@@ -181,20 +213,17 @@ void UpdateChecker::onReplyFinished() {
     }
     reply->deleteLater();
 
-    bool newer = false;
-    QString latestVersion;
-    QString releaseUrl;
-
     if (reply->error() != QNetworkReply::NoError) {
         qWarning("Update check failed: %s", reply->errorString().toUtf8().constData());
         emit checkFailed();
         return;
     }
 
-    const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-    const QJsonObject root = doc.object();
+    processRelease(QJsonDocument::fromJson(reply->readAll()).object());
+}
+
+void UpdateChecker::processRelease(const QJsonObject &root) {
     const QString tagName = root["tag_name"].toString();
-    releaseUrl = root["html_url"].toString();
     int rMajor = 0, rMinor = 0, rPatch = 0;
     int cMajor = 0, cMinor = 0, cPatch = 0;
     if (!parseVersion(tagName, &rMajor, &rMinor, &rPatch) ||
@@ -206,12 +235,15 @@ void UpdateChecker::onReplyFinished() {
         return;
     }
 
-    latestVersion = tagName;
-    if (compareVersions(rMajor, rMinor, rPatch, cMajor, cMinor, cPatch) > 0) {
-        newer = true;
+    const bool newer = compareVersions(rMajor, rMinor, rPatch, cMajor, cMinor, cPatch) > 0;
+    if (newer) {
         qDebug("Update available: %s (running %s)", tagName.toUtf8().constData(),
                m_currentVersion.toUtf8().constData());
     }
+    publishRelease(root, newer);
+}
+
+void UpdateChecker::publishRelease(const QJsonObject &root, bool newer) {
     QString fn, digest;
     const QString url = selectAssetUrl(root, &fn, &digest);
     m_latestAssetUrl = url;
@@ -220,7 +252,7 @@ void UpdateChecker::onReplyFinished() {
     m_latestReleaseNotes = root.value("body").toString();
     emit latestReleaseNotesChanged();
 
-    emit checkFinished(newer, latestVersion, releaseUrl);
+    emit checkFinished(newer, root["tag_name"].toString(), root["html_url"].toString());
     emit detailsReady(m_latestAssetUrl, m_latestAssetFileName, m_latestDigest);
 }
 

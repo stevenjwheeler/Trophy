@@ -77,69 +77,159 @@ distribution is not maintained; do not recreate its removed packaging.
 
 ### Arch Linux (AUR)
 
-`packaging/arch/trophy-recorder/` holds the maintained `PKGBUILD` and
-generated `.SRCINFO` for the `trophy-recorder` package. It is named
-`trophy-recorder` (not `trophy`) because the AUR `trophy` package is an
-unrelated 2D racing game that installs `/usr/bin/trophy`; both packages can
-be installed side by side. The package therefore installs the binary as
-`trophy-recorder`, the icon as `trophy-recorder.svg` and license notices
-under `/usr/share/licenses/trophy-recorder/`, while keeping the reverse-DNS
-desktop id `io.github.stevenjwheeler.Trophy` that portal backends require.
+- `trophy-recorder` builds the official release source. With makepkg's
+  default `check` setting, it builds and runs the full CTest suite.
+  `makepkg --nocheck` disables the CMake test targets, skips `check()`,
+  and skips explicit test dependency resolution.
+- `trophy-recorder-bin` repackages the official x86_64 native Arch release
+  artifact after SHA-256 verification. Its AUR publication is pending the
+  first official release with that asset. The 0.13.1 GitHub release has no
+  native Arch asset.
 
-```sh
-cd packaging/arch/trophy-recorder
-makepkg -si          # install build/test dependencies, build, test, install
-namcap PKGBUILD *.pkg.tar.zst
-sudo pacman -R trophy-recorder   # uninstall
-```
+Both variants install `/usr/bin/trophy-recorder`, the
+`trophy-recorder.svg` icon, `/usr/lib/libTrophy.so`, and the existing
+licence notices under `/usr/share/licenses/trophy-recorder/`. The desktop
+and AppStream IDs remain `io.github.stevenjwheeler.Trophy`. The variants
+conflict with each other and leave the unrelated AUR racing game
+`trophy` and its files available.
 
-After editing the PKGBUILD, regenerate `.SRCINFO` and commit both:
+From the source recipe directory, use `makepkg -si` for the checked build
+or `makepkg -si --nocheck` to build and install without tests. When the
+binary recipe is published, use `makepkg -si` from its directory. Pacman
+asks to remove the installed variant when switching via the other
+variant's package file. Both variants use the same settings and
+recording locations.
 
-```sh
-makepkg --printsrcinfo > .SRCINFO
-```
+The 0.13.1 source archive supports `BUILD_TESTING`. The branch added
+`TROPHY_ENABLE_DEVELOPMENT_CHECKS` after that tag, so passing it to the
+release archive caused the unused-variable warning. The AUR source
+recipe uses `BUILD_TESTING`, and the GitHub quality job still enables
+the development checks on the branch it builds.
 
-Publishing to the AUR is a manual maintainer step, not automated by CI:
-push the `PKGBUILD` and `.SRCINFO` (and nothing else) to
-`ssh://aur@aur.archlinux.org/trophy-recorder.git`. CI builds the package
-from the checkout in a clean Arch container (see
-[container package checks](containers/README.md)) and uploads the resulting
-`.pkg.tar.zst` as a release asset; the AUR build itself downloads the
-released upstream tarball and verifies its SHA-256.
+#### Preparing an AUR update
 
-Release checklist for the Arch package (in order):
+1. Let the normal CI release job prepare its draft and review and publish
+   the GitHub release. The draft already includes the native Arch asset
+   and its checksum in `SHA256SUMS`.
+2. On x86_64 Arch, run the preparation script as an unprivileged maintainer.
+   It requires Python, GitHub CLI, bsdtar and makepkg. Use a fresh output
+   directory.
 
-1. Bump `pkgver` in the PKGBUILD to the new `VERSION` and reset `pkgrel=1`
-   (in the release PR if the version is already known; the checksum in
-   step 3 can only follow once the tag and its GitHub archive exist).
-2. After the `vX.Y.Z` tag exists, download
-   `https://github.com/stevenjwheeler/Trophy/archive/refs/tags/vX.Y.Z.tar.gz`
-   and record its SHA-256 in `sha256sums`.
-3. Regenerate `.SRCINFO` (`makepkg --printsrcinfo > .SRCINFO`) and commit
-   both files together; CI fails if they disagree.
-4. Verify with `namcap PKGBUILD *.pkg.tar.zst` (no `E:` lines) and a clean
-   `makepkg -si` build, then push both files to the AUR repository.
+   ```sh
+   python3 packaging/arch/prepare_release.py vX.Y.Z /tmp/trophy-aur-vX.Y.Z
+   ```
 
-`namcap` warnings on this package are expected and intentional; do not
-"fix" them by dropping dependencies:
+   The script uses the published stable release, hashes the exact source
+   archive URL, verifies the native archive against GitHub's SHA-256
+   digest, checks its pacman metadata and generates both `.SRCINFO` files.
+   It fails if the official native asset or digest is unavailable. To
+   update a recipe within the same upstream release, increment its
+   `pkgrel` and regenerate `.SRCINFO` with `makepkg --printsrcinfo`.
+3. Review the generated recipe diffs and validate both clean builds and
+   checksums. Copy each `PKGBUILD` and `.SRCINFO` to the matching AUR Git
+   repository and publish through the maintainer workflow. CI tests the
+   two recipes using its own native artifact within the same run.
 
-- `Dependency libgcc/libstdc++ detected and implicitly satisfied` and
-  `Dependency included, but may not be needed ('gcc-libs')` — `gcc-libs` is
-  listed explicitly for the C++ runtime, per Arch packaging convention.
-- `may not be needed ('qt6-multimedia')`, `('qt6-svg')`, `('qt6-wayland')` —
-  Qt loads the multimedia backend, the SVG image-format plugin and the
-  Wayland platform plugin at runtime; none appear as `DT_NEEDED`, but the
-  app is broken (failed QML icon decoding / no Wayland display) without
-  them. The CTest suite catches their absence.
-- `may not be needed ('pipewire')`, `('pipewire-audio')` — the daemon and
-  `pw-play` (completion chime) are executables, not libraries.
-- `may not be needed ('libva')` — VA-API support dlopens `libva` at runtime
-  by design, so the app still starts on hosts without it.
-- `may not be needed ('libdrm')`, `('mesa')` — DMA-BUF/EGL support needs
-  libdrm symbols and Mesa's `libgbm`/`libEGL` implementations.
-- `may not be needed ('xdg-desktop-portal')` — ScreenCast and shortcuts go
-  through the portal over D-Bus; a compatible backend is also required
-  (see the package's `optdepends`).
+#### Namcap findings
+
+- `libgcc` and `libstdc++` provide the directly linked
+  `libgcc_s.so.1` and `libstdc++.so.6`. Current Arch splits them out of
+  the `gcc-libs` umbrella package. Both recipes declare the specific
+  providers even when namcap finds them transitively.
+  [Arch package metadata](https://archlinux.org/packages/core/x86_64/gcc-libs/)
+- Qt loads backend and platform plugins from `qt6-multimedia`,
+  `qt6-svg` and `qt6-wayland` at runtime.
+- `pipewire` and `pipewire-audio` supply the daemon and `pw-play`.
+- The DMA-BUF path uses DRM and Mesa's GBM/EGL implementations. Trophy
+  loads the `libva` runtime dynamically for VA-API.
+- Trophy contacts `xdg-desktop-portal` over D-Bus for ScreenCast and
+  shortcuts. Install the optional backend appropriate for your desktop.
+
+#### Clean Arch build measurements
+
+These are `makepkg` wall times from disposable Arch x86_64 builders
+with GCC 16.2.1, Qt 6.12.1, FFmpeg 9.1 and six build jobs. The
+source archives were already local, and some builds shared CPU time.
+
+| Source | Checks enabled | `--nocheck` | Checked suite |
+| --- | ---: | ---: | --- |
+| Released 0.13.1 | 29m 21s | 7m 13s | 1,631 passed, 49 skipped |
+| PR #66 branch | 23m 27s | 7m 51s | 1,644 passed, 50 skipped |
+
+CTest took 15m 07s for the released source and 13m 57s for the
+branch, with zero failures in either suite. Both no-check builds had
+no CMake test targets. The binary
+recipe repackaged the locally built branch archive in about 3s.
+
+Both source modes installed the same paths and runtime dependency
+lists. The only payload differences were build timestamps in Qt's
+resource table in `libTrophy.so` and the corresponding ELF build ID
+and debug link. The executable code and dynamic library requirements
+matched. The binary package preserved the native archive's payload
+byte for byte.
+
+Pacman installed, reinstalled, switched in both directions and removed
+both variants while preserving test settings, recordings and library data.
+Both variants passed ownership, integrity, desktop, AppStream, runtime
+linkage, headless startup and autostart filename checks. The actual
+`trophy` 2.0.4 racing package also survived these transactions. Its
+legacy ClanLib dependency needed local compatibility changes for the
+test build. Its before-and-after integrity reports matched, including
+the missing documentation directories excluded by the Arch container.
+
+#### CachyOS desktop acceptance for PR #66
+
+Both Arch variants passed manual acceptance on CachyOS with KDE Plasma
+Wayland and an NVIDIA RTX 4060. Testing covered switching between the
+packages, desktop integration, recording with NVENC, autostart, and
+preservation of settings, recordings and other user data.
+
+Trophy reported **Arch package** and displayed the AUR update guidance.
+The simulated GitHub package confirmation showed
+`Trophy-99.0.0-x86_64.pkg.tar.zst` and
+`sudo pacman -U ./Trophy-99.0.0-x86_64.pkg.tar.zst`.
+An existing user-local AppImage desktop entry shadowed the system
+launcher until temporarily disabled during the desktop check.
+
+Real GitHub downloads and public AUR installation are deferred until a
+release includes the official native asset and the AUR registrations
+are available.
+
+#### Repeating KDE Wayland acceptance
+
+Use a disposable VM or test account with a Plasma Wayland session,
+a working portal and PipeWire session, and the desired GPU/driver.
+Build the branch package using the
+[Arch container commands](containers/README.md#arch-package-builds).
+Use test settings and recordings in the disposable account.
+
+1. Install the branch package with `sudo pacman -U /path/to/Trophy-version-x86_64.pkg.tar.zst`.
+   Confirm `pacman -Qo /usr/bin/trophy-recorder` reports the installed
+   variant and launch **Trophy** from the application menu. Verify the
+   launcher and running application use the Trophy icon.
+2. Open **Information**. When an update is available, the update panel
+   should display **Install method: Arch package**. Enable **Start on login** and check
+   `~/.config/autostart/io.github.stevenjwheeler.Trophy.desktop` for
+   `Exec=/usr/bin/trophy-recorder --minimized` and `Icon=trophy-recorder`.
+   Log out and back in to confirm that Plasma launches it. Disable the
+   option and confirm that Trophy removes the managed entry.
+3. Record a short screen or window with sound, play it back from the
+   library and review the startup and recording logs. Test the intended GPU
+   encoder and verify portal selection on the machine under test.
+4. Reinstall or switch to the other variant with `pacman -U` and approve
+   the conflict prompt when switching. Confirm settings and recordings
+   remain available. Repeat in the other direction. Remove the installed
+   recorder package with `sudo pacman -R <variant>`, check that its launcher
+   and files disappear, and verify user data remains. If the actual
+   unrelated `trophy` AUR game is installed, verify its package, launcher
+   and executable survive each recorder transaction.
+5. Launch the installed recorder with `TROPHY_FORCE_FAKE_UPDATE=1` and run
+   **Info → Check for updates**. On `trophy-recorder`, choose **Use GitHub
+   package…** and verify the confirmation shows
+   `sudo pacman -U ./Trophy-99.0.0-x86_64.pkg.tar.zst`. The action simulates
+   the update. On `trophy-recorder-bin`, verify the page gives AUR
+   update guidance. A real GitHub download can be verified when a newer
+   release carries the native Arch artifact.
 
 ## Drafting a release
 

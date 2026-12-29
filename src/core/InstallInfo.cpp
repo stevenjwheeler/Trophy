@@ -8,24 +8,30 @@
 #include "InstallInfo.h"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStringList>
 
 namespace TrophyBackend {
 
 namespace {
-bool runQuery(const QString &program, const QStringList &args) {
+bool runQuery(const QString &program, const QStringList &args, QString *output = nullptr) {
     QProcess p;
     p.start(program, args);
     if (!p.waitForFinished(3000))
         return false;
-    return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0)
+        return false;
+    if (output)
+        *output = QString::fromUtf8(p.readAllStandardOutput()).trimmed();
+    return true;
 }
 } // namespace
 
-InstallKind InstallInfo::detect() {
+InstallKind InstallInfo::detect(QString *archPackageName) {
+    if (archPackageName)
+        archPackageName->clear();
     // Testing hook: override the detected install kind so the update
     // UI can be exercised for every supported format without
     // reinstalling. Values: appimage, deb, rpm, tar/portable, unknown.
@@ -47,8 +53,6 @@ InstallKind InstallInfo::detect() {
     }
 
     const QString appPath = QCoreApplication::applicationFilePath();
-    const QFileInfo appInfo(appPath);
-    const QString appDir = appInfo.canonicalFilePath().section('/', 0, -2);
 
     // AppImage: the runtime sets APPIMAGE to the original file path and
     // APPDIR to the mount root. Require the executable to actually live
@@ -68,7 +72,7 @@ InstallKind InstallInfo::detect() {
         return InstallKind::DebianPackage;
     if (runQuery("rpm", QStringList() << "-qf" << appPath))
         return InstallKind::RpmPackage;
-    if (runQuery("pacman", QStringList() << "-Qo" << appPath))
+    if (runQuery("pacman", QStringList() << "-Qqo" << appPath, archPackageName))
         return InstallKind::ArchPackage;
 
     // Not owned by a package manager and not an AppImage: a manually
@@ -102,6 +106,13 @@ QString InstallInfo::manualCommand(InstallKind kind, const QString &assetFileNam
         return QStringLiteral("sudo apt install ./%1").arg(assetFileName);
     case InstallKind::RpmPackage:
         return QStringLiteral("sudo dnf install ./%1").arg(assetFileName);
+    case InstallKind::ArchPackage: {
+        static const QRegularExpression archAssetName(
+            QStringLiteral(R"(\ATrophy-[0-9]+\.[0-9]+\.[0-9]+-x86_64\.pkg\.tar\.zst\z)"));
+        if (archAssetName.match(assetFileName).hasMatch())
+            return QStringLiteral("sudo pacman -U ./%1").arg(assetFileName);
+        return {};
+    }
     case InstallKind::PortablePrefix:
         return QStringLiteral("tar -xf %1 -C <prefix>").arg(assetFileName);
     default:

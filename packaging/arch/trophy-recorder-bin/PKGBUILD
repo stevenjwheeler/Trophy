@@ -1,0 +1,62 @@
+# Maintainer: Steven Wheeler <swheeler2013@outlook.com>
+
+pkgname=trophy-recorder-bin
+pkgver=0.13.1
+pkgrel=1
+pkgdesc="Wayland-native game recording and clipping tool (precompiled)"
+arch=('x86_64')
+url="https://github.com/stevenjwheeler/Trophy"
+license=('GPL-3.0-or-later' 'CC-BY-4.0')
+# Keep runtime and optional dependencies in sync with trophy-recorder.
+depends=(
+  glibc
+  libgcc
+  libstdc++
+  qt6-base
+  qt6-declarative
+  qt6-multimedia
+  qt6-svg
+  qt6-wayland
+  ffmpeg
+  libpipewire
+  pipewire
+  pipewire-audio
+  libva
+  libdrm
+  libglvnd
+  mesa
+  libyaml
+  sqlite
+  zlib
+  hicolor-icon-theme
+  xdg-desktop-portal
+)
+optdepends=(
+  'xdg-desktop-portal-kde: ScreenCast backend for KDE Plasma'
+  'xdg-desktop-portal-gnome: ScreenCast backend for GNOME'
+  'xdg-desktop-portal-hyprland: ScreenCast backend for Hyprland'
+  'xdg-desktop-portal-wlr: ScreenCast backend for wlroots compositors'
+  'intel-media-driver: VA-API acceleration on supported Intel GPUs'
+  'nvidia-utils: NVENC hardware encoding on NVIDIA GPUs'
+)
+provides=("trophy-recorder=$pkgver")
+conflicts=('trophy-recorder')
+options=('!strip' '!debug')
+
+# Publication pending the first official native Arch release asset.
+# CI fills these arrays in a disposable copy and verifies its artifact.
+_archive="Trophy-$pkgver-$CARCH.pkg.tar.zst"
+source=()
+sha256sums=()
+noextract=("${source[@]%%::*}")
+
+package() {
+  if [[ ${#source[@]} -ne 1 || ! ${sha256sums[0]} =~ ^[[:xdigit:]]{64}$ ]]; then
+    printf '%s\n' 'A native Trophy release asset with a pinned SHA-256 is required.' >&2
+    return 1
+  fi
+
+  # The official package installs its entire payload under usr/.
+  # makepkg generates fresh pacman metadata for this package.
+  bsdtar -xpf "$srcdir/$_archive" -C "$pkgdir" usr
+}
