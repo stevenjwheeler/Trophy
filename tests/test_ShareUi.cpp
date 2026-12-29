@@ -527,32 +527,62 @@ TEST_F(SharingUiTest, DmaBufOptionsDisableForSoftwareWithoutChangingSavedPrefere
         QSignalSpy writes(preferences, SIGNAL(useDmaBufChanged()));
         ASSERT_TRUE(writes.isValid());
         ASSERT_TRUE(wait([&] { return toggle->width() > 0 && toggle->isEnabled(); }));
+        const auto effectiveOpacity = [](const QQuickItem *item) {
+            qreal opacity = 1.0;
+            for (; item; item = item->parentItem())
+                opacity *= item->opacity();
+            return opacity;
+        };
         auto click = [&] {
             QTest::mouseClick(
                 &window, Qt::LeftButton, Qt::NoModifier,
                 toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint());
         };
+        const auto expectDisabled = [&] {
+            EXPECT_FALSE(toggle->isEnabled());
+            EXPECT_DOUBLE_EQ(effectiveOpacity(toggle), 0.5);
+            if (!isWizard) {
+                const auto helpText = option->property("help").toString();
+                ASSERT_FALSE(helpText.isEmpty());
+                QQuickItem *help = nullptr;
+                for (auto *item : option->findChildren<QQuickItem *>()) {
+                    if (item->property("text").toString() == helpText) {
+                        help = item;
+                        break;
+                    }
+                }
+                ASSERT_NE(help, nullptr);
+                EXPECT_TRUE(help->isVisible());
+                EXPECT_DOUBLE_EQ(effectiveOpacity(help), 1.0);
+            }
+            click();
+            EXPECT_TRUE(preferences->property("useDmaBuf").toBool());
+            EXPECT_TRUE(toggle->property("checked").toBool());
+            EXPECT_TRUE(writes.isEmpty());
+        };
+        EXPECT_DOUBLE_EQ(effectiveOpacity(toggle), 1.0);
         preferences->setProperty("encoder", "x264");
         ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
-        EXPECT_DOUBLE_EQ(option->opacity(), 0.5);
-        click();
-        EXPECT_TRUE(preferences->property("useDmaBuf").toBool());
-        EXPECT_TRUE(toggle->property("checked").toBool());
-        EXPECT_TRUE(writes.isEmpty());
+        expectDisabled();
         preferences->setProperty("encoder", "auto");
         ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
         hardware->setProperty("recommendedEncoderName", "x264");
         ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
-        EXPECT_TRUE(writes.isEmpty());
+        expectDisabled();
         hardware->setProperty("recommendedEncoderName", "vaapi_h264");
         ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
         preferences->setProperty("encoder", "vaapi_h264");
+        hardware->setProperty("dmaBufAvailable", false);
+        ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
+        expectDisabled();
+        hardware->setProperty("dmaBufAvailable", true);
+        ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
         recorder->setProperty("isRecording", true);
         ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
-        click();
-        EXPECT_TRUE(writes.isEmpty());
+        expectDisabled();
         recorder->setProperty("isRecording", false);
         ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
+        EXPECT_DOUBLE_EQ(effectiveOpacity(toggle), 1.0);
         click();
         ASSERT_TRUE(wait([&] { return !preferences->property("useDmaBuf").toBool(); }));
         EXPECT_EQ(writes.size(), 1);
