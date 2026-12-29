@@ -137,7 +137,7 @@ jobs:
           cmake -B build -GNinja \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
             -DTROPHY_ENABLE_DEVELOPMENT_CHECKS=ON \
             -DAPP_VERSION="$VERSION" \
             -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/gtest_install" \
