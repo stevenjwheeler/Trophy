@@ -313,8 +313,9 @@ TEST_F(FilmstripCacheTest, ChangedMediaCannotPublishOrDeliverStaleStrip) {
     ASSERT_TRUE(gate->staged.tryAcquire(1, 5000));
     const QDir cacheDir = RecordingSidecars::directory(path);
     EXPECT_TRUE(cacheDir.entryList({"*.jpg", "*.index"}, QDir::Files).isEmpty());
-    ASSERT_EQ(::rename(QFile::encodeName(replacement).constData(),
-                       QFile::encodeName(path).constData()), 0);
+    ASSERT_EQ(
+        ::rename(QFile::encodeName(replacement).constData(), QFile::encodeName(path).constData()),
+        0);
     EXPECT_TRUE(mediaFingerprint(path).sameFileAndMtime(next));
 
     FilmstripCache newer;
@@ -323,7 +324,8 @@ TEST_F(FilmstripCacheTest, ChangedMediaCannotPublishOrDeliverStaleStrip) {
     ASSERT_TRUE(fresh.wait(10000));
     gate->resume.release();
     ASSERT_TRUE(spy.wait(10000));
-    EXPECT_FALSE(gate->staged.tryAcquire()) << "the stale worker should reuse the replacement cache";
+    EXPECT_FALSE(gate->staged.tryAcquire())
+        << "the stale worker should reuse the replacement cache";
     ASSERT_EQ(spy.size(), 1);
     const QStringList thumbs = spy.first().at(1).toStringList();
     ASSERT_EQ(thumbs.size(), 2);
@@ -372,8 +374,9 @@ TEST_F(FilmstripCacheTest, QueuedCacheHitRegeneratesAfterSamePathReplacement) {
     spy.clear();
 
     cache.requestThumbs(path, 2); // A hit queued before the replacement.
-    ASSERT_EQ(::rename(QFile::encodeName(replacement).constData(),
-                       QFile::encodeName(path).constData()), 0);
+    ASSERT_EQ(
+        ::rename(QFile::encodeName(replacement).constData(), QFile::encodeName(path).constData()),
+        0);
     ASSERT_TRUE(spy.wait(10000));
     ASSERT_EQ(spy.size(), 1);
     const QStringList updated = spy.first().at(1).toStringList();

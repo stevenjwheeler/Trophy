@@ -20,7 +20,9 @@ struct MediaFingerprint {
     qint64 ctimeSeconds = 0;
     qint64 ctimeNanoseconds = 0;
 
-    bool exists() const { return size >= 0; }
+    bool exists() const {
+        return size >= 0;
+    }
 
     bool sameFileAndMtime(const MediaFingerprint &other) const {
         return exists() && size == other.size && device == other.device && inode == other.inode &&
@@ -34,8 +36,8 @@ inline MediaFingerprint mediaFingerprint(const QString &filePath) {
     struct stat info {};
     if (::stat(QFile::encodeName(filePath).constData(), &info) != 0 || !S_ISREG(info.st_mode))
         return {};
-    return {info.st_size, info.st_dev, info.st_ino, info.st_mtim.tv_sec, info.st_mtim.tv_nsec,
-            info.st_ctim.tv_sec, info.st_ctim.tv_nsec};
+    return {info.st_size,         info.st_dev,         info.st_ino,         info.st_mtim.tv_sec,
+            info.st_mtim.tv_nsec, info.st_ctim.tv_sec, info.st_ctim.tv_nsec};
 }
 
 inline QDataStream &operator<<(QDataStream &out, const MediaFingerprint &value) {
@@ -44,8 +46,8 @@ inline QDataStream &operator<<(QDataStream &out, const MediaFingerprint &value) 
 }
 
 inline QDataStream &operator>>(QDataStream &in, MediaFingerprint &value) {
-    return in >> value.size >> value.device >> value.inode >> value.mtimeSeconds
-              >> value.mtimeNanoseconds >> value.ctimeSeconds >> value.ctimeNanoseconds;
+    return in >> value.size >> value.device >> value.inode >> value.mtimeSeconds >>
+           value.mtimeNanoseconds >> value.ctimeSeconds >> value.ctimeNanoseconds;
 }
 
 } // namespace TrophyBackend

@@ -44,7 +44,7 @@ constexpr int kPeakRate = 8000;
 // Max-abs is accumulated in timeline-positioned blocks, then reduced against
 // one shared file span. Missing timestamps fall back to contiguous samples.
 constexpr int kBlockSamples = 256;
-constexpr int kMaxTracks = 32;              // same bound as the sidecar schema
+constexpr int kMaxTracks = 32; // same bound as the sidecar schema
 // Keep ordinary audio legible without making near-silence look loud:
 // normalization may boost by at most 20 dB (10x).
 constexpr float kNormalizationFloor = 0.1f;
@@ -377,8 +377,8 @@ CachedPeaks readCache(const QString &filePath, int bucketsWanted,
         return out;
     qint32 trackCount = 0, buckets = 0;
     in >> trackCount >> buckets;
-    if (in.status() != QDataStream::Ok || buckets != bucketsWanted ||
-        trackCount <= 0 || trackCount > kMaxTracks) {
+    if (in.status() != QDataStream::Ok || buckets != bucketsWanted || trackCount <= 0 ||
+        trackCount > kMaxTracks) {
         return out;
     }
     out.tracks.resize(trackCount);
@@ -494,8 +494,8 @@ void WaveformCache::requestPeaks(const QString &filePath, int track) {
     if (const auto it = m_delivering.constFind(filePath);
         it != m_delivering.cend() && it->source == expected) {
         const auto &tracks = it->tracks;
-        queuePeaks(filePath, track, track < tracks.size() ? toVariant(tracks[track]) : QVariantList{},
-                   expected);
+        queuePeaks(filePath, track,
+                   track < tracks.size() ? toVariant(tracks[track]) : QVariantList{}, expected);
         return;
     }
 
@@ -544,8 +544,8 @@ void WaveformCache::requestPeaks(const QString &filePath, int track) {
                 }
                 m_delivering.remove(filePath);
             });
-    watcher->setFuture(
-        QtConcurrent::run(QThreadPool::globalInstance(), [filePath, observer, readOverride, expected]() {
+    watcher->setFuture(QtConcurrent::run(
+        QThreadPool::globalInstance(), [filePath, observer, readOverride, expected]() {
             AVFormatContext *ctx = nullptr;
             DecodeStats stats;
             QVector<QVector<float>> tracks;

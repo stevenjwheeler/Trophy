@@ -166,7 +166,8 @@ QtObject {
     property color gameStripe: Styles.Theme.composite(Styles.Theme.withOpacity(Styles.Theme.textColor, 0.025), card)
     property color gamePolicy: Styles.Theme.readableColor(mutedBefore, gameStripe, 3)
 }
-)", QUrl::fromLocalFile(QString(THEME_STYLES_DIR) + "/ContrastProbe.qml"));
+)",
+                      QUrl::fromLocalFile(QString(THEME_STYLES_DIR) + "/ContrastProbe.qml"));
     std::unique_ptr<QObject> probe(component.create());
     ASSERT_NE(probe, nullptr) << component.errorString().toStdString();
     const auto color = [&](const char *name) { return probe->property(name).value<QColor>(); };
@@ -202,9 +203,9 @@ QtObject {
             EXPECT_GE(current, minimum);
             if (previous >= minimum)
                 EXPECT_EQ(before, after);
-            RecordProperty(key.toStdString(),
-                           QString("%1 to %2").arg(previous, 0, 'f', 2).arg(current, 0, 'f', 2)
-                               .toStdString());
+            RecordProperty(
+                key.toStdString(),
+                QString("%1 to %2").arg(previous, 0, 'f', 2).arg(current, 0, 'f', 2).toStdString());
         };
         const QString theme = QString::fromLatin1(mode) + "_";
         for (const char *surface : {"background", "surface", "card", "hoverCard"})
@@ -212,14 +213,15 @@ QtObject {
                     color(surface), 4.5);
         QColor dimmedHelp = color("mutedBefore");
         dimmedHelp.setAlphaF(0.5);
-        measure(theme + "disabledSettingHelp", composite(dimmedHelp, color("card")),
-                color("muted"), color("card"), 4.5);
+        measure(theme + "disabledSettingHelp", composite(dimmedHelp, color("card")), color("muted"),
+                color("card"), 4.5);
         measure(theme + "date", color("mutedBefore"), color("date"), color("card"), 4.5);
-        measure(theme + "selectedDate", color("mutedBefore"), color("selectedDate"),
-                color("card"), 4.5, color("tint"));
+        measure(theme + "selectedDate", color("mutedBefore"), color("selectedDate"), color("card"),
+                4.5, color("tint"));
         measure(theme + "combo", color("mutedBefore"), color("combo"), color("card"), 3);
         measure(theme + "filter", color("mutedBefore"), color("filter"), color("filterTop"), 3);
-        measure(theme + "gamePolicyStripe", color("mutedBefore"), color("gamePolicy"), color("gameStripe"), 3);
+        measure(theme + "gamePolicyStripe", color("mutedBefore"), color("gamePolicy"),
+                color("gameStripe"), 3);
         for (const char *accent : {"rose", "blue", "purple", "teal", "orange", "cyan", "pink"}) {
             settings.insert("accentColor", accent);
             const QString palette = theme + accent + "_";

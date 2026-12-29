@@ -1334,8 +1334,8 @@ TEST_F(RecordingCardBindingTest, CaptureInfoRowsSettleAcrossLiveUpdatesAndResizi
             page->setProperty("captureStatus", status);
             QTest::qWait(35);
             EXPECT_EQ(indicator->size(), QSizeF(10, 10));
-            EXPECT_NEAR(indicator->y() + indicator->height() / 2,
-                        label->y() + label->height() / 2, 1);
+            EXPECT_NEAR(indicator->y() + indicator->height() / 2, label->y() + label->height() / 2,
+                        1);
             auto *content = dialog->property("contentItem").value<QQuickItem *>();
             ASSERT_NE(content, nullptr);
             int rows = 0;
@@ -1508,8 +1508,8 @@ TEST_F(RecordingCardBindingTest, DashboardLibraryViewFollowsBackendChangesWithou
     RecordingLibrary lib(tempDir.path());
     engine.rootContext()->setContextProperty("settingsManager", &settings);
     engine.rootContext()->setContextProperty("recordingLibrary", &lib);
-    for (const auto *name : {"storageManager", "replayManager", "activityFeed", "gameDetector",
-                             "audioMixer", "app"})
+    for (const auto *name :
+         {"storageManager", "replayManager", "activityFeed", "gameDetector", "audioMixer", "app"})
         engine.rootContext()->setContextProperty(name, QVariant::fromValue<QObject *>(nullptr));
 
     const auto dashboardUrl =

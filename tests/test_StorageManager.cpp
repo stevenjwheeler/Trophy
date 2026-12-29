@@ -963,8 +963,8 @@ TEST_F(StorageManagerTest, RenameAndDeleteAllRecordingCaches) {
     createDummyFile("Game [1].mkv", 1024);
     createDummyFile("Game 1.mkv", 1024);
     ASSERT_TRUE(QDir(tempDir.path()).mkpath(".thumbnails"));
-    const QStringList suffixes = {".jpg", ".peaks", ".strip-0.jpg", ".strip-32-0.jpg",
-                                  ".strip-32.index", ".strip-64-63.jpg"};
+    const QStringList suffixes = {
+        ".jpg", ".peaks", ".strip-0.jpg", ".strip-32-0.jpg", ".strip-32.index", ".strip-64-63.jpg"};
     for (const QString &suffix : suffixes) {
         createDummyFile(".thumbnails/Game [1]" + suffix, 32);
         createDummyFile(".thumbnails/Game 1" + suffix, 32);

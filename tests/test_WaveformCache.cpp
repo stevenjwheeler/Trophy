@@ -5,8 +5,8 @@
  */
 
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QDataStream>
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -20,10 +20,9 @@
 
 #include <gtest/gtest.h>
 
-#include <cstdio>
-
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 
@@ -31,8 +30,8 @@ extern "C" {
 #include <libavformat/avformat.h>
 }
 
-#include "library/WaveformCache.h"
 #include "library/RecordingSidecars.h"
+#include "library/WaveformCache.h"
 
 using namespace TrophyBackend;
 
@@ -517,8 +516,7 @@ TEST_F(WaveformCacheTest, BoundedMalformedPeakCacheCorpusRegeneratesFinitePeaks)
         data.setFloatingPointPrecision(QDataStream::SinglePrecision);
         const qint32 count = variant == 0 ? 0 : variant == 1 ? -1 : variant == 2 ? 33 : 1;
         data << RecordingSidecars::peaksMagic << RecordingSidecars::peaksVersion
-             << mediaFingerprint(path) << count
-             << qint32(WaveformCache::kBuckets);
+             << mediaFingerprint(path) << count << qint32(WaveformCache::kBuckets);
         for (int b = 0; b < WaveformCache::kBuckets; ++b)
             data << ((variant >= 6 && b == 0) ? invalid[variant - 6] : 0.25f);
         if (variant >= 3 && variant <= 5)
@@ -779,12 +777,12 @@ TEST_F(WaveformCacheTest, NonEofReadFailureSettlesAllTracksWithoutDrainOrCache) 
 }
 
 TEST_F(WaveformCacheTest, ChangedMediaCannotPublishOrDeliverStalePeaks) {
-    const QString path = render("changing.mkv",
-                                {"-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=1",
-                                 "-c:a", "pcm_f32le"});
-    const QString replacement = render(
-        "replacement.mkv",
-        {"-f", "lavfi", "-i", "aevalsrc=0.05*sin(2*PI*440*t):s=48000:d=1", "-c:a", "pcm_f32le"});
+    const QString path =
+        render("changing.mkv", {"-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=1",
+                                "-c:a", "pcm_f32le"});
+    const QString replacement =
+        render("replacement.mkv", {"-f", "lavfi", "-i", "aevalsrc=0.05*sin(2*PI*440*t):s=48000:d=1",
+                                   "-c:a", "pcm_f32le"});
     if (path.isEmpty() || replacement.isEmpty())
         GTEST_SKIP() << "ffmpeg unavailable or render failed";
     const auto timestamp = QDateTime::fromString("2023-11-14T22:13:20Z", Qt::ISODate);
@@ -808,7 +806,8 @@ TEST_F(WaveformCacheTest, ChangedMediaCannotPublishOrDeliverStalePeaks) {
     QSignalSpy spy(&cache, &WaveformCache::peaksReady);
     WaveformCacheTestPeer::overrideRead(cache, [path, replacement](int result, qint64 reads) {
         if (reads == 1 && QFileInfo::exists(replacement))
-            ::rename(QFile::encodeName(replacement).constData(), QFile::encodeName(path).constData());
+            ::rename(QFile::encodeName(replacement).constData(),
+                     QFile::encodeName(path).constData());
         return result;
     });
     cache.requestPeaks(path, 0);
@@ -838,13 +837,12 @@ TEST_F(WaveformCacheTest, ChangedMediaCannotPublishOrDeliverStalePeaks) {
 TEST_F(WaveformCacheTest, QueuedCacheHitRejectsInPlaceRewriteWithPreservedMtime) {
     if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
         GTEST_SKIP() << "ffmpeg unavailable";
-    const QString path = render("queued-peaks.mkv",
-                                {"-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=1",
-                                 "-c:a", "pcm_f32le"});
-    const QString replacement =
-        render("queued-replacement.mkv",
-               {"-f", "lavfi", "-i", "aevalsrc=0.05*sin(2*PI*440*t):s=48000:d=1",
-                "-c:a", "pcm_f32le"});
+    const QString path =
+        render("queued-peaks.mkv", {"-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=1",
+                                    "-c:a", "pcm_f32le"});
+    const QString replacement = render(
+        "queued-replacement.mkv",
+        {"-f", "lavfi", "-i", "aevalsrc=0.05*sin(2*PI*440*t):s=48000:d=1", "-c:a", "pcm_f32le"});
     ASSERT_FALSE(path.isEmpty());
     ASSERT_FALSE(replacement.isEmpty());
     const auto timestamp = QDateTime::fromString("2023-11-14T22:13:20Z", Qt::ISODate);

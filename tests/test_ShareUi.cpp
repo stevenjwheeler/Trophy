@@ -903,8 +903,8 @@ TEST_F(SharingUiTest, FrameRateOffersUncappedAndRetainsRecordingLock) {
 }
 
 TEST_F(SharingUiTest, SettingsSectionHeaderExposesItsExpansionAndActivatesOnce) {
-    create("../controls/SettingsSectionCard.qml", {{"sectionTitle", "Video Recording"}, {"width", 360},
-                                      {"height", 80}});
+    create("../controls/SettingsSectionCard.qml",
+           {{"sectionTitle", "Video Recording"}, {"width", 360}, {"height", 80}});
     ASSERT_TRUE(object);
     auto *header = object->findChild<QQuickItem *>("settingsSectionHeader");
     ASSERT_NE(header, nullptr);
@@ -1157,7 +1157,7 @@ TEST_F(SharingUiTest, OutputOffersDescribedChoicesAndAlwaysShowsTheResult) {
     QTest::keyClick(&window, Qt::Key_Left);
     EXPECT_TRUE(convert->hasActiveFocus());
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-        copy->mapToScene(QPointF(copy->width() / 2, copy->height() / 2)).toPoint());
+                      copy->mapToScene(QPointF(copy->width() / 2, copy->height() / 2)).toPoint());
     EXPECT_EQ(object->property("exportMode").toInt(), 1);
 }
 

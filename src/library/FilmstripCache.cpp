@@ -20,8 +20,8 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QThreadPool>
-#include <QtConcurrent/QtConcurrent>
 #include <QUuid>
+#include <QtConcurrent/QtConcurrent>
 
 #include <cstdio>
 
@@ -50,8 +50,8 @@ QString thumbPathFor(const QString &filePath, int count, int index) {
 
 QString stripIndexPath(const QString &filePath, int count) {
     const QFileInfo info(filePath);
-    return RecordingSidecars::directory(filePath).filePath(
-        info.completeBaseName() + QString(".strip-%1.index").arg(count));
+    return RecordingSidecars::directory(filePath).filePath(info.completeBaseName() +
+                                                           QString(".strip-%1.index").arg(count));
 }
 
 // The caller holds publicationMutex, so it cannot observe a partly replaced set.
@@ -264,87 +264,89 @@ void FilmstripCache::requestThumbs(const QString &filePath, int count) {
                 }
                 emit filmstripReady(filePath, paths);
             });
-    watcher->setFuture(QtConcurrent::run(QThreadPool::globalInstance(), [filePath, count, beforePublish, expected]() {
-        QStringList paths;
-        if (!expected.exists() || mediaFingerprint(filePath) != expected)
+    watcher->setFuture(QtConcurrent::run(
+        QThreadPool::globalInstance(), [filePath, count, beforePublish, expected]() {
+            QStringList paths;
+            if (!expected.exists() || mediaFingerprint(filePath) != expected)
+                return paths;
+
+            AVFormatContext *ctx = nullptr;
+            if (avformat_open_input(&ctx, filePath.toUtf8().constData(), nullptr, nullptr) >= 0) {
+                int videoStreamIdx = -1;
+                const AVCodec *codec = nullptr;
+                for (unsigned int i = 0; i < ctx->nb_streams; ++i) {
+                    if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+                        videoStreamIdx = static_cast<int>(i);
+                        codec = avcodec_find_decoder(ctx->streams[i]->codecpar->codec_id);
+                        break;
+                    }
+                }
+                AVCodecContext *dec = nullptr;
+                if (videoStreamIdx >= 0 && codec) {
+                    dec = avcodec_alloc_context3(codec);
+                    if (dec && (avcodec_parameters_to_context(
+                                    dec, ctx->streams[videoStreamIdx]->codecpar) < 0 ||
+                                avcodec_open2(dec, codec, nullptr) < 0)) {
+                        avcodec_free_context(&dec);
+                        dec = nullptr;
+                    }
+                }
+                const int64_t durationUs = (ctx->duration != AV_NOPTS_VALUE) ? ctx->duration : -1;
+                if (dec && durationUs > 0) {
+                    QDir dir(QFileInfo(filePath).absolutePath() + "/.thumbnails");
+                    if (dir.exists() || dir.mkpath(".")) {
+                        bool allOk = true;
+                        QStringList staged;
+                        const QString suffix =
+                            "." + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".part";
+                        // Grabs sit at each slice's center ((i + 0.5) /
+                        // count); the lane maps the slice itself
+                        // edge-to-edge (i / count .. (i + 1) / count), so
+                        // the strip covers the file head-to-tail. The old
+                        // (i + 1) / (count + 1) inset left the head
+                        // uncovered and every thumb misaligned.
+                        for (int i = 0; i < count; ++i) {
+                            const int64_t ts = ((int64_t)(2 * i + 1) * durationUs) / (2 * count);
+                            const QImage img = grabFrame(ctx, dec, videoStreamIdx, ts);
+                            const QString outPath = thumbPathFor(filePath, count, i) + suffix;
+                            if (img.isNull()) {
+                                allOk = false;
+                                break;
+                            }
+                            QFile output(outPath);
+                            if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                                allOk = false;
+                                break;
+                            }
+                            const bool saved =
+                                img.save(&output, "JPEG", kJpegQuality) && output.flush();
+                            output.close();
+                            if (!saved || output.error() != QFileDevice::NoError) {
+                                // A native short write can leave a nonempty truncated JPEG.
+                                // Never let the next request mistake it for a valid sidecar.
+                                QFile::remove(outPath);
+                                allOk = false;
+                                break;
+                            }
+                            staged.append(outPath);
+                        }
+                        if (beforePublish)
+                            beforePublish();
+                        if (allOk) {
+                            paths = publishStrip(filePath, count, expected, staged);
+                            if (!paths.isEmpty())
+                                removeLegacyStrips(filePath);
+                        }
+                        for (const QString &temporary : staged)
+                            QFile::remove(temporary);
+                    }
+                }
+                avcodec_free_context(&dec);
+                avformat_close_input(&ctx);
+            }
+
             return paths;
-
-        AVFormatContext *ctx = nullptr;
-        if (avformat_open_input(&ctx, filePath.toUtf8().constData(), nullptr, nullptr) >= 0) {
-            int videoStreamIdx = -1;
-            const AVCodec *codec = nullptr;
-            for (unsigned int i = 0; i < ctx->nb_streams; ++i) {
-                if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
-                    videoStreamIdx = static_cast<int>(i);
-                    codec = avcodec_find_decoder(ctx->streams[i]->codecpar->codec_id);
-                    break;
-                }
-            }
-            AVCodecContext *dec = nullptr;
-            if (videoStreamIdx >= 0 && codec) {
-                dec = avcodec_alloc_context3(codec);
-                if (dec && (avcodec_parameters_to_context(
-                                dec, ctx->streams[videoStreamIdx]->codecpar) < 0 ||
-                            avcodec_open2(dec, codec, nullptr) < 0)) {
-                    avcodec_free_context(&dec);
-                    dec = nullptr;
-                }
-            }
-            const int64_t durationUs = (ctx->duration != AV_NOPTS_VALUE) ? ctx->duration : -1;
-            if (dec && durationUs > 0) {
-                QDir dir(QFileInfo(filePath).absolutePath() + "/.thumbnails");
-                if (dir.exists() || dir.mkpath(".")) {
-                    bool allOk = true;
-                    QStringList staged;
-                    const QString suffix = "." + QUuid::createUuid().toString(QUuid::WithoutBraces) +
-                                           ".part";
-                    // Grabs sit at each slice's center ((i + 0.5) /
-                    // count); the lane maps the slice itself
-                    // edge-to-edge (i / count .. (i + 1) / count), so
-                    // the strip covers the file head-to-tail. The old
-                    // (i + 1) / (count + 1) inset left the head
-                    // uncovered and every thumb misaligned.
-                    for (int i = 0; i < count; ++i) {
-                        const int64_t ts = ((int64_t)(2 * i + 1) * durationUs) / (2 * count);
-                        const QImage img = grabFrame(ctx, dec, videoStreamIdx, ts);
-                        const QString outPath = thumbPathFor(filePath, count, i) + suffix;
-                        if (img.isNull()) {
-                            allOk = false;
-                            break;
-                        }
-                        QFile output(outPath);
-                        if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-                            allOk = false;
-                            break;
-                        }
-                        const bool saved = img.save(&output, "JPEG", kJpegQuality) && output.flush();
-                        output.close();
-                        if (!saved || output.error() != QFileDevice::NoError) {
-                            // A native short write can leave a nonempty truncated JPEG.
-                            // Never let the next request mistake it for a valid sidecar.
-                            QFile::remove(outPath);
-                            allOk = false;
-                            break;
-                        }
-                        staged.append(outPath);
-                    }
-                    if (beforePublish)
-                        beforePublish();
-                    if (allOk) {
-                        paths = publishStrip(filePath, count, expected, staged);
-                        if (!paths.isEmpty())
-                            removeLegacyStrips(filePath);
-                    }
-                    for (const QString &temporary : staged)
-                        QFile::remove(temporary);
-                }
-            }
-            avcodec_free_context(&dec);
-            avformat_close_input(&ctx);
-        }
-
-        return paths;
-    }));
+        }));
 }
 
 } // namespace TrophyBackend

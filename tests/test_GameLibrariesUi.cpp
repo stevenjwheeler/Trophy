@@ -548,8 +548,8 @@ TEST(GameLibrariesUiTest, ListsMissingLaunchersShowsGamesAndRequestsRefresh) {
         auto *status = findItem(item, id + "LibraryStatus");
         ASSERT_NE(status, nullptr);
         EXPECT_EQ(indicator->size(), QSizeF(8, 8));
-        EXPECT_NEAR(indicator->y() + indicator->height() / 2,
-                    status->y() + status->height() / 2, 1);
+        EXPECT_NEAR(indicator->y() + indicator->height() / 2, status->y() + status->height() / 2,
+                    1);
         EXPECT_EQ(indicator->property("color").value<QColor>().alpha(), id == "steam" ? 255 : 0);
         auto *popup = dropdown->findChild<QObject *>(id + "DetectedGamesPopup");
         ASSERT_NE(popup, nullptr);
@@ -878,8 +878,8 @@ TEST(SettingsPageUiTest, DmaBufSwitchHonorsAvailabilityWithoutChangingPreference
     context->setContextProperty("audioDeviceEnumerator", &audio);
     context->setContextProperty("hardwareInfo", &capture);
     context->setContextProperty("recordingManager", &capture);
-    for (const auto *name : {"replayManager", "storageManager", "globalShortcuts",
-                             "desktopIntegration"})
+    for (const auto *name :
+         {"replayManager", "storageManager", "globalShortcuts", "desktopIntegration"})
         context->setContextProperty(name, static_cast<QObject *>(nullptr));
 
     QQmlComponent component(&engine, QUrl::fromLocalFile(SETTINGS_QML_FILE));
