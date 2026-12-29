@@ -404,6 +404,8 @@ Open a capture in the built-in player to use:
 
 Use the clip editor to select a range and **Snip** it into a new capture. Snipping copies encoded streams without re-encoding; the start snaps to a preceding video keyframe, so the result may include a little extra footage.
 
+On the video surface, press **Space** to play or pause and **Left** or **Right** to seek by 10 seconds. The timeline and clip handles use their own arrow-key increments and also support **Space** for playback. A focused button or slider keeps its usual keys. **Escape** leaves fullscreen first, then closes the player.
+
 ### Timeline keyboard controls
 
 Tab to Playback position on the video timeline. Left and Right seek by one second per press. Page Up and Page Down seek forward or back by ten seconds, matching the playback buttons. Home and End seek to the beginning or end of the recording.

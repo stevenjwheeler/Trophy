@@ -59,6 +59,12 @@ Rectangle {
     property bool playerFullscreen: false
     // Controls hover state (auto-hide timer below).
     property bool controlsShown: false
+    readonly property bool controlsHaveFocus: {
+        let item = Window.window ? Window.window.activeFocusItem : null;
+        while (item && item !== controls)
+            item = item.parent;
+        return item === controls;
+    }
 
     function play() {
         mediaPlayer.play();
@@ -170,7 +176,7 @@ Rectangle {
         // squares off the bottom corners while visible.
         bottomLeftRadius: root.playerFullscreen ? 0 : Theme.radiusMedium
         bottomRightRadius: root.playerFullscreen ? 0 : Theme.radiusMedium
-        opacity: root.controlsShown || speedPopup.visible || !mediaPlayer.playing ? 1 : 0
+        opacity: root.controlsShown || root.controlsHaveFocus || speedPopup.visible || !mediaPlayer.playing ? 1 : 0
 
         // The bar stays up while the cursor is over it —
         // its buttons and slider need the cursor there —
@@ -445,6 +451,7 @@ Rectangle {
         anchors.bottomMargin: controls.height
         hoverEnabled: true
         onClicked: {
+            root.forceActiveFocus(Qt.MouseFocusReason);
             if (mediaPlayer.playing)
                 root.pauseRequested();
             else

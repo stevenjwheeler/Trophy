@@ -41,6 +41,7 @@ ApplicationWindow {
 
     // --- QML-DEFINED PROPERTIES ---
     property int currentPage: 0
+    property Item playerReturnFocus: null
     readonly property bool hoverPreviewsAllowed: window.active && !playerPage.visible
     property bool skipDeleteConfirmation: false
     property var selectedRecordings: []
@@ -244,6 +245,8 @@ ApplicationWindow {
     function openPlayer(filePath) {
         if (!filePath)
             return;
+        if (!playerPage.visible)
+            window.playerReturnFocus = window.activeFocusItem;
         var title = filePath;
         var dateStr = "";
         if (window.recordingLibrary) {
@@ -783,6 +786,7 @@ ApplicationWindow {
                         id: pageStack
                         anchors.fill: parent
                         currentIndex: window.currentPage
+                        enabled: !playerPage.visible
 
                         DashboardPage {
                             id: dashboardPage
@@ -816,6 +820,18 @@ ApplicationWindow {
                         id: playerPage
                         anchors.fill: parent
                         visible: false
+                        onVisibleChanged: {
+                            if (visible) {
+                                playerPage.focusPlayback();
+                            } else {
+                                const previous = window.playerReturnFocus;
+                                window.playerReturnFocus = null;
+                                Qt.callLater(function () {
+                                    if (!playerPage.visible && previous && previous.visible && previous.enabled)
+                                        previous.forceActiveFocus(Qt.OtherFocusReason);
+                                });
+                            }
+                        }
                         // Fullscreen player: the page owns the
                         // flag; the window answers it (a child
                         // file can't reach the window id). The

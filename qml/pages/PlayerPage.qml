@@ -629,6 +629,36 @@ Page {
             playAll();
     }
 
+    function focusPlayback() {
+        player.forceActiveFocus(Qt.OtherFocusReason);
+    }
+
+    // Focused buttons and sliders keep their native key handling. Playback
+    // shortcuts are the fallback for the video and other non-consuming items.
+    Keys.onPressed: event => {
+        if (event.modifiers !== Qt.NoModifier || playerPage.filePath === "")
+            return;
+        switch (event.key) {
+        case Qt.Key_Space:
+            if (!event.isAutoRepeat) {
+                if (player.playing)
+                    playerPage.pauseAll();
+                else
+                    playerPage.playAll();
+            }
+            break;
+        case Qt.Key_Left:
+        case Qt.Key_Right:
+            if (!player.timelineSeekable)
+                return;
+            playerPage.seekAll(Math.max(0, Math.min(player.duration, player.position + (event.key === Qt.Key_Left ? -10000 : 10000))));
+            break;
+        default:
+            return;
+        }
+        event.accepted = true;
+    }
+
     Shortcut {
         sequence: "Escape"
         enabled: playerPage.visible
