@@ -113,14 +113,14 @@ and **draft** release, but publication is always manual. See the complete
 [release procedure](../README.md#drafting-a-release), including existing-tag and
 published-version safeguards. These containers do not create releases themselves.
 
-The Qt SDK build runs once for the commit's build+`format-check` verdict
-and is transferred in a mode/symlink-preserving tar.zst for the test job,
-which runs without recompiling. Packaging jobs are independent of that
-chain: each links its own Qt/FFmpeg stack (SDK AppImage, Ubuntu/Fedora
-native, rolling Arch), so each builds app-only in its own environment from
-the start, in parallel, and uploads its packages immediately. A final job
+The test job builds the Qt SDK application/tests itself (with ccache) and
+runs the suite without recompiling in a second job; there is no build
+artifact handoff. Packaging jobs are independent of that chain: each links
+its own Qt/FFmpeg stack (SDK AppImage, Ubuntu/Fedora native, rolling Arch),
+so each builds app-only in its own environment from the start, in parallel,
+and uploads its packages immediately. A final job
 verifies all five formats and uploads a small combined checksum manifest
-only after every required check (including build and test) passes, so no
+only after every required check (including test) passes, so no
 untested artifact can reach a release. Package bytes are not uploaded again
 as a duplicate ZIP.
 

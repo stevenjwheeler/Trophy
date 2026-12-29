@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.resolve.outputs.version }}
@@ -22,7 +22,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
       - name: Resolve version
         id: resolve
         uses: ./.github/actions/resolve-version
@@ -63,32 +62,6 @@ jobs:
           cmake --build build --target format-check
           desktop-file-validate packaging/io.github.stevenjwheeler.Trophy.desktop
           appstreamcli validate --no-net packaging/io.github.stevenjwheeler.Trophy.metainfo.xml
-      - name: Preserve build for tests and AppImage (no rebuild)
-        run: |
-          # Tar preserves modes, symlinks and generated paths. All consumers
-          # use the same runner OS, SDK and checkout path as this job.
-          tar -I 'zstd -T2 -3' -cf "$RUNNER_TEMP/trophy-sdk-build.tar.zst" build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Trophy-sdk-build-${{ github.sha }}
-          path: ${{ runner.temp }}/trophy-sdk-build.tar.zst
-          compression-level: 0
-          retention-days: 1
-
-  test:
-    needs: build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-sdk
-      - uses: actions/download-artifact@v4
-        with:
-          name: Trophy-sdk-build-${{ github.sha }}
-          path: ${{ runner.temp }}/sdk-build
-      - name: Restore built binaries
-        run: tar -I zstd -xf "$RUNNER_TEMP/sdk-build/trophy-sdk-build.tar.zst"
       - name: Start headless PipeWire
         run: |
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/trophy-test-runtime"
@@ -122,12 +95,11 @@ jobs:
             ${{ runner.temp }}/pipewire.log
           retention-days: 7
 
-  # Packaging jobs build independently of the SDK build/test chain (each
-  # target links its own Qt/FFmpeg stack, so the SDK artifact is only usable
-  # by the test job). They resolve the version themselves and start at once;
-  # verify-packages/draft-release still gate on build+test, so nothing
+  # Packaging jobs build independently (each target links its own
+  # Qt/FFmpeg stack). They resolve the version themselves and start at once;
+  # verify-packages/draft-release still gate on the test job, so nothing
   # untested can be released.
-  package-appimage:
+  build-package-appimage:
     runs-on: ubuntu-24.04
     env:
       APPIMAGE_EXTRACT_AND_RUN: 1
@@ -276,7 +248,7 @@ jobs:
       - name: Upload AppImage immediately
         uses: actions/upload-artifact@v4
         with:
-          name: Trophy-${{ env.VERSION }}-package-appimage
+          name: Trophy-${{ env.VERSION }}-build-package-appimage
           path: |
             Trophy-*-x86_64.AppImage
             SHA256SUMS.appimage
@@ -294,7 +266,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  package-native:
+  build-package-native:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -372,7 +344,7 @@ jobs:
       - name: Upload native packages immediately
         uses: actions/upload-artifact@v4
         with:
-          name: Trophy-${{ env.VERSION }}-package-${{ matrix.profile }}
+          name: Trophy-${{ env.VERSION }}-build-package-${{ matrix.profile }}
           path: |
             dist/*
             SHA256SUMS.${{ matrix.profile }}
@@ -391,7 +363,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  package-arch:
+  build-package-arch:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -457,7 +429,7 @@ jobs:
       - name: Upload Arch package immediately
         uses: actions/upload-artifact@v4
         with:
-          name: Trophy-${{ env.VERSION }}-package-arch
+          name: Trophy-${{ env.VERSION }}-build-package-arch
           path: |
             dist/*
             SHA256SUMS.arch
@@ -478,14 +450,14 @@ jobs:
           retention-days: 7
 
   verify-packages:
-    needs: [build, test, package-appimage, package-native, package-arch]
+    needs: [test, build-package-appimage, build-package-native, build-package-arch]
     runs-on: ubuntu-latest
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Trophy-${{ env.VERSION }}-package-*
+          pattern: Trophy-${{ env.VERSION }}-build-package-*
           merge-multiple: true
       - name: Check complete set and generate combined checksums
         run: |
@@ -507,7 +479,7 @@ jobs:
           retention-days: 14
 
   draft-release:
-    needs: [build, verify-packages]
+    needs: [test, verify-packages]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Serialize automatic tag creation and draft updates.
@@ -518,7 +490,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -527,7 +499,7 @@ jobs:
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       - uses: actions/download-artifact@v4
         with:
-          pattern: Trophy-${{ env.VERSION }}-package-*
+          pattern: Trophy-${{ env.VERSION }}-build-package-*
           path: release-input
           merge-multiple: true
       - uses: actions/download-artifact@v4
