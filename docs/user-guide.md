@@ -404,6 +404,12 @@ Open a capture in the built-in player to use:
 
 Use the clip editor to select a range and **Snip** it into a new capture. Snipping copies encoded streams without re-encoding; the start snaps to a preceding video keyframe, so the result may include a little extra footage.
 
+### Timeline keyboard controls
+
+Tab to Playback position on the video timeline. Left and Right seek by one second per press. Page Up and Page Down seek forward or back by ten seconds, matching the playback buttons. Home and End seek to the beginning or end of the recording.
+
+In clip mode, the next timeline stops are Clip start and Clip end. Left and Right move the focused handle by 100 milliseconds. Page Up and Page Down move it by one second. Home and End move it to its earliest or latest allowed position. The handles stay within the recording and keep at least 500 milliseconds between them, or the full duration if the recording is shorter. Moving a handle leaves the playback position alone.
+
 ### Bookmarks
 
 During a full recording, click **Bookmark moment** or press the clip/bookmark shortcut. Bookmarks use the captured-video timeline and are unavailable before video arrives.

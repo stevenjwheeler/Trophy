@@ -22,6 +22,10 @@ Rectangle {
     property alias position: mediaPlayer.position
     property alias duration: mediaPlayer.duration
     readonly property bool atEnd: mediaPlayer.mediaStatus === MediaPlayer.EndOfMedia
+    readonly property bool timelineSeekable: mediaPlayer.seekable &&
+        mediaPlayer.mediaStatus !== MediaPlayer.LoadingMedia &&
+        mediaPlayer.mediaStatus !== MediaPlayer.NoMedia &&
+        mediaPlayer.mediaStatus !== MediaPlayer.InvalidMedia
 
     // Transport is page-driven: the player screen runs one
     // audio-only MediaPlayer per track alongside this video

@@ -190,7 +190,7 @@ Page {
     }
 
     function initClipRange() {
-        if (player.duration > 0) {
+        if (player.timelineSeekable && player.duration > 0) {
             clipStartMs = 0
             clipEndMs = player.duration
         }
@@ -208,17 +208,26 @@ Page {
         clipEndMs = -1
     }
 
-    // Dragged handle (file clock ms), clamped to the file and to a
-    // 500ms minimum span so the cut always has something to keep.
+    function clipHandleMinimum(which) {
+        return which === 1 && clipStartMs >= 0
+            ? Math.min(playDuration, clipStartMs + Math.min(500, playDuration)) : 0;
+    }
+
+    function clipHandleMaximum(which) {
+        return which === 0 && clipEndMs >= 0
+            ? Math.max(0, Math.min(playDuration, clipEndMs) - Math.min(500, playDuration))
+            : playDuration;
+    }
+
+    // Keep a 500 ms gap, or the entire file for shorter recordings.
     function setClipHandle(which, ms) {
-        if (player.duration <= 0)
+        if (!player.timelineSeekable || playDuration <= 0 || !Number.isFinite(ms))
             return
-        var t = Math.max(0, Math.min(player.duration, ms))
-        var gap = 500
+        const t = Math.max(clipHandleMinimum(which), Math.min(clipHandleMaximum(which), ms));
         if (which === 0)
-            clipStartMs = (clipEndMs >= 0) ? Math.min(t, clipEndMs - gap) : t
+            clipStartMs = t
         else
-            clipEndMs = (clipStartMs >= 0) ? Math.max(t, clipStartMs + gap) : t
+            clipEndMs = t
     }
 
     function setRate(r) {
@@ -546,9 +555,12 @@ Page {
     // repaint continuously (the overlay playhead moves freely
     // inside a settled window).
     function followPlayhead() {
+        revealTimelineTime(player.position)
+    }
+
+    function revealTimelineTime(pos) {
         if (zoomFactor <= 1 || viewSpanMs <= 0)
             return
-        var pos = player.position
         if (pos < viewStartMs || pos > viewStartMs + viewSpanMs)
             centerView(pos)
     }
@@ -914,6 +926,10 @@ Page {
                 if (playerPage.clipMode && playerPage.clipEndMs < 0)
                     playerPage.initClipRange()
             }
+            onTimelineSeekableChanged: {
+                if (timelineSeekable && playerPage.clipMode && playerPage.clipEndMs < 0)
+                    playerPage.initClipRange()
+            }
             onPlayRequested: playerPage.playAll()
             onPauseRequested: playerPage.pauseAll()
             onSeekRequested: function(ms) {
@@ -1135,7 +1151,7 @@ Page {
                         implicitHeight: 28
                         visible: playerPage.clipMode
                         text: qsTr("Set start")
-                        enabled: playerPage.playDuration > 0
+                        enabled: player.timelineSeekable && playerPage.playDuration > 0
                         onClicked: playerPage.setClipHandle(0, playerPage.playPosition)
                     }
 
@@ -1143,7 +1159,7 @@ Page {
                         implicitHeight: 28
                         visible: playerPage.clipMode
                         text: qsTr("Set end")
-                        enabled: playerPage.playDuration > 0
+                        enabled: player.timelineSeekable && playerPage.playDuration > 0
                         onClicked: playerPage.setClipHandle(1, playerPage.playPosition)
                     }
 
@@ -1911,6 +1927,77 @@ Page {
         }
     }
 
+    // The video lane provides one keyboard stop per shared timeline value.
+    // Mouse areas keep their own drag coordinates and scrub throttling.
+    component TimelineControl: Item {
+        id: timelineControl
+        required property string label
+        required property double currentMs
+        property double minMs: 0
+        required property double maxMs
+        required property int stepMs
+        required property int pageStepMs
+        property bool repeatKeys: true
+        signal timeRequested(double ms)
+
+        activeFocusOnTab: enabled
+        Accessible.role: Accessible.Slider
+        Accessible.name: label
+        Accessible.focusable: enabled
+        Accessible.description: qsTr("%1 seconds").arg(
+            (currentMs / 1000).toLocaleString(Qt.locale(), "f", 1))
+
+        // Qt Quick's accessible value interface reads these slider properties.
+        // A model update already equals currentMs and must never seek back.
+        readonly property double minimumValue: minMs / 1000
+        readonly property double maximumValue: maxMs / 1000
+        readonly property double stepSize: stepMs / 1000
+        property double value: currentMs / 1000
+        onCurrentMsChanged: value = currentMs / 1000
+        onValueChanged: {
+            if (value !== currentMs / 1000) {
+                requestTime(value * 1000);
+                value = currentMs / 1000;
+            }
+        }
+
+        function requestTime(ms) {
+            const target = Math.round(Math.max(minMs, Math.min(maxMs, ms)));
+            if (enabled && Number.isFinite(target) && target !== currentMs)
+                timeRequested(target);
+        }
+
+        Accessible.onIncreaseAction: requestTime(currentMs + stepMs)
+        Accessible.onDecreaseAction: requestTime(currentMs - stepMs)
+        Keys.onPressed: event => {
+            if (event.modifiers !== Qt.NoModifier)
+                return;
+            let target;
+            switch (event.key) {
+            case Qt.Key_Left: target = currentMs - stepMs; break;
+            case Qt.Key_Right: target = currentMs + stepMs; break;
+            case Qt.Key_PageDown: target = currentMs - pageStepMs; break;
+            case Qt.Key_PageUp: target = currentMs + pageStepMs; break;
+            case Qt.Key_Home: target = minMs; break;
+            case Qt.Key_End: target = maxMs; break;
+            default: return;
+            }
+            if (repeatKeys || !event.isAutoRepeat)
+                requestTime(target);
+            event.accepted = true;
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            z: 10
+            visible: timelineControl.activeFocus
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.accentColor
+        }
+    }
+
     // Filmstrip lane for the video stream (same scrub +
     // playhead treatment as the audio lanes).
     component VideoLane: Rectangle {
@@ -2042,6 +2129,21 @@ Page {
                 Layout.fillHeight: true
                 clip: true
 
+                TimelineControl {
+                    objectName: "playerTimelinePosition"
+                    anchors.fill: parent
+                    z: 5
+                    enabled: player.timelineSeekable && vlane.filePath !== "" &&
+                        vlane.playDuration > 0 && !playerPage.recoveryReloading
+                    label: qsTr("Playback position")
+                    currentMs: vlane.playPosition
+                    maxMs: vlane.playDuration
+                    stepMs: 1000
+                    pageStepMs: 10000
+                    repeatKeys: false // A held key must not flood the decoders with seeks.
+                    onTimeRequested: ms => playerPage.seekAll(ms)
+                }
+
                 // Thumbs position by timestamp, so the visible
                 // window (not the whole file) decides layout —
                 // zooming stays sharp with no refetch.
@@ -2158,14 +2260,26 @@ Page {
                     visible: vlane.clipShow
                 }
 
-                Item {
+                TimelineControl {
                     id: stripHandleStart
+                    objectName: "playerTimelineClipStart"
                     z: 6 // Range editing remains usable when a handle overlaps a bookmark.
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: 16
                     x: (vlane.clipShow ? vlane.clipMsToX(vlane.clipStartMs) : 0) - width / 2
                     visible: vlane.clipShow
+                    enabled: player.timelineSeekable && vlane.filePath !== "" && !playerPage.recoveryReloading
+                    label: qsTr("Clip start")
+                    currentMs: vlane.clipStartMs
+                    maxMs: playerPage.clipHandleMaximum(0)
+                    stepMs: 100
+                    pageStepMs: 1000
+                    onActiveFocusChanged: if (activeFocus) playerPage.revealTimelineTime(currentMs)
+                    onTimeRequested: ms => {
+                        vlane.clipHandleMoved(0, ms);
+                        playerPage.revealTimelineTime(vlane.clipStartMs);
+                    }
 
                     Rectangle {
                         anchors.centerIn: parent
@@ -2193,14 +2307,27 @@ Page {
                     }
                 }
 
-                Item {
+                TimelineControl {
                     id: stripHandleEnd
+                    objectName: "playerTimelineClipEnd"
                     z: 6
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: 16
                     x: (vlane.clipShow ? vlane.clipMsToX(vlane.clipEndMs) : 0) - width / 2
                     visible: vlane.clipShow
+                    enabled: player.timelineSeekable && vlane.filePath !== "" && !playerPage.recoveryReloading
+                    label: qsTr("Clip end")
+                    currentMs: vlane.clipEndMs
+                    minMs: playerPage.clipHandleMinimum(1)
+                    maxMs: vlane.playDuration
+                    stepMs: 100
+                    pageStepMs: 1000
+                    onActiveFocusChanged: if (activeFocus) playerPage.revealTimelineTime(currentMs)
+                    onTimeRequested: ms => {
+                        vlane.clipHandleMoved(1, ms);
+                        playerPage.revealTimelineTime(vlane.clipEndMs);
+                    }
 
                     Rectangle {
                         anchors.centerIn: parent
