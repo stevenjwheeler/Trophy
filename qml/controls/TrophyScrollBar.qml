@@ -18,7 +18,11 @@ ScrollBar {
         radius: Math.min(width, height) / 2
         color: control.hovered || control.pressed ? Theme.highlightedColor : Theme.secondaryColor
         opacity: control.active || control.hovered || control.pressed ? 1.0 : 0.25
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+            }
+        }
     }
 
     background: Item {}

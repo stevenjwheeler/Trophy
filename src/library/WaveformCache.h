@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "MediaFingerprint.h"
+
 #include <QList>
 #include <QMap>
 #include <QObject>
@@ -29,7 +31,7 @@ namespace TrophyBackend {
  * but never on the GUI thread); results arrive via
  * peaksReady. Computed peaks are cached next to the
  * thumbnails (`.thumbnails/<base>.peaks`, validated against
- * file size + mtime) so reopening a file is instant.
+ * the source fingerprint) so reopening a file is instant.
  *
  * Buckets are fixed (8000/track): the lane downsamples when
  * drawing, so the cache never depends on window width — and
@@ -65,6 +67,9 @@ signals:
     void peaksReady(const QString &filePath, int track, const QVariantList &peaks);
 
 private:
+    void queuePeaks(const QString &filePath, int track, const QVariantList &peaks,
+                    const MediaFingerprint &expected);
+
     friend class WaveformCacheTestPeer;
     // Worker-local instrumentation, copied before scheduling. Empty in production.
     struct DecodeStats {
@@ -88,7 +93,11 @@ private:
     QMap<QString, QSet<int>> m_pending;
     // Exists only while delivering a settled job, so reentrant requests reuse
     // its memory even if the sidecar couldn't be written.
-    QMap<QString, QVector<QVector<float>>> m_delivering;
+    struct DeliveringPeaks {
+        MediaFingerprint source;
+        QVector<QVector<float>> tracks;
+    };
+    QMap<QString, DeliveringPeaks> m_delivering;
 };
 
 } // namespace TrophyBackend

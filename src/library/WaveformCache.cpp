@@ -17,6 +17,7 @@
 #include <QFutureWatcher>
 #include <QMetaObject>
 #include <QPointer>
+#include <QSaveFile>
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrent>
 #include <QtEndian>
@@ -43,10 +44,7 @@ constexpr int kPeakRate = 8000;
 // Max-abs is accumulated in timeline-positioned blocks, then reduced against
 // one shared file span. Missing timestamps fall back to contiguous samples.
 constexpr int kBlockSamples = 256;
-constexpr int kMaxTracks = 32;              // same bound as the sidecar schema
-constexpr quint32 kCacheMagic = 0x54504b31; // "TPK1"
-// v4 also discovers the shared origin before positioning negative-start audio.
-constexpr quint32 kCacheVersion = 4;
+constexpr int kMaxTracks = 32; // same bound as the sidecar schema
 // Keep ordinary audio legible without making near-silence look loud:
 // normalization may boost by at most 20 dB (10x).
 constexpr float kNormalizationFloor = 0.1f;
@@ -361,10 +359,10 @@ struct CachedPeaks {
     QVector<QVector<float>> tracks;
 };
 
-CachedPeaks readCache(const QString &filePath, int bucketsWanted) {
+CachedPeaks readCache(const QString &filePath, int bucketsWanted,
+                      const MediaFingerprint &expected) {
     CachedPeaks out;
-    const QFileInfo info(filePath);
-    if (!info.exists())
+    if (!expected.exists())
         return out;
     QFile f(peaksPathFor(filePath));
     if (!f.open(QIODevice::ReadOnly))
@@ -372,13 +370,15 @@ CachedPeaks readCache(const QString &filePath, int bucketsWanted) {
     QDataStream in(&f);
     in.setVersion(QDataStream::Qt_6_0);
     in.setFloatingPointPrecision(QDataStream::SinglePrecision);
-    quint32 magic = 0, version = 0;
-    qint64 size = 0, mtime = 0;
+    MediaFingerprint stored;
+    if (!RecordingSidecars::readFingerprint(in, RecordingSidecars::peaksMagic,
+                                            RecordingSidecars::peaksVersion, stored) ||
+        stored != expected)
+        return out;
     qint32 trackCount = 0, buckets = 0;
-    in >> magic >> version >> size >> mtime >> trackCount >> buckets;
-    if (in.status() != QDataStream::Ok || magic != kCacheMagic || version != kCacheVersion ||
-        buckets != bucketsWanted || trackCount <= 0 || trackCount > 32 || size != info.size() ||
-        mtime != info.lastModified().toSecsSinceEpoch()) {
+    in >> trackCount >> buckets;
+    if (in.status() != QDataStream::Ok || buckets != bucketsWanted || trackCount <= 0 ||
+        trackCount > kMaxTracks) {
         return out;
     }
     out.tracks.resize(trackCount);
@@ -397,35 +397,40 @@ CachedPeaks readCache(const QString &filePath, int bucketsWanted) {
     return out;
 }
 
-void writeCache(const QString &filePath, const QVector<QVector<float>> &tracks) {
+void writeCache(const QString &filePath, const QVector<QVector<float>> &tracks,
+                const MediaFingerprint &expected) {
     // A short write declares full buckets in the header but stores
     // fewer floats, permanently invalidating the cache (every open
     // re-decodes). Empty/failed tracks must never be cached.
     for (const auto &track : tracks) {
-        if (track.isEmpty())
+        if (track.size() != WaveformCache::kBuckets)
             return;
     }
-    const QFileInfo info(filePath);
-    if (!info.isFile())
+    if (!expected.exists() || mediaFingerprint(filePath) != expected)
         return;
+    const QFileInfo info(filePath);
     QDir dir(info.absolutePath() + "/.thumbnails");
     if (!dir.exists() && !dir.mkpath("."))
         return;
-    QFile f(peaksPathFor(filePath));
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    const QString destination = peaksPathFor(filePath);
+    if (QFileInfo(destination).isSymLink())
+        return;
+    QSaveFile f(destination);
+    if (!f.open(QIODevice::WriteOnly))
         return;
     QDataStream out(&f);
     out.setVersion(QDataStream::Qt_6_0);
     out.setFloatingPointPrecision(QDataStream::SinglePrecision);
-    out << kCacheMagic << kCacheVersion << info.size() << info.lastModified().toSecsSinceEpoch()
+    out << RecordingSidecars::peaksMagic << RecordingSidecars::peaksVersion << expected
         << static_cast<qint32>(tracks.size()) << static_cast<qint32>(WaveformCache::kBuckets);
     for (const auto &track : tracks) {
-        for (int b = 0; b < WaveformCache::kBuckets && b < track.size(); ++b)
-            out << track[b];
+        for (float peak : track)
+            out << peak;
     }
-    f.close();
-    if (!QFileInfo::exists(filePath))
-        RecordingSidecars::removeForVideo(filePath);
+    const QMutexLocker lock(&RecordingSidecars::publicationMutex);
+    if (out.status() == QDataStream::Ok && mediaFingerprint(filePath) == expected &&
+        !QFileInfo(filePath).isSymLink() && f.commit() && mediaFingerprint(filePath) != expected)
+        QFile::remove(destination);
 }
 
 QVariantList toVariant(const QVector<float> &peaks) {
@@ -468,41 +473,39 @@ void WaveformCache::requestAudioTrackCount(const QString &filePath, int requestI
                                          [filePath]() { return audioTrackCount(filePath); }));
 }
 
+void WaveformCache::queuePeaks(const QString &filePath, int track, const QVariantList &peaks,
+                               const MediaFingerprint &expected) {
+    QMetaObject::invokeMethod(
+        this,
+        [this, filePath, track, peaks, expected]() {
+            if (mediaFingerprint(filePath) == expected)
+                emit peaksReady(filePath, track, peaks);
+            else
+                requestPeaks(filePath, track);
+        },
+        Qt::QueuedConnection);
+}
+
 void WaveformCache::requestPeaks(const QString &filePath, int track) {
     if (filePath.isEmpty() || track < 0)
         return;
+    const auto expected = mediaFingerprint(filePath);
 
-    if (const auto it = m_delivering.constFind(filePath); it != m_delivering.cend()) {
-        const QVariantList peaks = track < it->size() ? toVariant((*it)[track]) : QVariantList{};
-        QPointer<WaveformCache> self(this);
-        QMetaObject::invokeMethod(
-            this,
-            [self, filePath, track, peaks]() {
-                if (self)
-                    emit self->peaksReady(filePath, track, peaks);
-            },
-            Qt::QueuedConnection);
+    if (const auto it = m_delivering.constFind(filePath);
+        it != m_delivering.cend() && it->source == expected) {
+        const auto &tracks = it->tracks;
+        queuePeaks(filePath, track,
+                   track < tracks.size() ? toVariant(tracks[track]) : QVariantList{}, expected);
         return;
     }
 
-    if (const CachedPeaks cached = readCache(filePath, kBuckets); cached.valid) {
+    if (const CachedPeaks cached = readCache(filePath, kBuckets, expected); cached.valid) {
         QVariantList peaks;
         if (track < cached.tracks.size())
             peaks = toVariant(cached.tracks[track]);
-        // QPointer discipline: a late queued emit must never touch a
-        // dead object (matches the worker paths below).
-        QPointer<WaveformCache> self(this);
-        QMetaObject::invokeMethod(
-            this,
-            [self, filePath, track, peaks]() {
-                if (self.isNull())
-                    return;
-                emit self->peaksReady(filePath, track, peaks);
-            },
-            Qt::QueuedConnection);
+        queuePeaks(filePath, track, peaks, expected);
         return;
     }
-
     auto it = m_pending.find(filePath);
     if (it != m_pending.end()) {
         it->insert(track);
@@ -518,15 +521,20 @@ void WaveformCache::requestPeaks(const QString &filePath, int track) {
     const auto readOverride = m_readResultOverride;
     auto *watcher = new QFutureWatcher<QVector<QVector<float>>>(this);
     connect(watcher, &QFutureWatcher<QVector<QVector<float>>>::finished, this,
-            [this, watcher, filePath]() {
+            [this, watcher, filePath, expected]() {
                 const auto tracks = watcher->result();
                 watcher->deleteLater();
                 const QSet<int> owed = m_pending.take(filePath);
                 if (owed.isEmpty())
                     return;
-                m_delivering.insert(filePath, tracks);
+                m_delivering.insert(filePath, {expected, tracks});
                 QPointer<WaveformCache> self(this);
                 for (int t : owed) {
+                    // Each receiver may synchronously replace or delete the input.
+                    if (mediaFingerprint(filePath) != expected) {
+                        requestPeaks(filePath, t);
+                        continue;
+                    }
                     QVariantList peaks;
                     if (t >= 0 && t < tracks.size())
                         peaks = toVariant(tracks[t]);
@@ -536,15 +544,18 @@ void WaveformCache::requestPeaks(const QString &filePath, int track) {
                 }
                 m_delivering.remove(filePath);
             });
-    watcher->setFuture(
-        QtConcurrent::run(QThreadPool::globalInstance(), [filePath, observer, readOverride]() {
+    watcher->setFuture(QtConcurrent::run(
+        QThreadPool::globalInstance(), [filePath, observer, readOverride, expected]() {
             AVFormatContext *ctx = nullptr;
             DecodeStats stats;
             QVector<QVector<float>> tracks;
-            if (avformat_open_input(&ctx, filePath.toUtf8().constData(), nullptr, nullptr) >= 0) {
+            if (expected.exists() && mediaFingerprint(filePath) == expected &&
+                avformat_open_input(&ctx, filePath.toUtf8().constData(), nullptr, nullptr) >= 0) {
                 tracks = decodeAllPeaks(ctx, stats, readOverride);
+                if (mediaFingerprint(filePath) != expected)
+                    tracks.clear();
                 if (!tracks.isEmpty())
-                    writeCache(filePath, tracks);
+                    writeCache(filePath, tracks, expected);
             }
             avformat_close_input(&ctx);
             if (observer)

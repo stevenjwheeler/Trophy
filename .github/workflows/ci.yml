@@ -62,6 +62,48 @@ jobs:
           cmake --build build --target format-check
           desktop-file-validate packaging/io.github.stevenjwheeler.Trophy.desktop
           appstreamcli validate --no-net packaging/io.github.stevenjwheeler.Trophy.metainfo.xml
+      - name: Analyze production QML (advisory)
+        continue-on-error: true
+        run: |
+          log="$RUNNER_TEMP/trophy-qml-lint.log"
+          status=0
+          cmake --build build --target qml-lint > "$log" 2>&1 || status=$?
+          python3 - <<'PY'
+          from collections import Counter
+          import json
+          from pathlib import Path
+
+          report = Path("build/Trophy_qmllint.json")
+          if not report.is_file():
+              raise SystemExit("QML lint did not produce a report")
+          files = json.loads(report.read_text())["files"]
+          counts = Counter((entry["type"], entry["id"])
+                           for file in files for entry in file["warnings"])
+          print(f"{len(files)} production QML files, {sum(counts.values())} diagnostics")
+          for (severity, category), count in sorted(counts.items()):
+              print(f"{severity} {category}: {count}")
+          PY
+          exit "$status"
+      - name: Check production QML formatting (advisory)
+        continue-on-error: true
+        run: |
+          log="$RUNNER_TEMP/trophy-qml-format.log"
+          status=0
+          cmake --build build --target qml-format-check > "$log" 2>&1 || status=$?
+          tail -n 12 "$log" | cut -c1-240
+          exit "$status"
+      - name: Upload QML quality reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Trophy-qml-quality-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/Trophy_qmllint.json
+            build/qml-format-drift.txt
+            ${{ runner.temp }}/trophy-qml-lint.log
+            ${{ runner.temp }}/trophy-qml-format.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Start headless PipeWire
         run: |
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/trophy-test-runtime"

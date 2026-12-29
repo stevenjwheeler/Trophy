@@ -53,7 +53,7 @@ exactly **clang-format 18.1.3**; the development configuration rejects another
 formatter version rather than producing toolchain-dependent diffs.
 
 - **clang-format** (`.clang-format`) is the only development check that runs
-  in CI, as the `format-check` target. An unformatted change fails the CI
+  in CI for C++, as the `format-check` target. An unformatted change fails the CI
   build job, so §3, §4, and the namespace trailing comments in §5 are
   effectively blocking. clang-format does not judge naming, ownership, or
   whether braces are needed for clarity (`InsertBraces` is off).
@@ -67,7 +67,7 @@ formatter version rather than producing toolchain-dependent diffs.
   a non-issue.
 - **Clazy is not configured** in this repository: no Clazy checks run locally
   or in CI. Qt-specific guidance (§12, §13) is therefore enforced by review
-  and by the compiler/MOC, not by a Qt linter.
+  and by the compiler/MOC. QML has a separate advisory lint run (§18).
 - The **compiler, MOC, and tests** catch some problems incidentally, but many
   breaches compile cleanly — a virtual function missing `override` simply
   becomes a separate overload, and a header that relies on incidental
@@ -491,3 +491,53 @@ unit and private-service tests as well.
   contract, not for reducing warning counts.
 - clang-format may be disabled only around externally prescribed layouts or
   generated data, with a short explanation and the smallest possible region.
+
+### QML development checks
+
+With `TROPHY_ENABLE_DEVELOPMENT_CHECKS=ON`, use the Qt SDK selected by CMake.
+The CI SDK pins both tools to Qt 6.12.0. Use that version for CI comparisons
+and formatting commits. Other supported Qt versions can produce different
+diagnostics or formatting. The application still supports Qt 6.5.
+
+```sh
+cmake --build build --target qml-lint
+cmake --build build --target qml-format-check
+```
+
+`qml-lint` delegates to Qt's `Trophy_qmllint_json` target and writes
+`build/Trophy_qmllint.json`. Qt derives the production file list and resource
+and import paths from the module, and generates the C++ QML type metadata
+before linting. Generated metadata resolves imports. The input list contains
+only the module's source QML, excluding tests, generated copies and third-party
+files. The lint configuration keeps backlog categories visible. Syntax, import
+and type failures, layout-positioning warnings and unused imports fail the local
+target. Use the generated target context to reproduce a diagnostic before
+adding a narrow, justified source directive.
+
+`qml-format-check` compares formatter output byte for byte and lists differences
+in `build/qml-format-drift.txt`. It leaves source files untouched. Existing
+formatting drift makes the full check fail until migration. To work on a
+specific set of production files, configure a separate development directory
+or reset the selection after use.
+
+```sh
+cmake -S . -B build -DTROPHY_ENABLE_DEVELOPMENT_CHECKS=ON \
+  '-DTROPHY_QML_FORMAT_FILES=qml/controls/TrophyIcon.qml;qml/views/HoverPreview.qml'
+cmake --build build --target qml-format
+cmake --build build --target qml-format-check
+```
+
+`qml-format` exists only with an explicit selection and writes those files in
+place. Review the diff before including formatting in a change. Reset
+`TROPHY_QML_FORMAT_FILES` to an empty string for the whole-module read-only
+check. `.qmlformat.ini` uses four spaces, Unix newlines and preserves member
+ordering. Keep import order and avoid option keys introduced after Qt 6.5.
+
+CI publishes both reports as advisory artifacts during adoption. First confirm
+the clean structural categories on the pinned CI SDK, then make those categories
+blocking. For existing warning categories, compare the base and PR reports using
+the same SDK and generated imports. Ratchet by source file, category and message
+while ignoring line-number movement. A new diagnostic should get review even
+when a warning disappeared elsewhere. Keep temporary exceptions specific and
+documented. Gate formatting only for files already migrated or newly added,
+then expand coverage in a separate formatting change.

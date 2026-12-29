@@ -34,13 +34,17 @@ Rectangle {
     }
 
     function formatSize(bytes) {
-        if (!bytes || bytes <= 0) return "0 B";
+        if (!bytes || bytes <= 0)
+            return "0 B";
         var kb = 1024;
         var mb = kb * 1024;
         var gb = mb * 1024;
-        if (bytes >= gb) return (bytes / gb).toFixed(1) + " GB";
-        if (bytes >= mb) return (bytes / mb).toFixed(1) + " MB";
-        if (bytes >= kb) return (bytes / kb).toFixed(0) + " KB";
+        if (bytes >= gb)
+            return (bytes / gb).toFixed(1) + " GB";
+        if (bytes >= mb)
+            return (bytes / mb).toFixed(1) + " MB";
+        if (bytes >= kb)
+            return (bytes / kb).toFixed(0) + " KB";
         return bytes + " B";
     }
 

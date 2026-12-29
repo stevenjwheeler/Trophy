@@ -51,11 +51,10 @@ Item {
             lineHeight: 1.25
 
             HoverHandler {
-                cursorShape: notesText.hoveredLink !== ""
-                             ? Qt.PointingHandCursor : Qt.ArrowCursor
+                cursorShape: notesText.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
             }
 
-            onLinkActivated: (link) => root.linkActivated(link)
+            onLinkActivated: link => root.linkActivated(link)
         }
     }
 }

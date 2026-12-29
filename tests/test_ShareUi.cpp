@@ -1,3 +1,4 @@
+#include <QAccessible>
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
@@ -526,32 +527,62 @@ TEST_F(SharingUiTest, DmaBufOptionsDisableForSoftwareWithoutChangingSavedPrefere
         QSignalSpy writes(preferences, SIGNAL(useDmaBufChanged()));
         ASSERT_TRUE(writes.isValid());
         ASSERT_TRUE(wait([&] { return toggle->width() > 0 && toggle->isEnabled(); }));
+        const auto effectiveOpacity = [](const QQuickItem *item) {
+            qreal opacity = 1.0;
+            for (; item; item = item->parentItem())
+                opacity *= item->opacity();
+            return opacity;
+        };
         auto click = [&] {
             QTest::mouseClick(
                 &window, Qt::LeftButton, Qt::NoModifier,
                 toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint());
         };
+        const auto expectDisabled = [&] {
+            EXPECT_FALSE(toggle->isEnabled());
+            EXPECT_DOUBLE_EQ(effectiveOpacity(toggle), 0.5);
+            if (!isWizard) {
+                const auto helpText = option->property("help").toString();
+                ASSERT_FALSE(helpText.isEmpty());
+                QQuickItem *help = nullptr;
+                for (auto *item : option->findChildren<QQuickItem *>()) {
+                    if (item->property("text").toString() == helpText) {
+                        help = item;
+                        break;
+                    }
+                }
+                ASSERT_NE(help, nullptr);
+                EXPECT_TRUE(help->isVisible());
+                EXPECT_DOUBLE_EQ(effectiveOpacity(help), 1.0);
+            }
+            click();
+            EXPECT_TRUE(preferences->property("useDmaBuf").toBool());
+            EXPECT_TRUE(toggle->property("checked").toBool());
+            EXPECT_TRUE(writes.isEmpty());
+        };
+        EXPECT_DOUBLE_EQ(effectiveOpacity(toggle), 1.0);
         preferences->setProperty("encoder", "x264");
         ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
-        EXPECT_DOUBLE_EQ(option->opacity(), 0.5);
-        click();
-        EXPECT_TRUE(preferences->property("useDmaBuf").toBool());
-        EXPECT_TRUE(toggle->property("checked").toBool());
-        EXPECT_TRUE(writes.isEmpty());
+        expectDisabled();
         preferences->setProperty("encoder", "auto");
         ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
         hardware->setProperty("recommendedEncoderName", "x264");
         ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
-        EXPECT_TRUE(writes.isEmpty());
+        expectDisabled();
         hardware->setProperty("recommendedEncoderName", "vaapi_h264");
         ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
         preferences->setProperty("encoder", "vaapi_h264");
+        hardware->setProperty("dmaBufAvailable", false);
+        ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
+        expectDisabled();
+        hardware->setProperty("dmaBufAvailable", true);
+        ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
         recorder->setProperty("isRecording", true);
         ASSERT_TRUE(wait([&] { return !toggle->isEnabled(); }));
-        click();
-        EXPECT_TRUE(writes.isEmpty());
+        expectDisabled();
         recorder->setProperty("isRecording", false);
         ASSERT_TRUE(wait([&] { return toggle->isEnabled(); }));
+        EXPECT_DOUBLE_EQ(effectiveOpacity(toggle), 1.0);
         click();
         ASSERT_TRUE(wait([&] { return !preferences->property("useDmaBuf").toBool(); }));
         EXPECT_EQ(writes.size(), 1);
@@ -833,6 +864,24 @@ TEST_F(SharingUiTest, FrameRateOffersUncappedAndRetainsRecordingLock) {
     ASSERT_NE(uncapped, nullptr);
     ASSERT_NE(fixed, nullptr);
     ASSERT_TRUE(wait([&] { return uncapped->width() > 0; }));
+    auto *uncappedAccess = QAccessible::queryAccessibleInterface(uncapped);
+    auto *fixedAccess = QAccessible::queryAccessibleInterface(fixed);
+    ASSERT_NE(uncappedAccess, nullptr);
+    ASSERT_NE(fixedAccess, nullptr);
+    EXPECT_EQ(uncappedAccess->role(), QAccessible::RadioButton);
+    EXPECT_EQ(uncappedAccess->text(QAccessible::Name), "Uncapped frame rate");
+    EXPECT_TRUE(fixedAccess->state().checked);
+    QSignalSpy changes(preferences, SIGNAL(fpsChanged()));
+    QSignalSpy activated(fixed, SIGNAL(clicked()));
+    fixed->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Right);
+    EXPECT_EQ(preferences->property("fps").toInt(), 120);
+    EXPECT_EQ(changes.size(), 1);
+    QTest::keyClick(&window, Qt::Key_Left);
+    EXPECT_TRUE(fixed->hasActiveFocus());
+    EXPECT_TRUE(fixed->property("visualFocus").toBool());
+    EXPECT_EQ(activated.size(), 1);
+    EXPECT_TRUE(fixedAccess->state().checked);
     const auto click = [&](QQuickItem *button) {
         QTest::mouseClick(
             &window, Qt::LeftButton, Qt::NoModifier,
@@ -843,12 +892,45 @@ TEST_F(SharingUiTest, FrameRateOffersUncappedAndRetainsRecordingLock) {
     EXPECT_TRUE(uncapped->property("isChecked").toBool());
     recorder->setProperty("isRecording", true);
     EXPECT_FALSE(row->isEnabled());
+    EXPECT_TRUE(fixedAccess->state().disabled);
+    QTest::keyClick(&window, Qt::Key_Space);
     click(fixed);
     EXPECT_EQ(preferences->property("fps").toInt(), 0);
     recorder->setProperty("isRecording", false);
     click(fixed);
     EXPECT_EQ(preferences->property("fps").toInt(), 60);
     EXPECT_TRUE(fixed->property("isChecked").toBool());
+}
+
+TEST_F(SharingUiTest, SettingsSectionHeaderExposesItsExpansionAndActivatesOnce) {
+    create("../controls/SettingsSectionCard.qml", {{"sectionTitle", "Video Recording"},
+                                                   {"description", "Choose recording defaults"},
+                                                   {"width", 360},
+                                                   {"height", 80}});
+    ASSERT_TRUE(object);
+    auto *header = object->findChild<QQuickItem *>("settingsSectionHeader");
+    ASSERT_NE(header, nullptr);
+    auto *access = QAccessible::queryAccessibleInterface(header);
+    ASSERT_NE(access, nullptr);
+    EXPECT_EQ(access->role(), QAccessible::Button);
+    EXPECT_EQ(access->text(QAccessible::Name), "Video Recording");
+    EXPECT_EQ(access->text(QAccessible::Description), "Collapsed. Choose recording defaults");
+    QSignalSpy changes(object.get(), SIGNAL(expandedChanged()));
+    header->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Space);
+    EXPECT_TRUE(object->property("expanded").toBool());
+    EXPECT_EQ(access->text(QAccessible::Description), "Expanded. Choose recording defaults");
+    EXPECT_EQ(changes.size(), 1);
+    ASSERT_NE(access->actionInterface(), nullptr);
+    access->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    EXPECT_FALSE(object->property("expanded").toBool());
+    EXPECT_EQ(access->text(QAccessible::Description), "Collapsed. Choose recording defaults");
+    EXPECT_EQ(changes.size(), 2);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+    EXPECT_TRUE(object->property("expanded").toBool());
+    EXPECT_EQ(changes.size(), 3);
+    object->setProperty("description", QString{});
+    EXPECT_EQ(access->text(QAccessible::Description), "Expanded");
 }
 
 TEST_F(SharingUiTest, ShareDialogHasVisibleControlsAndPassesAudioSelection) {
@@ -1046,7 +1128,9 @@ TEST_F(SharingUiTest, OutputOffersDescribedChoicesAndAlwaysShowsTheResult) {
     EXPECT_FALSE(copy->property("subtitle").toString().isEmpty());
     EXPECT_FALSE(convert->property("subtitle").toString().isEmpty());
     // Same corner radius as the app's normal buttons, accent-outlined when chosen.
-    EXPECT_GT(copy->property("radius").toDouble(), 0.0);
+    auto *copyBackground = copy->property("background").value<QQuickItem *>();
+    ASSERT_NE(copyBackground, nullptr);
+    EXPECT_GT(copyBackground->property("radius").toDouble(), 0.0);
     EXPECT_EQ(convert->property("selected").toBool(), true);
     EXPECT_EQ(copy->property("selected").toBool(), false);
 
@@ -1067,6 +1151,19 @@ TEST_F(SharingUiTest, OutputOffersDescribedChoicesAndAlwaysShowsTheResult) {
     QMetaObject::invokeMethod(convert, "clicked");
     ASSERT_TRUE(wait([&] { return convert->property("selected").toBool(); }));
     EXPECT_TRUE(produces->property("text").toString().contains("H.264"));
+
+    exporter.data["copyable"] = false;
+    emit exporter.changed();
+    auto *copyAccess = QAccessible::queryAccessibleInterface(copy);
+    ASSERT_NE(copyAccess, nullptr);
+    EXPECT_TRUE(copyAccess->state().disabled);
+    EXPECT_FALSE(copyAccess->state().checked);
+    convert->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Left);
+    EXPECT_TRUE(convert->hasActiveFocus());
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                      copy->mapToScene(QPointF(copy->width() / 2, copy->height() / 2)).toPoint());
+    EXPECT_EQ(object->property("exportMode").toInt(), 1);
 }
 
 // An H.264 recording defaults to the copy, which is lossless and already
@@ -1575,12 +1672,20 @@ TEST_F(SharingUiTest, FolderAcceptanceDecodesLocalUrlAndEnablesExport) {
     const auto option = nativeOption.evaluate();
     ASSERT_FALSE(nativeOption.hasError());
     ASSERT_TRUE(picker->setProperty("options", option)); // Never contact the host portal.
-    ASSERT_TRUE(QMetaObject::invokeMethod(picker, "open"));
+    auto *folderChoice = object->findChild<QQuickItem *>("shareChangeFolder");
+    ASSERT_NE(folderChoice, nullptr);
+    auto *access = QAccessible::queryAccessibleInterface(folderChoice);
+    ASSERT_NE(access, nullptr);
+    EXPECT_EQ(access->role(), QAccessible::Button);
+    EXPECT_EQ(access->text(QAccessible::Name), "Choose folder…");
+    folderChoice->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Space);
     ASSERT_TRUE(wait([&] { return picker->property("visible").toBool(); }));
     ASSERT_TRUE(picker->setProperty("selectedFolder", QUrl::fromLocalFile(folder)));
     EXPECT_EQ(picker->property("selectedFolder").toUrl(), QUrl::fromLocalFile(folder));
     ASSERT_TRUE(QMetaObject::invokeMethod(picker, "accepted"));
     EXPECT_EQ(object->property("destination").toString(), folder);
+    EXPECT_EQ(access->text(QAccessible::Name), "Change folder…");
     EXPECT_TRUE(button->property("enabled").toBool());
     auto *pathLabel = object->findChild<QObject *>("shareDestinationPath");
     ASSERT_NE(pathLabel, nullptr);
@@ -1698,6 +1803,50 @@ TEST_F(SharingUiTest, PanelStaysCompactUntilAudioIsOpened) {
     EXPECT_FALSE(game->isVisible());
     auto *toggle = findItem(content, "shareAudioToggle");
     ASSERT_NE(toggle, nullptr);
+    auto *copy = findItem(content, "shareCopyMode");
+    auto *convert = findItem(content, "shareConvertMode");
+    ASSERT_NE(copy, nullptr);
+    ASSERT_NE(convert, nullptr);
+    auto *convertAccess = QAccessible::queryAccessibleInterface(convert);
+    auto *audioAccess = QAccessible::queryAccessibleInterface(toggle);
+    ASSERT_NE(convertAccess, nullptr);
+    ASSERT_NE(audioAccess, nullptr);
+    EXPECT_EQ(convertAccess->role(), QAccessible::RadioButton);
+    EXPECT_EQ(convertAccess->text(QAccessible::Name), "Convert");
+    object->setProperty("exportMode", 0);
+    ASSERT_TRUE(copy->isEnabled());
+    copy->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Tab);
+    EXPECT_TRUE(convert->hasActiveFocus());
+    QSignalSpy modeChanges(object.get(), SIGNAL(exportModeChanged()));
+    QTest::keyClick(&window, Qt::Key_Space);
+    EXPECT_TRUE(convertAccess->state().checked);
+    EXPECT_EQ(modeChanges.size(), 1);
+    QTest::keyClick(&window, Qt::Key_Left);
+    EXPECT_TRUE(copy->hasActiveFocus());
+    EXPECT_FALSE(convertAccess->state().checked);
+    EXPECT_EQ(modeChanges.size(), 2);
+    EXPECT_EQ(audioAccess->role(), QAccessible::Button);
+    EXPECT_EQ(audioAccess->text(QAccessible::Name), "Audio");
+    const QString summary = object->property("audioSummary").toString();
+    ASSERT_FALSE(summary.isEmpty());
+    EXPECT_EQ(audioAccess->text(QAccessible::Description), "Collapsed. " + summary);
+    toggle->forceActiveFocus(Qt::TabFocusReason);
+    QSignalSpy audioChanges(object.get(), SIGNAL(audioExpandedChanged()));
+    QTest::keyClick(&window, Qt::Key_Space);
+    EXPECT_TRUE(object->property("audioExpanded").toBool());
+    EXPECT_EQ(audioAccess->text(QAccessible::Description), "Expanded. " + summary);
+    EXPECT_EQ(audioChanges.size(), 1);
+    auto *slider = findItem(content, "shareAudioSlider1");
+    ASSERT_NE(slider, nullptr);
+    auto *sliderAccess = QAccessible::queryAccessibleInterface(slider);
+    ASSERT_NE(sliderAccess, nullptr);
+    EXPECT_EQ(sliderAccess->role(), QAccessible::Slider);
+    EXPECT_TRUE(sliderAccess->text(QAccessible::Name).endsWith(" volume"));
+    QTest::keyClick(&window, Qt::Key_Space);
+    EXPECT_FALSE(object->property("audioExpanded").toBool());
+    EXPECT_EQ(audioAccess->text(QAccessible::Description), "Collapsed. " + summary);
+    EXPECT_EQ(audioChanges.size(), 2);
     QTest::mouseClick(
         &window, Qt::LeftButton, Qt::NoModifier,
         toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint());

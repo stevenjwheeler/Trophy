@@ -13,6 +13,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QStyleHints>
 #include <QSysInfo>
 #include <QTest>
@@ -175,6 +176,38 @@ public:
     Q_INVOKABLE void ensureSetup() {
         ++requests;
     }
+};
+
+class SettingsStorageFake : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(qint64 usedSize MEMBER used NOTIFY changed)
+    Q_PROPERTY(qint64 maxSize MEMBER max NOTIFY changed)
+    Q_PROPERTY(qint64 driveCapacityBytes MEMBER capacity CONSTANT)
+    Q_PROPERTY(bool autoDeleteOldest MEMBER autoDelete NOTIFY changed)
+public:
+    qint64 used = 100;
+    qint64 max = 50;
+    qint64 capacity = 500;
+    bool autoDelete = false;
+    int cleanupCalls = 0;
+    Q_INVOKABLE void requestCleanup(bool = false) {
+        ++cleanupCalls;
+    }
+signals:
+    void changed();
+};
+
+class SettingsCaptureCapabilities : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool dmaBufAvailable MEMBER dmaBufAvailable NOTIFY changed)
+    Q_PROPERTY(QString recommendedEncoderName MEMBER recommendedEncoderName NOTIFY changed)
+    Q_PROPERTY(bool isRecording MEMBER isRecording NOTIFY changed)
+public:
+    bool dmaBufAvailable = false;
+    QString recommendedEncoderName = "nvenc_h264";
+    bool isRecording = false;
+signals:
+    void changed();
 };
 
 static bool visibleText(QQuickItem *root, const QString &text) {
@@ -521,7 +554,11 @@ TEST(GameLibrariesUiTest, ListsMissingLaunchersShowsGamesAndRequestsRefresh) {
         ASSERT_NE(dropdown, nullptr) << id.toStdString() << "\n" << errors.join('\n').toStdString();
         auto *indicator = findItem(item, id + "LibraryStatusIndicator");
         ASSERT_NE(indicator, nullptr);
-        EXPECT_EQ(indicator->width(), 8);
+        auto *status = findItem(item, id + "LibraryStatus");
+        ASSERT_NE(status, nullptr);
+        EXPECT_EQ(indicator->size(), QSizeF(8, 8));
+        EXPECT_NEAR(indicator->y() + indicator->height() / 2, status->y() + status->height() / 2,
+                    1);
         EXPECT_EQ(indicator->property("color").value<QColor>().alpha(), id == "steam" ? 255 : 0);
         auto *popup = dropdown->findChild<QObject *>(id + "DetectedGamesPopup");
         ASSERT_NE(popup, nullptr);
@@ -804,6 +841,202 @@ TEST(InformationUiTest, ArchUpdateCommandsRequireChoosingTheGitHubPackage) {
         EXPECT_TRUE(
             visibleText(item, "This release has no compatible package for your installation."));
     }
+}
+
+TEST(SettingsPageUiTest, AutoCleanupConfirmationIsSingleShotAndBackendSynchronised) {
+    TrophyBackend::SettingsManager settings;
+    settings.setAutoDeleteOldest(false);
+    SettingsStorageFake storage;
+    LibraryUiApp app;
+    SetupUiAudio audio;
+    LibraryUiBackend backend;
+    QObject::connect(&settings, &TrophyBackend::SettingsManager::autoDeleteOldestChanged, &storage,
+                     [&] { storage.autoDelete = settings.autoDeleteOldest(); });
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("settingsManager", &settings);
+    engine.rootContext()->setContextProperty("storageManager", &storage);
+    engine.rootContext()->setContextProperty("gameDetector", &backend);
+    engine.rootContext()->setContextProperty("app", &app);
+    engine.rootContext()->setContextProperty("audioDeviceEnumerator", &audio);
+    for (const auto *name : {"recordingManager", "replayManager", "globalShortcuts", "hardwareInfo",
+                             "desktopIntegration"})
+        engine.rootContext()->setContextProperty(name, static_cast<QObject *>(nullptr));
+    QStringList errors;
+    QObject::connect(&engine, &QQmlEngine::warnings, &engine,
+                     [&](const QList<QQmlError> &warnings) {
+                         for (const auto &warning : warnings)
+                             errors.append(warning.toString());
+                     });
+    QQmlComponent component(&engine, QUrl::fromLocalFile(SETTINGS_QML_FILE));
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> page(component.create());
+    ASSERT_NE(page, nullptr) << component.errorString().toStdString();
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    ASSERT_NE(item, nullptr);
+    QQuickWindow window;
+    window.resize(1024, 720);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1024, 720));
+    window.show();
+    QTest::qWait(50);
+
+    auto *toggle = findItem(item, "storageAutoCleanupSwitch");
+    auto *dialog = page->findChild<QObject *>("storageLimitConfirmDialog");
+    ASSERT_NE(toggle, nullptr);
+    ASSERT_NE(dialog, nullptr);
+    EXPECT_FALSE(settings.autoDeleteOldest());
+    EXPECT_FALSE(toggle->property("checked").toBool());
+    EXPECT_FALSE(dialog->property("visible").toBool());
+
+    QQuickItem *storageCard = nullptr;
+    for (auto *candidate : item->findChildren<QQuickItem *>()) {
+        if (candidate->property("sectionTitle").toString() == "Storage Management") {
+            storageCard = candidate;
+            break;
+        }
+    }
+    ASSERT_NE(storageCard, nullptr);
+    storageCard->setProperty("expanded", true);
+    const auto enable = [&] {
+        ASSERT_TRUE(QMetaObject::invokeMethod(
+            page.get(), "scrollToSection",
+            Q_ARG(QVariant, QVariant(QStringLiteral("Storage Management")))));
+        QTest::qWait(500);
+        const QPoint pos =
+            toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint();
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, pos);
+        QTest::qWait(30);
+    };
+    enable();
+    EXPECT_TRUE(dialog->property("visible").toBool());
+    EXPECT_TRUE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_FALSE(settings.autoDeleteOldest());
+    EXPECT_EQ(storage.cleanupCalls, 0);
+
+    ASSERT_TRUE(QMetaObject::invokeMethod(dialog, "reject"));
+    QTest::qWait(150);
+    EXPECT_FALSE(dialog->property("visible").toBool());
+    EXPECT_FALSE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_FALSE(settings.autoDeleteOldest());
+    EXPECT_FALSE(toggle->property("checked").toBool());
+    EXPECT_EQ(storage.cleanupCalls, 0);
+
+    enable();
+    EXPECT_TRUE(dialog->property("visible").toBool());
+    EXPECT_TRUE(page->property("autoCleanupConfirmPending").toBool());
+    ASSERT_TRUE(QMetaObject::invokeMethod(dialog, "accept"));
+    QTest::qWait(150);
+    EXPECT_FALSE(dialog->property("visible").toBool());
+    EXPECT_FALSE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_TRUE(settings.autoDeleteOldest());
+    EXPECT_TRUE(toggle->property("checked").toBool());
+    EXPECT_EQ(storage.cleanupCalls, 1);
+    EXPECT_TRUE(errors.isEmpty()) << errors.join('\n').toStdString();
+
+    // Backend changes and programmatic switch updates are display state only;
+    // neither may reopen confirmation or invoke another cleanup.
+    settings.setAutoDeleteOldest(false);
+    QTest::qWait(20);
+    EXPECT_FALSE(toggle->property("checked").toBool());
+    settings.setAutoDeleteOldest(true);
+    QTest::qWait(20);
+    EXPECT_TRUE(toggle->property("checked").toBool());
+    toggle->setProperty("checked", false);
+    toggle->setProperty("checked", true);
+    QTest::qWait(20);
+    EXPECT_FALSE(dialog->property("visible").toBool());
+    EXPECT_FALSE(page->property("autoCleanupConfirmPending").toBool());
+    EXPECT_EQ(storage.cleanupCalls, 1);
+    EXPECT_TRUE(errors.isEmpty()) << errors.join('\n').toStdString();
+}
+
+TEST(SettingsPageUiTest, DmaBufSwitchHonorsAvailabilityWithoutChangingPreference) {
+    TrophyBackend::SettingsManager settings;
+    settings.setUseDmaBuf(true);
+    SettingsCaptureCapabilities capture;
+    LibraryUiApp app;
+    SetupUiAudio audio;
+    LibraryUiBackend backend;
+    QQmlEngine engine;
+    auto *context = engine.rootContext();
+    context->setContextProperty("settingsManager", &settings);
+    context->setContextProperty("gameDetector", &backend);
+    context->setContextProperty("app", &app);
+    context->setContextProperty("audioDeviceEnumerator", &audio);
+    context->setContextProperty("hardwareInfo", &capture);
+    context->setContextProperty("recordingManager", &capture);
+    for (const auto *name :
+         {"replayManager", "storageManager", "globalShortcuts", "desktopIntegration"})
+        context->setContextProperty(name, static_cast<QObject *>(nullptr));
+
+    QQmlComponent component(&engine, QUrl::fromLocalFile(SETTINGS_QML_FILE));
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> page(component.create());
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    ASSERT_NE(item, nullptr) << component.errorString().toStdString();
+    QQuickWindow window;
+    window.resize(1200, 1000);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(window.size()));
+    window.show();
+
+    auto *row = findItem(item, "settingsDmaBufOption");
+    auto *toggle = findItem(item, "settingsDmaBufSwitch");
+    ASSERT_NE(row, nullptr);
+    ASSERT_NE(toggle, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        item, "scrollToSection", Q_ARG(QVariant, QVariant(QStringLiteral("Video Recording")))));
+    QTest::qWait(500);
+    ASSERT_TRUE(toggle->isVisible());
+    QSignalSpy writes(&settings, &TrophyBackend::SettingsManager::useDmaBufChanged);
+    const auto checked = [&] { return toggle->property("checked").toBool(); };
+    const auto clickToggle = [&] {
+        const auto point =
+            toggle->mapToScene(QPointF(toggle->width() / 2, toggle->height() / 2)).toPoint();
+        ASSERT_TRUE(QRect(QPoint(), window.size()).contains(point));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
+    };
+
+    EXPECT_FALSE(row->isEnabled());
+    EXPECT_FALSE(toggle->isEnabled());
+    EXPECT_TRUE(checked());
+    clickToggle();
+    EXPECT_TRUE(settings.useDmaBuf());
+    EXPECT_TRUE(writes.isEmpty());
+
+    ASSERT_TRUE(capture.setProperty("dmaBufAvailable", true));
+    EXPECT_TRUE(toggle->isEnabled());
+    EXPECT_TRUE(checked());
+    EXPECT_TRUE(writes.isEmpty());
+    clickToggle();
+    EXPECT_FALSE(settings.useDmaBuf());
+    EXPECT_FALSE(checked());
+    EXPECT_EQ(writes.size(), 1);
+
+    ASSERT_TRUE(capture.setProperty("dmaBufAvailable", false));
+    EXPECT_FALSE(toggle->isEnabled());
+    EXPECT_FALSE(checked());
+    EXPECT_EQ(writes.size(), 1);
+    settings.setUseDmaBuf(true);
+    EXPECT_TRUE(checked());
+    EXPECT_EQ(writes.size(), 2);
+    ASSERT_TRUE(capture.setProperty("dmaBufAvailable", true));
+
+    settings.setEncoder("x264");
+    EXPECT_FALSE(toggle->isEnabled());
+    settings.setEncoder("auto");
+    ASSERT_TRUE(capture.setProperty("recommendedEncoderName", QStringLiteral("x264")));
+    EXPECT_FALSE(toggle->isEnabled());
+    ASSERT_TRUE(capture.setProperty("recommendedEncoderName", QStringLiteral("nvenc_h264")));
+    EXPECT_TRUE(toggle->isEnabled());
+    ASSERT_TRUE(capture.setProperty("isRecording", true));
+    EXPECT_FALSE(toggle->isEnabled());
+    ASSERT_TRUE(capture.setProperty("isRecording", false));
+    EXPECT_TRUE(toggle->isEnabled());
+    context->setContextProperty("hardwareInfo", static_cast<QObject *>(nullptr));
+    EXPECT_FALSE(toggle->isEnabled());
+    EXPECT_TRUE(checked());
+    EXPECT_EQ(writes.size(), 2);
 }
 
 TEST(SettingsPageUiTest, WheelScrollStepsAndSectionJumpsAnimate) {

@@ -12,8 +12,7 @@ TrophyDialog {
     title: qsTr("Storage and Output Tester")
     width: Math.min(700, parent ? parent.width - Theme.spacingLarge * 2 : 700)
     padding: Theme.spacingLarge
-    implicitHeight: Math.min(body.implicitHeight + topPadding + bottomPadding,
-                             parent ? parent.height - Theme.spacingLarge * 2 : 800)
+    implicitHeight: Math.min(body.implicitHeight + topPadding + bottomPadding, parent ? parent.height - Theme.spacingLarge * 2 : 800)
     closePolicy: Popup.CloseOnEscape
 
     readonly property bool available: troubleshooter !== null && troubleshooter.available
@@ -21,9 +20,7 @@ TrophyDialog {
     property bool started: false
     property bool writeRequested: false
     readonly property bool finished: started && !busy
-    readonly property string summaryText: troubleshooter !== null
-        ? (troubleshooter.summaryText || "")
-        : qsTr("Storage diagnostics are unavailable in this build.")
+    readonly property string summaryText: troubleshooter !== null ? (troubleshooter.summaryText || "") : qsTr("Storage diagnostics are unavailable in this build.")
     readonly property var rows: troubleshooter !== null ? (troubleshooter.rows || []) : []
     readonly property string testNote: qsTr("The write test creates and removes a small non-media file in the recording folder. It checks write, flush, rename and read-back. It does not delete recordings, change settings, or run without enough free space.")
 
@@ -58,11 +55,7 @@ TrophyDialog {
         TroubleshooterSteps {
             Layout.fillWidth: true
             visible: !wizard.started
-            steps: [
-                qsTr("Click Run Write Test to check the current recording folder."),
-                qsTr("Trophy checks storage headroom, then writes and reads back a disposable file if there is room."),
-                qsTr("Review the folder, space, storage limit, and write results together.")
-            ]
+            steps: [qsTr("Click Run Write Test to check the current recording folder."), qsTr("Trophy checks storage headroom, then writes and reads back a disposable file if there is room."), qsTr("Review the folder, space, storage limit, and write results together.")]
         }
 
         Label {
@@ -161,10 +154,7 @@ TrophyDialog {
                             text: check.modelData.statusText || ""
                             font.pixelSize: Theme.fontSizeSmall
                             font.weight: Font.DemiBold
-                            color: check.modelData.status === "passed"
-                                ? Theme.successColor
-                                : (check.modelData.status === "failed"
-                                    ? Theme.errorColor : Theme.textMutedColor)
+                            color: check.modelData.status === "passed" ? Theme.successColor : (check.modelData.status === "failed" ? Theme.errorColor : Theme.textMutedColor)
                         }
                     }
 
@@ -216,7 +206,9 @@ TrophyDialog {
             objectName: "storageOutputActions"
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             TrophyButton {
                 objectName: "refreshStorageOutput"
                 visible: !wizard.started

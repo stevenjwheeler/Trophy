@@ -161,6 +161,11 @@ Click a group heading to collapse or expand it. Counts still include its
 matching games while collapsed. Running games appear in **Now Playing** at the
 top without row action buttons. Within each other group, approved games come
 first, unapproved games next and denied games last.
+
+Press **F6** on the Games page to focus the list. **Up** and **Down** move between
+entries, **Left** and **Right** collapse and expand the current group, and
+**Enter** opens the current row's actions or expands a collapsed group.
+
 Installed Proton versions, Steam Linux Runtimes, anti-cheat runtimes and Steamworks
 redistributables appear under Default Exclusions, not their launcher's game list.
 They show **Excluded** and cannot be enabled as games from this table.
@@ -395,6 +400,10 @@ New captures store source history. The player labels the primary lane **System**
 
 The library offers grid/list views, search, capture-type filters, sorting, renaming, and bulk actions. Hover over an item for a short silent preview; older captures may need a moment to prepare one.
 
+When a button has keyboard focus, the **arrow keys** can also move focus in the direction you press. Controls that already use arrows keep their usual behavior.
+
+Press **Tab** to enter the recording collection, or press **F6** to jump straight there from the Dashboard. A bright outline marks the focused recording. Use the **arrow keys** to move it and **Enter** to open the recording. Press **Tab** again to leave the collection.
+
 Open a capture in the built-in player to use:
 
 - A filmstrip and per-track audio waveforms with shared zoom and pan.
@@ -403,6 +412,14 @@ Open a capture in the built-in player to use:
 - Playback speed, seek controls, fullscreen, and snapshots. The screenshot button captures the current frame and opens a Save dialog so you can choose the PNG's name and location; cancelling saves nothing.
 
 Use the clip editor to select a range and **Snip** it into a new capture. Snipping copies encoded streams without re-encoding; the start snaps to a preceding video keyframe, so the result may include a little extra footage.
+
+On the video surface, press **Space** to play or pause and **Left** or **Right** to seek by 10 seconds. The timeline and clip handles use their own arrow-key increments and also support **Space** for playback. A focused button or slider keeps its usual keys. **Escape** leaves fullscreen first, then closes the player.
+
+### Timeline keyboard controls
+
+Tab to Playback position on the video timeline. Left and Right seek by one second per press. Page Up and Page Down seek forward or back by ten seconds, matching the playback buttons. Home and End seek to the beginning or end of the recording.
+
+In clip mode, the next timeline stops are Clip start and Clip end. Left and Right move the focused handle by 100 milliseconds. Page Up and Page Down move it by one second. Home and End move it to its earliest or latest allowed position. The handles stay within the recording and keep at least 500 milliseconds between them, or the full duration if the recording is shorter. Moving a handle leaves the playback position alone.
 
 ### Bookmarks
 

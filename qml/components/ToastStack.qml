@@ -22,27 +22,40 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: TrophyScrollBar {}
 
-    ListModel { id: notices }
+    ListModel {
+        id: notices
+    }
 
     function indexOf(key) {
         for (let i = 0; i < notices.count; ++i)
-            if (notices.get(i).toastKey === key) return i;
+            if (notices.get(i).toastKey === key)
+                return i;
         return -1;
     }
 
     function dismiss(key) {
         const at = indexOf(key);
-        if (at !== -1) notices.remove(at);
+        if (at !== -1)
+            notices.remove(at);
     }
 
     function update(key, values) {
         let at = indexOf(key);
         if (at === -1) {
-            notices.append({ toastKey: key, kind: "", jobId: "", heading: "", detail: "",
-                phase: "working", progress: -1, actionText: "", actionEnabled: true,
-                expiresAt: 0 });
+            notices.append({
+                toastKey: key,
+                kind: "",
+                jobId: "",
+                heading: "",
+                detail: "",
+                phase: "working",
+                progress: -1,
+                actionText: "",
+                actionEnabled: true,
+                expiresAt: 0
+            });
             at = notices.count - 1;
-            Qt.callLater(function() {
+            Qt.callLater(function () {
                 root.contentItem.contentY = Math.max(0, stack.height - root.availableHeight);
             });
         }
@@ -51,9 +64,16 @@ ScrollView {
     }
 
     function showInformation(key, heading, detail) {
-        update(key, {kind: "information", heading: heading, detail: detail,
-            phase: "information", progress: -1, actionText: qsTr("Dismiss"),
-            actionEnabled: true, expiresAt: Date.now() + root.infoDuration});
+        update(key, {
+            kind: "information",
+            heading: heading,
+            detail: detail,
+            phase: "information",
+            progress: -1,
+            actionText: qsTr("Dismiss"),
+            actionEnabled: true,
+            expiresAt: Date.now() + root.infoDuration
+        });
     }
 
     function syncExports() {
@@ -62,13 +82,15 @@ ScrollView {
         for (const job of jobs) {
             const key = "export:" + job.id;
             keys.push(key);
-            update(key, {kind: "export", jobId: job.id,
+            update(key, {
+                kind: "export",
+                jobId: job.id,
                 heading: job.sourcePath.split("/").pop(),
-                detail: job.cancelling ? (job.copyOriginal ? qsTr("Cancelling copy…") : qsTr("Cancelling export…")) : job.active
-                    ? (job.copyOriginal ? qsTr("Copying · %1%") : qsTr("Exporting · %1%")).arg(Math.floor(job.progress * 100))
-                    : (job.copyOriginal ? qsTr("Copy queued") : qsTr("Export queued")),
+                detail: job.cancelling ? (job.copyOriginal ? qsTr("Cancelling copy…") : qsTr("Cancelling export…")) : job.active ? (job.copyOriginal ? qsTr("Copying · %1%") : qsTr("Exporting · %1%")).arg(Math.floor(job.progress * 100)) : (job.copyOriginal ? qsTr("Copy queued") : qsTr("Export queued")),
                 progress: job.active ? job.progress : -1,
-                actionText: qsTr("Cancel"), actionEnabled: !job.cancelling});
+                actionText: qsTr("Cancel"),
+                actionEnabled: !job.cancelling
+            });
         }
         for (let i = notices.count - 1; i >= 0; --i) {
             const toast = notices.get(i);
@@ -84,11 +106,15 @@ ScrollView {
             const key = "delete:" + batch.id;
             keys.push(key);
             const status = root.queue.status(batch.id);
-            update(key, {kind: "delete", jobId: batch.id,
+            update(key, {
+                kind: "delete",
+                jobId: batch.id,
                 heading: status.committing ? qsTr("Deleting…") : qsTr("%1 removed").arg(status.label || qsTr("%1 capture(s)").arg(status.count || 0)),
                 detail: status.committing ? qsTr("Finishing deletion") : qsTr("%1 s to undo").arg(status.secondsLeft || 0),
                 progress: status.progress || 0,
-                actionText: qsTr("Undo"), actionEnabled: !status.committing});
+                actionText: qsTr("Undo"),
+                actionEnabled: !status.committing
+            });
         }
         for (let i = notices.count - 1; i >= 0; --i) {
             const toast = notices.get(i);
@@ -103,13 +129,17 @@ ScrollView {
             dismiss(key);
             return;
         }
-        update(key, {kind: "export", jobId: id,
-            heading: path ? (copyOriginal ? qsTr("Copied") : qsTr("Exported"))
-                : (copyOriginal ? qsTr("Copy failed") : qsTr("Export failed")),
+        update(key, {
+            kind: "export",
+            jobId: id,
+            heading: path ? (copyOriginal ? qsTr("Copied") : qsTr("Exported")) : (copyOriginal ? qsTr("Copy failed") : qsTr("Export failed")),
             detail: path ? path.split("/").pop() : source.split("/").pop() + "\n" + error,
-            phase: path ? "success" : "error", progress: -1,
-            actionText: qsTr("Dismiss"), actionEnabled: true,
-            expiresAt: Date.now() + (path ? root.successDuration : root.errorDuration)});
+            phase: path ? "success" : "error",
+            progress: -1,
+            actionText: qsTr("Dismiss"),
+            actionEnabled: true,
+            expiresAt: Date.now() + (path ? root.successDuration : root.errorDuration)
+        });
     }
 
     Component.onCompleted: {
@@ -118,14 +148,18 @@ ScrollView {
     }
     Connections {
         target: root.exporter
-        function onChanged() { root.syncExports(); }
+        function onChanged() {
+            root.syncExports();
+        }
         function onJobSettled(id, sourcePath, resultPath, error, cancelled, copyOriginal) {
             root.exportSettled(id, sourcePath, resultPath, error, cancelled, copyOriginal);
         }
     }
     Connections {
         target: root.queue
-        function onPendingChanged() { root.syncDeletions(); }
+        function onPendingChanged() {
+            root.syncDeletions();
+        }
     }
     Timer {
         interval: 100
@@ -152,18 +186,23 @@ ScrollView {
                 required property string actionText
                 required property bool actionEnabled
                 required property real expiresAt
-                readonly property color statusColor: phase === "success" ? Theme.successColor
-                    : phase === "error" ? Theme.errorColor
-                    : phase === "information" ? Theme.textSecondaryColor : Theme.accentColor
+                readonly property color statusColor: phase === "success" ? Theme.successColor : phase === "error" ? Theme.errorColor : phase === "information" ? Theme.textSecondaryColor : Theme.accentColor
                 objectName: "toast:" + toastKey
                 width: stack.width
                 height: toastContent.implicitHeight + Theme.spacingMedium * 2
                 radius: Theme.radiusMedium
-                color: phase === "working" || phase === "information" ? Theme.cardColor
-                    : Qt.tint(Theme.cardColor, Theme.withOpacity(statusColor, 0.15))
+                color: phase === "working" || phase === "information" ? Theme.cardColor : Qt.tint(Theme.cardColor, Theme.withOpacity(statusColor, 0.15))
                 border.color: phase === "information" ? Theme.borderColor : statusColor
-                Behavior on color { ColorAnimation { duration: Theme.animationNormal } }
-                Behavior on border.color { ColorAnimation { duration: Theme.animationNormal } }
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Theme.animationNormal
+                    }
+                }
+                Behavior on border.color {
+                    ColorAnimation {
+                        duration: Theme.animationNormal
+                    }
+                }
                 // Each settled notice owns its one-shot expiry. Informational
                 // toasts must not depend on the deletion progress refresh loop.
                 Timer {
@@ -185,8 +224,7 @@ ScrollView {
                                 Layout.fillWidth: true
                                 text: toast.heading
                                 textFormat: Text.PlainText
-                                color: toast.phase === "working" || toast.phase === "information"
-                                    ? Theme.textColor : toast.statusColor
+                                color: toast.phase === "working" || toast.phase === "information" ? Theme.textColor : toast.statusColor
                                 font.bold: true
                                 elide: Text.ElideMiddle
                             }
@@ -206,9 +244,12 @@ ScrollView {
                             text: toast.actionText
                             enabled: toast.actionEnabled
                             onClicked: {
-                                if (toast.phase !== "working") root.dismiss(toast.toastKey);
-                                else if (toast.kind === "delete") root.queue.undo(toast.jobId);
-                                else if (toast.kind === "export") root.exporter.cancelJob(toast.jobId);
+                                if (toast.phase !== "working")
+                                    root.dismiss(toast.toastKey);
+                                else if (toast.kind === "delete")
+                                    root.queue.undo(toast.jobId);
+                                else if (toast.kind === "export")
+                                    root.exporter.cancelJob(toast.jobId);
                             }
                         }
                     }

@@ -13,29 +13,27 @@ Slider {
 
     // The Handle (The knob you slide)
     handle: Rectangle {
+        objectName: "keyboardFocusIndicator"
         x: control.leftPadding + control.visualPosition * (control.availableWidth - width)
         y: control.topPadding + (control.availableHeight - height) / 2
         implicitWidth: 16
         implicitHeight: 16
         radius: 8
-        color: control.pressed ? control._accent : control._text
-        border.color: control._accent
-        border.width: control.hovered ? 2 : 0
+        color: control.pressed || control.visualFocus ? control._accent : control._text
+        border.color: control.visualFocus ? control._text : control._accent
+        border.width: control.visualFocus || control.hovered ? 2 : 0
 
         Behavior on color {
             ColorAnimation {
                 duration: 100
             }
-
         }
 
         Behavior on border.width {
             NumberAnimation {
                 duration: 100
             }
-
         }
-
     }
 
     // The Track (The line the knob slides on)
@@ -56,7 +54,5 @@ Slider {
             color: control._accent
             radius: 3
         }
-
     }
-
 }

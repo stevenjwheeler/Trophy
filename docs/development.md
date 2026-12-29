@@ -95,6 +95,14 @@ libx264, uses single-threaded codecs, and never modifies the buffered originals.
 
 CMake currently declares Qt 6.5 as its minimum, but also uses newer Qt CMake policies such as QTP0004. Do not assume that declaration guarantees a successful build with every Qt 6.5 installation; use a recent Qt 6 toolchain. Distribution package versions and available FFmpeg encoders vary.
 
+To check that the Settings and Share Export disclosure controls load on the
+minimum QML runtime, run the fixture directly with Qt 6.5's Qt Quick Test runner
+from the repository root. This check needs no Trophy build.
+
+```bash
+/path/to/qt-6.5/bin/qmltestrunner -platform offscreen -input tests/qml/tst_DisclosureCompatibility.qml
+```
+
 The FFmpeg executable is used by optional test fixtures, not production recording, previews, or export. Share export requires FFmpeg library support for libx264 and AAC encoding.
 
 The AppImage does not use the distribution's FFmpeg. It builds one slim GPL

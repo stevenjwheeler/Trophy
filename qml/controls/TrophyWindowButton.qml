@@ -45,25 +45,22 @@ T.Button {
                 ColorAnimation {
                     duration: 150
                 }
-
             }
-
         }
-
     }
 
     background: Rectangle {
+        objectName: "shellKeyboardFocusOutline"
         // Top-right radius only for the close button to match the window frame
         topRightRadius: control.isCloseButton ? 12 : 0
+        border.width: control.visualFocus ? 2 : 0
+        border.color: Theme.textColor
         color: control.pressed ? Qt.darker(control.hoverColor, 1.2) : (control.hovered ? control.hoverColor : "transparent")
 
         Behavior on color {
             ColorAnimation {
                 duration: 150
             }
-
         }
-
     }
-
 }

@@ -29,23 +29,20 @@ ComboBox {
         y: (control.height - height) / 2
         text: "▼"
         font.pixelSize: Theme.fontSizeSmall
-        color: (control.hovered || control.popup.visible) ? control._accent : Theme.textMutedColor
+        color: control.enabled ? Theme.readableColor((control.hovered || control.popup.visible) ? control._accent : Theme.mutedDecorationColor, Theme.cardColor, 3) : Theme.mutedDecorationColor
         rotation: control.popup.visible ? 180 : 0
 
         Behavior on color {
             ColorAnimation {
                 duration: 150
             }
-
         }
 
         Behavior on rotation {
             NumberAnimation {
                 duration: 200
             }
-
         }
-
     }
 
     background: Rectangle {
@@ -68,9 +65,7 @@ ComboBox {
             ColorAnimation {
                 duration: 150
             }
-
         }
-
     }
 
     popup: Popup {
@@ -94,7 +89,6 @@ ComboBox {
                 duration: 150
                 easing.type: Easing.OutCubic
             }
-
         }
 
         exit: Transition {
@@ -104,7 +98,6 @@ ComboBox {
                 to: 0
                 duration: 100
             }
-
         }
 
         contentItem: ListView {
@@ -114,7 +107,6 @@ ComboBox {
             currentIndex: control.highlightedIndex
 
             ScrollBar.vertical: TrophyScrollBar {}
-
         }
 
         background: Rectangle {
@@ -123,7 +115,6 @@ ComboBox {
             border.width: 1
             border.color: Qt.rgba(control._text.r, control._text.g, control._text.b, 0.2)
         }
-
     }
 
     delegate: ItemDelegate {
@@ -149,7 +140,5 @@ ComboBox {
             color: itemDelegate.hovered ? Qt.rgba(control._accent.r, control._accent.g, control._accent.b, 0.1) : itemDelegate.highlighted ? Qt.rgba(control._accent.r, control._accent.g, control._accent.b, 0.05) : "transparent"
             radius: Theme.radiusSmall - 2
         }
-
     }
-
 }
