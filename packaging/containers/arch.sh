@@ -37,9 +37,14 @@ sed -i \
     -e "s/^pkgver=.*/pkgver=$ver/" \
     -e "s|^source=.*|source=(\"Trophy-\$pkgver.tar.gz\")|" \
     -e "s/^sha256sums=.*/sha256sums=('SKIP')/" \
+    -e "s/-DBUILD_TESTING=ON/-DBUILD_TESTING=OFF/" \
     PKGBUILD
 
-makepkg -f --noconfirm
+# No check() here: like the DEB/RPM jobs, CI reuses the dedicated test job's
+# suite verdict and verifies this package by building it against Arch
+# libraries plus the payload smoke below. The committed PKGBUILD keeps
+# BUILD_TESTING=ON and check() for local/AUR builders.
+makepkg -f --noconfirm --nocheck
 
 packages=()
 for package in /work/pkg/*.pkg.tar.zst; do

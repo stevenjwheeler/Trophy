@@ -73,19 +73,25 @@ GPU devices, detection sockets or configuration directories are mounted.
 and the smoke-test tools; `arch.sh` runs inside it as an unprivileged
 builder and builds the maintained `packaging/arch/trophy-recorder/PKGBUILD`
 from the checkout. For pull requests the script stages the checkout as
-`Trophy-<VERSION>` and rewrites only `pkgver`/`source`/`sha256sums` in its
-throwaway copy, so the real packaging logic (dependencies, `check()`, the
-`trophy-recorder` renames) is exercised on unreleased code. It also verifies
-the committed `.SRCINFO` matches the PKGBUILD, runs `namcap` (failing on
-errors), and smokes the exact package payload. `arch-runtime.Dockerfile` is
+`Trophy-<VERSION>` and rewrites only `pkgver`/`source`/`sha256sums`/
+`BUILD_TESTING` in its throwaway copy, so the real packaging logic
+(dependencies, the `trophy-recorder` renames) is exercised on unreleased
+code. Like the DEB/RPM jobs, CI does not rerun the test suite here: the
+dedicated test job owns that verdict, and this job verifies the Arch build
+by compiling against Arch libraries (`BUILD_TESTING=OFF`, `--nocheck` in
+the throwaway copy only — the committed PKGBUILD keeps `check()` for
+local/AUR builders), running `namcap` (failing on errors), and smoking the
+exact package payload. `arch-runtime.Dockerfile` is
 the clean runtime used for the `pacman -U`/reinstall/`pacman -R` lifecycle
 check via `test_native_install.py`.
 
 ```sh
 work=$(mktemp -d)
-mkdir -p "$work/dist"
+mkdir -p "$work/dist" "$work/pkg"
+chmod 777 "$work" "$work/pkg" "$work/dist"
 docker build -t trophy-native-arch - < packaging/containers/arch.Dockerfile
 docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+    --user 1000:1000 \
     --env VERSION=0.13.1 \
     --mount "type=bind,src=$PWD,dst=/source,readonly" \
     --mount "type=bind,src=$work,dst=/work" \
