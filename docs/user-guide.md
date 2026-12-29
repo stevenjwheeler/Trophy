@@ -161,6 +161,11 @@ Click a group heading to collapse or expand it. Counts still include its
 matching games while collapsed. Running games appear in **Now Playing** at the
 top without row action buttons. Within each other group, approved games come
 first, unapproved games next and denied games last.
+
+Press **F6** on the Games page to focus the list. **Up** and **Down** move between
+entries, **Left** and **Right** collapse and expand the current group, and
+**Enter** opens the current row's actions or expands a collapsed group.
+
 Installed Proton versions, Steam Linux Runtimes, anti-cheat runtimes and Steamworks
 redistributables appear under Default Exclusions, not their launcher's game list.
 They show **Excluded** and cannot be enabled as games from this table.

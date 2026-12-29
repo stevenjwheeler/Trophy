@@ -552,6 +552,7 @@ ApplicationWindow {
     Rectangle {
         id: windowBody
         anchors.fill: parent
+        enabled: !setupWizard.visible
         // Square and borderless in player fullscreen so
         // the video runs edge-to-edge.
         radius: Theme.windowRadius
@@ -1168,6 +1169,7 @@ ApplicationWindow {
 
     SetupWizard {
         id: setupWizard
+        objectName: "setupWizard"
         visible: window.settingsManager ? !window.settingsManager.setupCompleted : false
     }
 }

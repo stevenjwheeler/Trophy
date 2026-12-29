@@ -26,14 +26,15 @@ RadioButton {
 
     // The circle indicator
     indicator: Rectangle {
+        objectName: "keyboardFocusIndicator"
         implicitWidth: 20
         implicitHeight: 20
         x: control.leftPadding
         y: parent.height / 2 - height / 2
         radius: width / 2
         color: "transparent"
-        border.color: control.checked ? control._accent : Qt.rgba(control._text.r, control._text.g, control._text.b, 0.3)
-        border.width: control.checked ? 2 : 1
+        border.color: control.visualFocus ? control._text : control.checked ? control._accent : Qt.rgba(control._text.r, control._text.g, control._text.b, 0.3)
+        border.width: control.visualFocus ? 3 : control.checked ? 2 : 1
 
         // The "Inner Dot" that pops in when checked
         Rectangle {

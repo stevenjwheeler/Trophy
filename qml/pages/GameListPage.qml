@@ -47,6 +47,13 @@ Page {
         return gamesModel && gamesModel.collapsedSections !== undefined && gamesModel.collapsedSections.indexOf(section) >= 0;
     }
 
+    Shortcut {
+        sequence: "F6"
+        autoRepeat: false
+        enabled: root.visible && root.enabled && !addGameDialog.opened && gamesList.count > 0
+        onActivated: gamesList.forceActiveFocus(Qt.ShortcutFocusReason)
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.spacingLarge
@@ -136,6 +143,7 @@ Page {
 
             TrophySwitch {
                 checked: root.detector ? root.detector.showDefaultExclusions : false
+                Accessible.name: qsTr("Show default exclusions")
                 onToggled: {
                     if (root.detector)
                         root.detector.showDefaultExclusions = checked;
@@ -217,6 +225,41 @@ Page {
                     spacing: 0
                     visible: count > 0
                     model: root.detector ? root.detector.gamesModel : null
+                    activeFocusOnTab: count > 0 || activeFocus
+                    keyNavigationEnabled: activeFocus
+                    onActiveFocusChanged: {
+                        if (activeFocus && currentIndex >= 0)
+                            positionViewAtIndex(currentIndex, ListView.Contain);
+                    }
+                    readonly property GameListItem currentGame: currentItem as GameListItem
+                    Keys.onReturnPressed: enterGame()
+                    Keys.onEnterPressed: enterGame()
+                    Keys.onLeftPressed: setGroupCollapsed(true)
+                    Keys.onRightPressed: setGroupCollapsed(false)
+
+                    function setGroupCollapsed(collapsed) {
+                        const game = currentGame;
+                        if (game && game.collapsed !== collapsed)
+                            root.gamesModel.toggleSection(game.entrySection);
+                    }
+
+                    function enterGame() {
+                        const game = currentGame;
+                        if (!game)
+                            return;
+                        if (game.collapsed) {
+                            setGroupCollapsed(false);
+                            return;
+                        }
+                        const next = game.nextItemInFocusChain(true);
+                        for (let item = next; item; item = item.parent) {
+                            if (item === game) {
+                                next.forceActiveFocus(Qt.TabFocusReason);
+                                return;
+                            }
+                        }
+                    }
+
                     ScrollBar.vertical: TrophyScrollBar {
                         id: gamesScrollBar
                     }
@@ -238,6 +281,9 @@ Page {
                                 root.gamesModel.toggleSection(section);
                         }
                         background: Rectangle {
+                            objectName: "gameSectionFocusOutline"
+                            border.width: groupHeader.visualFocus || (gamesList.activeFocus && groupHeader.collapsed && gamesList.currentGame && gamesList.currentGame.entrySection === groupHeader.section) ? 2 : 0
+                            border.color: Theme.textColor
                             color: groupHeader.hovered ? Theme.withOpacity(Theme.textColor, 0.05) : Theme.surfaceColor
                         }
                         contentItem: RowLayout {
@@ -275,13 +321,14 @@ Page {
                     delegate: GameListItem {
                         required property var model
                         required property int index
-                        readonly property bool collapsed: root.sectionCollapsed(model.section || "")
                         height: collapsed ? 0 : 52
                         visible: !collapsed
+                        currentRow: ListView.isCurrentItem
                         rowIndex: index
                         width: gamesList.width - gamesScrollBar.width - Theme.spacingSmall
                         entryKey: model.key || ""
                         entryDisplay: model.display || ""
+                        entrySection: model.section || ""
                         entryRunning: model.running || false
                         entryListed: model.listed || 0
                         entrySteamAppId: model.steamAppId || 0
@@ -303,7 +350,7 @@ Page {
                 anchors.bottom: gamesContent.bottom
                 height: Theme.spacingLarge * 2
                 opacity: Math.max(0, Math.min(1, (gamesList.originY + gamesList.contentHeight - gamesList.height - gamesList.contentY) / height))
-                visible: gamesList.visible && opacity > 0
+                visible: gamesList.visible && opacity > 0 && !gamesList.activeFocus
                 gradient: Gradient {
                     GradientStop {
                         position: 0
@@ -359,6 +406,13 @@ Page {
                 errorMessage = qsTr("That process exited, changed, or is already listed. Refresh and try again.");
                 refreshProcesses();
                 pickedProcess = null;
+            }
+        }
+
+        function chooseProcess(process) {
+            if (process) {
+                pickedProcess = process;
+                displayField.text = process.title || "";
             }
         }
 
@@ -465,6 +519,7 @@ Page {
             // Process list
             ListView {
                 id: processList
+                objectName: "gameProcessList"
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -472,6 +527,11 @@ Page {
                 clip: true
                 model: addGameDialog.shownProcesses
                 spacing: 2
+                activeFocusOnTab: count > 0 || activeFocus
+                keyNavigationEnabled: activeFocus
+                Keys.onReturnPressed: addGameDialog.chooseProcess(model[currentIndex])
+                Keys.onEnterPressed: addGameDialog.chooseProcess(model[currentIndex])
+                Keys.onSpacePressed: addGameDialog.chooseProcess(model[currentIndex])
 
                 delegate: ItemDelegate {
                     id: processDelegate
@@ -479,11 +539,10 @@ Page {
                     width: processList.width
                     height: 50
                     padding: 0
+                    focusPolicy: Qt.ClickFocus
+                    Accessible.name: modelData.title || qsTr("Unknown process")
                     highlighted: addGameDialog.pickedProcess !== null && modelData === addGameDialog.pickedProcess
-                    onClicked: {
-                        addGameDialog.pickedProcess = modelData;
-                        displayField.text = modelData.title || "";
-                    }
+                    onClicked: addGameDialog.chooseProcess(modelData)
 
                     contentItem: RowLayout {
                         anchors.fill: parent
@@ -547,6 +606,8 @@ Page {
                     }
 
                     background: Rectangle {
+                        border.width: processList.activeFocus && processDelegate.ListView.isCurrentItem ? 2 : 0
+                        border.color: Theme.textColor
                         color: parent.highlighted ? Theme.withOpacity(Theme.primaryColor, 0.2) : (parent.hovered ? Theme.cardHoverColor : "transparent")
                         radius: Theme.radiusSmall
                     }
@@ -655,6 +716,7 @@ Page {
         // false = Prompt (detection decides, portal asks), true = Block.
         property bool blocked: false
         property string gameName: ""
+        property bool actionsInTabOrder: true
         property color rowBackground: Theme.cardColor
 
         signal promptSelected
@@ -688,6 +750,7 @@ Page {
                 RadioButton {
                     id: pole
                     required property var modelData
+                    focusPolicy: duoSwitch.actionsInTabOrder || visualFocus ? Qt.StrongFocus : Qt.ClickFocus
                     required property int index
                     objectName: modelData.blocked ? "blockPole" : "promptPole"
                     Layout.fillWidth: true
@@ -759,6 +822,9 @@ Page {
     component GameListItem: Item {
         id: gameItem
 
+        property bool currentRow: false
+        property string entrySection: ""
+        readonly property bool collapsed: root.sectionCollapsed(entrySection)
         property string entryKey: ""
         property string entryDisplay: ""
         property bool entryRunning: false
@@ -789,7 +855,21 @@ Page {
         }
         readonly property color statusColor: entrySupportTool ? Theme.textMutedColor : entryListed === 2 ? Theme.errorColor : entryHasToken ? Theme.successColor : Theme.warningColor
 
+        Accessible.role: Accessible.ListItem
+        Accessible.name: entryDisplay || entryKey
+        Accessible.description: statusText
         height: 52
+        Rectangle {
+            objectName: "gameRowFocusOutline"
+            anchors.fill: parent
+            anchors.margins: 1
+            z: 2
+            radius: Theme.radiusSmall
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.textColor
+            visible: gameItem.currentRow && gamesList.activeFocus && !gameItem.collapsed
+        }
         Rectangle {
             anchors.fill: parent
             color: gameItem.entryRunning ? Theme.withOpacity(gameItem.statusColor, 0.06) : gameItem.rowIndex % 2 === 0 ? Theme.withOpacity(Theme.textColor, 0.025) : "transparent"
@@ -922,6 +1002,7 @@ Page {
                 spacing: 8
                 TrophyButton {
                     objectName: "withdrawGameApprovalButton"
+                    focusPolicy: gameItem.currentRow || visualFocus ? Qt.StrongFocus : Qt.ClickFocus
                     visible: gameItem.entryHasToken && !gameItem.entryRunning && !gameItem.entrySupportTool
                     Layout.fillWidth: true
                     implicitHeight: 32
@@ -940,6 +1021,7 @@ Page {
                     Layout.minimumWidth: Layout.preferredWidth
                     Layout.maximumWidth: Layout.preferredWidth
                     blocked: gameItem.entryListed === 2
+                    actionsInTabOrder: gameItem.currentRow
                     gameName: gameItem.entryDisplay || gameItem.entryKey
                     rowBackground: gameItem.rowIndex % 2 === 0 ? Theme.composite(Theme.withOpacity(Theme.textColor, 0.025), Theme.cardColor) : Theme.cardColor
                     onPromptSelected: {
@@ -952,6 +1034,7 @@ Page {
 
                 TrophyButton {
                     objectName: "forgetGameButton"
+                    focusPolicy: gameItem.currentRow || visualFocus ? Qt.StrongFocus : Qt.ClickFocus
                     visible: !gameItem.entryHasToken && !gameItem.entryLibrary && !gameItem.entrySupportTool && !gameItem.entryRunning
                     text: qsTr("×")
                     implicitWidth: 30

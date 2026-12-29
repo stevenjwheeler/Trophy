@@ -16,14 +16,15 @@ Switch {
 
     // The Handle (The sliding circle)
     indicator: Rectangle {
+        objectName: "keyboardFocusIndicator"
         implicitWidth: 44
         implicitHeight: 22
         x: control.leftPadding
         y: parent.height / 2 - height / 2
         radius: 11
         color: control.checked ? control._accent : Qt.rgba(control._text.r, control._text.g, control._text.b, 0.1)
-        border.color: control.hovered ? control._accent : "transparent"
-        border.width: 1
+        border.color: control.visualFocus ? control._text : control.hovered ? control._accent : "transparent"
+        border.width: control.visualFocus ? 2 : 1
 
         // The "Knob"
         Rectangle {

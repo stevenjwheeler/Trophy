@@ -5,6 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+pragma ComponentBehavior: Bound
+
 import TrophyBackend
 import "../controls"
 import QtQuick
@@ -298,25 +300,15 @@ Page {
                 // automatic-checks toggle lives in Settings.
                 // Hidden while a check runs or its verdict shows,
                 // so the feed can't be spammed.
-                Label {
+                FooterLink {
+                    objectName: "checkForUpdatesLink"
                     Layout.alignment: Qt.AlignHCenter
                     visible: !root.updateChecking && root.updateStatus === ""
+                    enabled: root.updates !== null
                     text: qsTr("Check for updates")
-                    color: checkUpdatesHover.hovered ? Theme.primaryColor : Theme.textSecondaryColor
-                    font.pixelSize: Theme.fontSizeSmall
-                    font.underline: checkUpdatesHover.hovered
-                    horizontalAlignment: Text.AlignHCenter
-
-                    HoverHandler {
-                        id: checkUpdatesHover
-                        cursorShape: Qt.PointingHandCursor
-                    }
-                    TapHandler {
-                        enabled: typeof updateChecker !== "undefined"
-                        onTapped: {
-                            root.updateChecking = true;
-                            root.updates.checkNow();
-                        }
+                    onActivated: {
+                        root.updateChecking = true;
+                        root.updates.checkNow();
                     }
                 }
             }
@@ -826,55 +818,68 @@ Page {
         }
     }
 
-    // Footer link: same hover language as the
-    // "Check for updates" text button (primary + underline),
-    // with an optional leading icon. Hover/click use
-    // non-visual handlers: an anchored MouseArea inside a
-    // layout child is undefined behavior (engine warning).
-    component FooterLink: RowLayout {
+    // Text-styled action with an optional leading icon.
+    component FooterLink: Button {
         id: footerLink
+        objectName: "infoFooterLink"
 
-        property string text: ""
         property string url: ""
         property string iconSource: ""
 
         signal activated
 
+        padding: 0
+        onClicked: activated()
+        Keys.onReturnPressed: activated()
+        Keys.onEnterPressed: activated()
         onActivated: {
             if (url !== "")
                 Qt.openUrlExternally(url);
         }
 
-        spacing: 4
-
-        Image {
-            visible: parent.iconSource !== ""
-            source: parent.iconSource
-            Layout.preferredWidth: 14
-            Layout.preferredHeight: 14
-            sourceSize: Qt.size(14, 14)
-            Layout.alignment: Qt.AlignVCenter
+        onVisualFocusChanged: {
+            const flick = root.scrollContent;
+            if (!visualFocus || !flick)
+                return;
+            const top = mapToItem(flick.contentItem, 0, 0).y;
+            const bottom = top + height;
+            const current = flick.contentY;
+            const target = top < current ? top : Math.max(current, bottom - flick.height);
+            flick.contentY = Math.max(0, Math.min(target, flick.contentHeight - flick.height));
         }
 
-        Label {
-            text: parent.text
-            color: footerHover.hovered ? Theme.primaryColor : Theme.textSecondaryColor
-            font.pixelSize: Theme.fontSizeSmall
-            font.underline: footerHover.hovered
-            horizontalAlignment: Text.AlignHCenter
-            Layout.alignment: Qt.AlignVCenter
+        background: Rectangle {
+            objectName: "shellKeyboardFocusOutline"
+            color: "transparent"
+            radius: Theme.radiusSmall
+            border.width: footerLink.visualFocus ? 2 : 0
+            border.color: Theme.textColor
+        }
+
+        contentItem: RowLayout {
+            spacing: 4
+
+            Image {
+                visible: footerLink.iconSource !== ""
+                source: footerLink.iconSource
+                Layout.preferredWidth: 14
+                Layout.preferredHeight: 14
+                sourceSize: Qt.size(14, 14)
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            Label {
+                text: footerLink.text
+                color: footerLink.hovered ? Theme.primaryColor : Theme.textSecondaryColor
+                font.pixelSize: Theme.fontSizeSmall
+                font.underline: footerLink.hovered
+                horizontalAlignment: Text.AlignHCenter
+                Layout.alignment: Qt.AlignVCenter
+            }
         }
 
         HoverHandler {
-            id: footerHover
-            // Cursor lives here, not on the TapHandler:
-            // TapHandler only shows its cursor while pressed,
-            // HoverHandler shows it on hover.
             cursorShape: Qt.PointingHandCursor
-        }
-
-        TapHandler {
-            onTapped: footerLink.activated()
         }
     }
 

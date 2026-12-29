@@ -68,6 +68,10 @@ Rectangle {
             wizardCard.opacity = 0;
             wizardCard.scale = 0.96;
             wizardCardAnimation.start();
+            Qt.callLater(function () {
+                if (root.visible)
+                    root.forceActiveFocus(Qt.OtherFocusReason);
+            });
         }
     }
 
