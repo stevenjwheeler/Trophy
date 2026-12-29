@@ -378,7 +378,7 @@ Page {
 
                                     Label {
                                         text: modelData
-                                        color: !encDelegate.isAvailable ? Theme.textMutedColor : (encDelegate.highlighted || encDelegate.hovered) ? encoderBox._accent : encoderBox._text
+                                        color: !encDelegate.isAvailable ? Theme.mutedDecorationColor : (encDelegate.highlighted || encDelegate.hovered) ? encoderBox._accent : encoderBox._text
                                         font: encoderBox.font
                                         elide: Text.ElideRight
                                         verticalAlignment: Text.AlignVCenter
@@ -1987,7 +1987,6 @@ Page {
         Layout.fillWidth: true
         spacing: 2
         enabled: rowEnabled
-        opacity: rowEnabled ? 1.0 : 0.5
 
         RowLayout {
             Layout.fillWidth: true
@@ -2000,6 +1999,7 @@ Page {
                 Label {
                     Layout.fillWidth: true
                     text: label
+                    opacity: settingRow.rowEnabled ? 1.0 : 0.5
                     color: Theme.textColor
                     font.pixelSize: Theme.fontSizeNormal
                     font.weight: Font.Medium
@@ -2031,6 +2031,7 @@ Page {
 
             RowLayout {
                 id: controlHolder
+                opacity: settingRow.rowEnabled ? 1.0 : 0.5
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 spacing: Theme.spacingSmall
             }

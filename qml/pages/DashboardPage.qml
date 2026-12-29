@@ -781,7 +781,9 @@ Page {
                                                         y: (kindCheck.height - height) / 2
                                                         radius: 4
                                                         color: kindCheck.checked ? Theme.accentColor : "transparent"
-                                                        border.color: kindCheck.checked ? Theme.accentColor : Theme.textMutedColor
+                                                        border.color: kindCheck.checked ? Theme.accentColor
+                                                            : Theme.readableColor(Theme.mutedDecorationColor,
+                                                                Qt.lighter(Theme.cardColor, 1.12), 3)
                                                         Label {
                                                             anchors.centerIn: parent
                                                             text: "✓"
@@ -815,7 +817,9 @@ Page {
                                                     y: (protectedCheck.height - height) / 2
                                                     radius: 4
                                                     color: protectedCheck.checked ? Theme.accentColor : "transparent"
-                                                    border.color: protectedCheck.checked ? Theme.accentColor : Theme.textMutedColor
+                                                    border.color: protectedCheck.checked ? Theme.accentColor
+                                                        : Theme.readableColor(Theme.mutedDecorationColor,
+                                                            Qt.lighter(Theme.cardColor, 1.12), 3)
                                                     Label { anchors.centerIn: parent; text: "✓"; color: "white"; visible: protectedCheck.checked }
                                                 }
                                                 contentItem: Label {
@@ -1086,7 +1090,7 @@ Page {
                                 objectName: "captureStatusIndicator"
                                 color: (recordingManager && recordingManager.isRecording) ? "white"
                                        : (app && app.recordingPhase === "waiting-game") ? Theme.cautionColor
-                                       : ((gameDetector && gameDetector.isGameRunning) ? Theme.successColor : Theme.textMutedColor)
+                                       : ((gameDetector && gameDetector.isGameRunning) ? Theme.successColor : Theme.mutedDecorationColor)
                                 SequentialAnimation on opacity {
                                     running: (recordingManager && recordingManager.isRecording)
                                     loops: Animation.Infinite
@@ -1139,13 +1143,16 @@ Page {
                             && (recordingManager.isRecording
                                 || (app && app.recordingPhase === "waiting-game")
                                 || (app && app.recordingPhase === "initializing"))
+                        readonly property color idleIconColor: gameDetector && gameDetector.currentGameName
+                            ? Theme.primaryColor : Theme.mutedDecorationColor
                         enabled: canStop
                                  || (app && app.canStartRecording)
                         Layout.preferredWidth: 44; Layout.preferredHeight: 44
                         Layout.alignment: Qt.AlignVCenter
                         icon.source: canStop ? "qrc:/icons/stop.svg" : "qrc:/icons/record.svg"
                         icon.width: 24; icon.height: 24
-                        icon.color: canStop ? "white" : (recordBtn.hovered ? "white" : (gameDetector && gameDetector.currentGameName ? Theme.primaryColor : Theme.textMutedColor))
+                        icon.color: canStop || recordBtn.hovered ? "white"
+                            : enabled ? Theme.readableColor(idleIconColor, Theme.cardColor, 3) : idleIconColor
                         flat: true
                         onClicked: {
                             if (app && app.recordingPhase === "waiting-game")

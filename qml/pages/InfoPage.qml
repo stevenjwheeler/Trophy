@@ -761,7 +761,7 @@ Page {
         textFormat: Text.RichText
         wrapMode: Text.WordWrap
         color: Theme.textColor
-        linkColor: Theme.highlightedColor
+        linkColor: Theme.highlightedTextColor
         font.pixelSize: Theme.fontSizeNormal
         onLinkActivated: function (link) {
             Qt.openUrlExternally(link);

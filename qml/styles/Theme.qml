@@ -46,9 +46,20 @@ QtObject {
     readonly property color secondaryColor: neutral ? "#303036" : "#0f3460"
     readonly property color highlightedColor: accentName === "rose" ? "#1c62b8" : Qt.lighter(accentColor, 1.35)
     readonly property color recordingGridBackgroundColor: withOpacity(cardColor, 0.294)
+    readonly property color recordingSelectionTint: "#20ffffff"
     readonly property color textColor: "#eaeaea"
     readonly property color textSecondaryColor: "#a0a0a0"
-    readonly property color textMutedColor: "#6c6c6c"
+    readonly property color mutedDecorationColor: "#6c6c6c"
+    readonly property color textMutedColor: readableColor(mutedDecorationColor, cardHoverColor, 4.5)
+    readonly property color highlightedTextColor: readableColor(highlightedColor, cardColor, 4.5)
+    readonly property color recordingDateColor: readableColor(mutedDecorationColor, cardColor, 4.5)
+    readonly property color recordingTypeTextColor: readableColor(primaryColor, cardColor, 4.5)
+    readonly property color selectedRecordingDateColor: overlaidTextColor(
+        mutedDecorationColor, cardColor, recordingSelectionTint)
+    readonly property color selectedClipTextColor: overlaidTextColor(
+        highlightedColor, cardColor, recordingSelectionTint)
+    readonly property color selectedRecordingTypeTextColor: overlaidTextColor(
+        primaryColor, cardColor, recordingSelectionTint)
     readonly property color borderColor: neutral ? "#38383f" : "#2d3a4f"
     readonly property color dividerColor: neutral ? "#29292e" : "#252a3a"
     readonly property color successColor: "#4ade80"
@@ -112,4 +123,60 @@ QtObject {
         return Qt.rgba(color.r, color.g, color.b, opacity);
     }
 
+    // Relative luminance and contrast use WCAG's linearized sRGB channels.
+    function linearChannel(channel: real): real {
+        return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    }
+
+    function luminance(color: color): real {
+        return 0.2126 * linearChannel(color.r) + 0.7152 * linearChannel(color.g)
+            + 0.0722 * linearChannel(color.b);
+    }
+
+    function contrastRatio(foreground: color, background: color): real {
+        const fg = luminance(foreground);
+        const bg = luminance(background);
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    }
+
+    // The supported palettes have opaque dark surfaces.
+    function readableColor(foreground: color, background: color, minimum: real): color {
+        return colorForContrast(foreground, background, Qt.rgba(0, 0, 0, 0), minimum);
+    }
+
+    function overlaidTextColor(foreground: color, background: color, overlay: color): color {
+        return colorForContrast(foreground, background, overlay, 4.5);
+    }
+
+    function composite(overlay: color, base: color): color {
+        const keep = 1 - overlay.a;
+        return Qt.rgba(overlay.r * overlay.a + base.r * keep,
+                       overlay.g * overlay.a + base.g * keep,
+                       overlay.b * overlay.a + base.b * keep, 1);
+    }
+
+    function colorForContrast(foreground: color, background: color, overlay: color, minimum: real): color {
+        const renderedBackground = composite(overlay, background);
+        if (contrastRatio(composite(overlay, foreground), renderedBackground) >= minimum)
+            return foreground;
+
+        // Keep the hue by mixing toward white only as far as needed.
+        // Leave a small margin for 8-bit rendering and overlay rounding.
+        let low = 0;
+        let high = 1;
+        let result = whiteColor;
+        for (let i = 0; i < 10; ++i) {
+            const amount = (low + high) / 2;
+            const candidate = Qt.rgba(foreground.r + (1 - foreground.r) * amount,
+                                      foreground.g + (1 - foreground.g) * amount,
+                                      foreground.b + (1 - foreground.b) * amount, 1);
+            if (contrastRatio(composite(overlay, candidate), renderedBackground) >= minimum + 0.05) {
+                result = candidate;
+                high = amount;
+            } else {
+                low = amount;
+            }
+        }
+        return result;
+    }
 }

@@ -957,7 +957,7 @@ TrophyDialog {
             border.width: option.visualFocus ? 2 : 1
             border.color: option.disabled ? Theme.borderColor
                 : option.selected || option.visualFocus ? Theme.accentColor
-                : optionHover.hovered ? Theme.textMutedColor : Theme.borderColor
+                : optionHover.hovered ? Theme.mutedDecorationColor : Theme.borderColor
         }
 
         function selectFromKeyboard() {

@@ -312,7 +312,9 @@ ItemDelegate {
                 Label {
                     objectName: "listType"
                     text: root.live ? qsTr("● REC") : (root.isClip ? qsTr("Clip") : qsTr("Recording"))
-                    color: root.isClip ? Theme.highlightedColor : Theme.primaryColor
+                    color: root.isSelected
+                        ? (root.isClip ? Theme.selectedClipTextColor : Theme.selectedRecordingTypeTextColor)
+                        : (root.isClip ? Theme.highlightedTextColor : Theme.recordingTypeTextColor)
                     font.pixelSize: Theme.fontSizeTiny
                     font.weight: Font.Medium
                 }
@@ -329,7 +331,7 @@ ItemDelegate {
 
             Label {
                 text: root.live ? qsTr("Recording in progress") : (root.recording ? Qt.formatDateTime(new Date(root.recording.date), "MMM d, yyyy HH:mm") : "")
-                color: Theme.textMutedColor
+                color: root.isSelected ? Theme.selectedRecordingDateColor : Theme.recordingDateColor
                 font.pixelSize: Theme.fontSizeTiny
                 elide: Text.ElideRight
                 Layout.fillWidth: true
@@ -458,7 +460,7 @@ ItemDelegate {
     Rectangle {
         anchors.fill: parent
         radius: Theme.radiusMedium
-        color: root.isSelected ? "#20FFFFFF" : "transparent"
+        color: root.isSelected ? Theme.recordingSelectionTint : "transparent"
         border.color: root.isSelected ? Theme.primaryColor : (root.hovered ? Theme.primaryColor : Theme.borderColor)
         border.width: root.isSelected ? 2 : (root.hovered ? 2 : 1)
         z: 10

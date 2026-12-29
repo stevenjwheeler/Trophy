@@ -100,7 +100,7 @@ ColumnLayout {
                                 color: launcherRow.hasErrors ? Theme.warningColor
                                     : launcherRow.library.detected ? Theme.successColor : "transparent"
                                 border.width: launcherRow.library.detected || launcherRow.hasErrors ? 0 : 1
-                                border.color: Theme.textMutedColor
+                                border.color: Theme.mutedDecorationColor
                             }
                             Label {
                                 objectName: launcherRow.library.id + "LibraryStatus"

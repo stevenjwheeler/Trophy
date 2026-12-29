@@ -1683,7 +1683,7 @@ Page {
                             ctx.clearRect(0, 0, width, height)
                             if (width <= 0 || height <= 0)
                                 return
-                            ctx.strokeStyle = Theme.withOpacity(Theme.textMutedColor, 0.35)
+                            ctx.strokeStyle = Theme.withOpacity(Theme.mutedDecorationColor, 0.35)
                             ctx.lineWidth = 1
                             var step = 10
                             var d = width + height

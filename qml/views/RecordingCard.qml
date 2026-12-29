@@ -300,7 +300,9 @@ Rectangle {
                     Label {
                         objectName: "gridType"
                         text: root.isClip ? qsTr("Clip") : qsTr("Recording")
-                        color: root.isClip ? Theme.highlightedColor : Theme.primaryColor
+                        color: root.isSelected
+                            ? (root.isClip ? Theme.selectedClipTextColor : Theme.selectedRecordingTypeTextColor)
+                            : (root.isClip ? Theme.highlightedTextColor : Theme.recordingTypeTextColor)
                         font.pixelSize: Theme.fontSizeTiny
                         font.weight: Font.Medium
                     }
@@ -316,7 +318,8 @@ Rectangle {
                     objectName: "gridDate"
                     Layout.fillWidth: true
                     text: root.recording ? Qt.formatDateTime(new Date(root.recording.date), "MMM d, yyyy HH:mm") : ""
-                    font.pixelSize: Theme.fontSizeTiny; color: Theme.textMutedColor
+                    font.pixelSize: Theme.fontSizeTiny
+                    color: root.isSelected ? Theme.selectedRecordingDateColor : Theme.recordingDateColor
                     elide: Text.ElideRight
                 }
             }
@@ -423,7 +426,7 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        color: root.isSelected ? "#20FFFFFF" : "transparent"
+        color: root.isSelected ? Theme.recordingSelectionTint : "transparent"
         border.color: root.isSelected ? Theme.primaryColor : (root.hovered ? Theme.primaryColor : Theme.borderColor)
         border.width: root.isSelected ? 2 : (root.hovered ? 2 : 1)
         z: 10

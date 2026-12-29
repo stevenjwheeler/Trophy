@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <memory>
 
 TEST(ThemeTest, LiveModesAccentsAndDetachedDefaults) {
@@ -130,6 +131,108 @@ Item {
     EXPECT_EQ(color("background"), QColor("#000000"));
     EXPECT_EQ(color("accent"), QColor("#e94560"));
     EXPECT_TRUE(warnings.isEmpty()) << warnings.join('\n').toStdString();
+}
+
+TEST(ThemeTest, EssentialContrastAcrossThemesAndAccents) {
+    QQmlPropertyMap settings;
+    settings.insert("themeMode", "amoled");
+    settings.insert("accentColor", "rose");
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("settingsManager", &settings);
+    QQmlComponent component(&engine);
+    component.setData(R"(
+import QtQuick
+import "." as Styles
+QtObject {
+    property color background: Styles.Theme.backgroundColor
+    property color surface: Styles.Theme.surfaceColor
+    property color card: Styles.Theme.cardColor
+    property color hoverCard: Styles.Theme.cardHoverColor
+    property color filterTop: Qt.lighter(card, 1.12)
+    property color tint: Styles.Theme.recordingSelectionTint
+    property color mutedBefore: Styles.Theme.mutedDecorationColor
+    property color muted: Styles.Theme.textMutedColor
+    property color date: Styles.Theme.recordingDateColor
+    property color selectedDate: Styles.Theme.selectedRecordingDateColor
+    property color highlightBefore: Styles.Theme.highlightedColor
+    property color highlight: Styles.Theme.highlightedTextColor
+    property color selectedClip: Styles.Theme.selectedClipTextColor
+    property color accent: Styles.Theme.primaryColor
+    property color recording: Styles.Theme.recordingTypeTextColor
+    property color selectedRecording: Styles.Theme.selectedRecordingTypeTextColor
+    property color combo: Styles.Theme.readableColor(mutedBefore, card, 3)
+    property color comboHover: Styles.Theme.readableColor(accent, card, 3)
+    property color filter: Styles.Theme.readableColor(mutedBefore, filterTop, 3)
+    property color gameStripe: Styles.Theme.composite(Styles.Theme.withOpacity(Styles.Theme.textColor, 0.025), card)
+    property color gamePolicy: Styles.Theme.readableColor(mutedBefore, gameStripe, 3)
+}
+)", QUrl::fromLocalFile(QString(THEME_STYLES_DIR) + "/ContrastProbe.qml"));
+    std::unique_ptr<QObject> probe(component.create());
+    ASSERT_NE(probe, nullptr) << component.errorString().toStdString();
+    const auto color = [&](const char *name) { return probe->property(name).value<QColor>(); };
+    // Use integer-channel blending so the assertions include renderer rounding.
+    const auto composite = [](QColor overlay, QColor base) {
+        const auto channel = [alpha = overlay.alpha()](int top, int bottom) {
+            return (alpha * top + (255 - alpha) * bottom + 127) / 255;
+        };
+        return QColor(channel(overlay.red(), base.red()), channel(overlay.green(), base.green()),
+                      channel(overlay.blue(), base.blue()));
+    };
+    const auto luminance = [](QColor color) {
+        const auto linear = [](int channel) {
+            const double srgb = channel / 255.0;
+            return srgb <= 0.04045 ? srgb / 12.92 : std::pow((srgb + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) +
+               0.0722 * linear(color.blue());
+    };
+    const auto ratio = [&](QColor foreground, QColor background) {
+        const double first = luminance(foreground);
+        const double second = luminance(background);
+        return (std::max(first, second) + 0.05) / (std::min(first, second) + 0.05);
+    };
+    for (const char *mode : {"amoled", "charcoal", "dark"}) {
+        settings.insert("themeMode", mode);
+        const auto measure = [&](QString key, QColor before, QColor after, QColor background,
+                                 double minimum, QColor tint = Qt::transparent) {
+            SCOPED_TRACE(key.toStdString());
+            const QColor renderedBackground = composite(tint, background);
+            const double previous = ratio(composite(tint, before), renderedBackground);
+            const double current = ratio(composite(tint, after), renderedBackground);
+            EXPECT_GE(current, minimum);
+            if (previous >= minimum)
+                EXPECT_EQ(before, after);
+            RecordProperty(key.toStdString(),
+                           QString("%1 to %2").arg(previous, 0, 'f', 2).arg(current, 0, 'f', 2)
+                               .toStdString());
+        };
+        const QString theme = QString::fromLatin1(mode) + "_";
+        for (const char *surface : {"background", "surface", "card", "hoverCard"})
+            measure(theme + "muted_" + surface, color("mutedBefore"), color("muted"),
+                    color(surface), 4.5);
+        QColor dimmedHelp = color("mutedBefore");
+        dimmedHelp.setAlphaF(0.5);
+        measure(theme + "disabledSettingHelp", composite(dimmedHelp, color("card")),
+                color("muted"), color("card"), 4.5);
+        measure(theme + "date", color("mutedBefore"), color("date"), color("card"), 4.5);
+        measure(theme + "selectedDate", color("mutedBefore"), color("selectedDate"),
+                color("card"), 4.5, color("tint"));
+        measure(theme + "combo", color("mutedBefore"), color("combo"), color("card"), 3);
+        measure(theme + "filter", color("mutedBefore"), color("filter"), color("filterTop"), 3);
+        measure(theme + "gamePolicyStripe", color("mutedBefore"), color("gamePolicy"), color("gameStripe"), 3);
+        for (const char *accent : {"rose", "blue", "purple", "teal", "orange", "cyan", "pink"}) {
+            settings.insert("accentColor", accent);
+            const QString palette = theme + accent + "_";
+            measure(palette + "highlight", color("highlightBefore"), color("highlight"),
+                    color("card"), 4.5);
+            measure(palette + "selectedClip", color("highlightBefore"), color("selectedClip"),
+                    color("card"), 4.5, color("tint"));
+            measure(palette + "recording", color("accent"), color("recording"), color("card"), 4.5);
+            measure(palette + "selectedRecording", color("accent"), color("selectedRecording"),
+                    color("card"), 4.5, color("tint"));
+            measure(palette + "comboHover", color("accent"), color("comboHover"), color("card"), 3);
+        }
+    }
 }
 
 TEST(ThemeTest, SettingsSectionsAnimateAndReverseWithoutLayoutJumps) {

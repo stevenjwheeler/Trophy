@@ -674,6 +674,7 @@ Page {
         // false = Prompt (detection decides, portal asks), true = Block.
         property bool blocked: false
         property string gameName: ""
+        property color rowBackground: Theme.cardColor
 
         signal promptSelected()
         signal blockSelected()
@@ -682,7 +683,7 @@ Page {
         height: 30
         radius: 6
         color: Theme.surfaceColor
-        border.color: Theme.textMutedColor
+        border.color: Theme.readableColor(Theme.mutedDecorationColor, rowBackground, 3)
         border.width: 1
 
         RowLayout {
@@ -969,6 +970,9 @@ Page {
                     Layout.maximumWidth: Layout.preferredWidth
                     blocked: gameItem.entryListed === 2
                     gameName: gameItem.entryDisplay || gameItem.entryKey
+                    rowBackground: gameItem.rowIndex % 2 === 0
+                        ? Theme.composite(Theme.withOpacity(Theme.textColor, 0.025), Theme.cardColor)
+                        : Theme.cardColor
                     onPromptSelected: {
                         root.promptGame(gameItem.entryKey, gameItem.entryBlockKey,
                             gameItem.entryDisplay || gameItem.entryKey)

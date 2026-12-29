@@ -29,7 +29,8 @@ ComboBox {
         y: (control.height - height) / 2
         text: "▼"
         font.pixelSize: Theme.fontSizeSmall
-        color: (control.hovered || control.popup.visible) ? control._accent : Theme.textMutedColor
+        color: control.enabled ? Theme.readableColor((control.hovered || control.popup.visible)
+            ? control._accent : Theme.mutedDecorationColor, Theme.cardColor, 3) : Theme.mutedDecorationColor
         rotation: control.popup.visible ? 180 : 0
 
         Behavior on color {
