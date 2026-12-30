@@ -7,9 +7,8 @@
 
 #include "WaveformCache.h"
 
-#include "muxing/ShareMixMetadata.h"
-
 #include "RecordingSidecars.h"
+#include "muxing/ShareMixMetadata.h"
 
 #include <QDataStream>
 #include <QDebug>

@@ -97,12 +97,8 @@ bool RecordingManager::FileOutput::end() {
                       ? QStringLiteral("Failed to finalize recording output")
                       : m_muxer->lastError();
     m_bytes.store(m_muxer->bytesWritten());
-    m_parts.append({m_stream.generation,
-                    m_path,
-                    m_duration.load(),
-                    m_bytes.load(),
-                    ok && m_error.isEmpty(),
-                    m_audioHistory});
+    m_parts.append({m_stream.generation, m_path, m_duration.load(), m_bytes.load(),
+                    ok && m_error.isEmpty(), m_audioHistory});
     m_open = false;
     m_muxer.reset();
     return ok && m_error.isEmpty();

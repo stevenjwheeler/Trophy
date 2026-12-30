@@ -7,9 +7,8 @@
 
 #include "ReplayClipper.h"
 
-#include "muxing/ShareMixMetadata.h"
-
 #include "TrophyMetadata.h"
+#include "muxing/ShareMixMetadata.h"
 
 #include <QDateTime>
 #include <QDebug>

@@ -653,11 +653,29 @@ TEST_F(ShareExportTest, CopiesVideoPacketsVerbatim) {
 TEST_F(ShareExportTest, HiddenShareMixIsCopiedOnlyForUneditedAudio) {
     const QString tagged = directory.filePath("Premixed.mkv");
     QProcess ffmpeg;
-    ffmpeg.start("ffmpeg", {"-v", "error", "-i", source, "-f", "lavfi", "-i",
+    ffmpeg.start("ffmpeg", {"-v",
+                            "error",
+                            "-i",
+                            source,
+                            "-f",
+                            "lavfi",
+                            "-i",
                             "sine=frequency=660:sample_rate=48000:duration=2",
-                            "-map", "0:v", "-map", "0:a", "-map", "1:a",
-                            "-c:v", "copy", "-c:a", "aac", "-ac", "2",
-                            "-metadata:s:a:2", "trophy-share-mix=1", tagged});
+                            "-map",
+                            "0:v",
+                            "-map",
+                            "0:a",
+                            "-map",
+                            "1:a",
+                            "-c:v",
+                            "copy",
+                            "-c:a",
+                            "aac",
+                            "-ac",
+                            "2",
+                            "-metadata:s:a:2",
+                            "trophy-share-mix=1",
+                            tagged});
     ASSERT_TRUE(ffmpeg.waitForFinished(30000));
     ASSERT_EQ(ffmpeg.exitCode(), 0) << ffmpeg.readAllStandardError().toStdString();
 
@@ -675,7 +693,8 @@ TEST_F(ShareExportTest, HiddenShareMixIsCopiedOnlyForUneditedAudio) {
         ShareExportOptions options;
         options.audioStreams = {2, 1};
         options.mode = mode;
-        const auto fast = ShareExportEngine::run(tagged, directory.path(), options, cancel, progress);
+        const auto fast =
+            ShareExportEngine::run(tagged, directory.path(), options, cancel, progress);
         ASSERT_TRUE(fast.error.isEmpty()) << fast.error.toStdString();
         EXPECT_EQ(digest(fast.path, AVMEDIA_TYPE_AUDIO, 0), expected);
 
@@ -698,11 +717,31 @@ TEST_F(ShareExportTest, HiddenShareMixIsCopiedOnlyForUneditedAudio) {
     EXPECT_NE(digest(fallback.path, AVMEDIA_TYPE_AUDIO, 0), expected);
 
     const QString shortMix = directory.filePath("IncompleteTail.mkv");
-    ffmpeg.start("ffmpeg", {"-v", "error", "-i", tagged, "-f", "lavfi", "-i",
+    ffmpeg.start("ffmpeg", {"-v",
+                            "error",
+                            "-i",
+                            tagged,
+                            "-f",
+                            "lavfi",
+                            "-i",
                             "sine=frequency=660:sample_rate=48000:duration=1",
-                            "-map", "0:v", "-map", "0:a:0", "-map", "0:a:1", "-map", "1:a",
-                            "-c", "copy", "-c:a:2", "aac", "-ac:a:2", "2",
-                            "-metadata:s:a:2", "trophy-share-mix=1", shortMix});
+                            "-map",
+                            "0:v",
+                            "-map",
+                            "0:a:0",
+                            "-map",
+                            "0:a:1",
+                            "-map",
+                            "1:a",
+                            "-c",
+                            "copy",
+                            "-c:a:2",
+                            "aac",
+                            "-ac:a:2",
+                            "2",
+                            "-metadata:s:a:2",
+                            "trophy-share-mix=1",
+                            shortMix});
     ASSERT_TRUE(ffmpeg.waitForFinished(30000));
     ASSERT_EQ(ffmpeg.exitCode(), 0) << ffmpeg.readAllStandardError().toStdString();
     routing.shareMixComplete = true;
@@ -710,8 +749,7 @@ TEST_F(ShareExportTest, HiddenShareMixIsCopiedOnlyForUneditedAudio) {
     const auto rebuilt =
         ShareExportEngine::run(shortMix, directory.path(), {{1, 2}}, cancel, progress);
     ASSERT_TRUE(rebuilt.error.isEmpty()) << rebuilt.error.toStdString();
-    EXPECT_NE(digest(rebuilt.path, AVMEDIA_TYPE_AUDIO, 0),
-              digest(shortMix, AVMEDIA_TYPE_AUDIO, 2));
+    EXPECT_NE(digest(rebuilt.path, AVMEDIA_TYPE_AUDIO, 0), digest(shortMix, AVMEDIA_TYPE_AUDIO, 2));
 }
 
 TEST_F(ShareExportTest, SingleStereoTrackIsCopiedWithoutReencoding) {

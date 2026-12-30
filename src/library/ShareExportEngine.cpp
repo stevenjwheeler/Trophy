@@ -62,8 +62,8 @@ QList<double> normalizedGains(const ShareExportOptions &options) {
         check(std::isfinite(gain) && gain >= 0.0 && gain <= 1.0, "Invalid audio volume.");
     return gains;
 }
-int matchingShareMix(const AVFormatContext *input, const QString &source,
-                     const QSet<int> &selected, const QList<double> &gains) {
+int matchingShareMix(const AVFormatContext *input, const QString &source, const QSet<int> &selected,
+                     const QList<double> &gains) {
     if (selected.isEmpty() ||
         std::any_of(gains.begin(), gains.end(), [](double gain) { return gain != 1.0; }))
         return -1;
@@ -147,7 +147,8 @@ void writeCopiedAudio(AVFormatContext *output, AVPacket *packet, const AVStream 
         packet->dts -= shift;
     packet->stream_index = audio->index;
     packet->pos = -1;
-    ffcheck(av_interleaved_write_frame(output, packet), "Cannot write export (check free disk space)");
+    ffcheck(av_interleaved_write_frame(output, packet),
+            "Cannot write export (check free disk space)");
 }
 
 struct InputFree {
@@ -1171,9 +1172,10 @@ ShareExportResult ShareExportEngine::run(const QString &source, const QString &d
         if (mixIndex >= 0)
             singleAudioIndex = mixIndex;
         const bool copySingleAudio =
-            mixIndex >= 0 || (singleAudioIndex >= 0 && gains.value(0, 1.0) == 1.0 &&
-            input->streams[singleAudioIndex]->codecpar->codec_id == AV_CODEC_ID_AAC &&
-            input->streams[singleAudioIndex]->codecpar->ch_layout.nb_channels == 2);
+            mixIndex >= 0 ||
+            (singleAudioIndex >= 0 && gains.value(0, 1.0) == 1.0 &&
+             input->streams[singleAudioIndex]->codecpar->codec_id == AV_CODEC_ID_AAC &&
+             input->streams[singleAudioIndex]->codecpar->ch_layout.nb_channels == 2);
 
         int64_t originUs = 0;
         if (inVideo->start_time != AV_NOPTS_VALUE)

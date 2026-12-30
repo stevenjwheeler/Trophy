@@ -7,9 +7,8 @@
 
 #include "Recording.h"
 
-#include "muxing/ShareMixMetadata.h"
-
 #include "RecordingAnnotations.h"
+#include "muxing/ShareMixMetadata.h"
 #include "muxing/TrophyMetadata.h"
 
 #include <QDebug>

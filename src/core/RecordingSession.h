@@ -276,7 +276,9 @@ private:
     struct ShareMixInput {
         int64_t start;
         std::vector<float> samples;
-        int64_t end() const { return start + static_cast<int64_t>(samples.size() / 2); }
+        int64_t end() const {
+            return start + static_cast<int64_t>(samples.size() / 2);
+        }
     };
     std::array<std::deque<ShareMixInput>, kAudioTrackCount> m_shareMixInputs;
     int64_t m_shareMixCursor = 0;

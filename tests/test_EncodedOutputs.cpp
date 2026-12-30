@@ -517,7 +517,8 @@ TEST_F(EncodedOutputsTest, ReplayAndSnipKeepShareMixTimingAndMarker) {
 
     for (const auto &path : {replay, snip}) {
         AVFormatContext *input = nullptr;
-        ASSERT_GE(avformat_open_input(&input, QFile::encodeName(path).constData(), nullptr, nullptr), 0);
+        ASSERT_GE(
+            avformat_open_input(&input, QFile::encodeName(path).constData(), nullptr, nullptr), 0);
         ASSERT_GE(avformat_find_stream_info(input, nullptr), 0);
         ASSERT_EQ(input->nb_streams, 3u);
         EXPECT_FALSE(isShareMix(input->streams[1]));

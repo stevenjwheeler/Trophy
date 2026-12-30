@@ -7,9 +7,8 @@
 
 #include "FFmpegMuxer.h"
 
-#include "muxing/ShareMixMetadata.h"
-
 #include "encoding/IEncoder.h"
+#include "muxing/ShareMixMetadata.h"
 
 #include <QCoreApplication>
 #include <QDebug>
