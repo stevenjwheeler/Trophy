@@ -12,7 +12,8 @@ and its host dependencies.
 - `Trophy-<version>-amd64.deb`: native Debian-family package.
 - `Trophy-<version>-x86_64.rpm`: native RPM-family package.
 - `Trophy-<version>-x86_64.pkg.tar.zst`: Arch Linux package, installed with
-  `pacman -U`; the same PKGBUILD is maintained for the AUR (see below).
+  `pacman -U` when the release includes the native archive. The AUR offers a
+  source recipe and a binary recipe.
 
 Native CI builds target **Ubuntu 26.04** (DEB/archive) and **Fedora 44** (RPM),
 using each distribution's Qt/FFmpeg packages. They are not universal Debian/RPM
@@ -82,9 +83,8 @@ distribution is not maintained; do not recreate its removed packaging.
   `makepkg --nocheck` disables the CMake test targets, skips `check()`,
   and skips explicit test dependency resolution.
 - `trophy-recorder-bin` repackages the official x86_64 native Arch release
-  artifact after SHA-256 verification. Its AUR publication is pending the
-  first official release with that asset. The 0.13.1 GitHub release has no
-  native Arch asset.
+  artifact after SHA-256 verification. It needs a corresponding official
+  release with that asset before publication.
 
 Both variants install `/usr/bin/trophy-recorder`, the
 `trophy-recorder.svg` icon, `/usr/lib/libTrophy.so`, and the existing
@@ -105,6 +105,14 @@ The 0.13.1 source archive supports `BUILD_TESTING`. The branch added
 release archive caused the unused-variable warning. The AUR source
 recipe uses `BUILD_TESTING`, and the GitHub quality job still enables
 the development checks on the branch it builds.
+
+#### Arch distribution availability
+
+Both AUR variants provide identical application functionality. After each
+package is published, install and update it through your usual AUR helper.
+The [Arch installation guide](../docs/getting-started.md#arch-linux) lists
+paru and yay commands, the source recipe’s no-check option and the manual
+GitHub archive installation command.
 
 #### Preparing an AUR update
 
@@ -129,6 +137,11 @@ the development checks on the branch it builds.
    checksums. Copy each `PKGBUILD` and `.SRCINFO` to the matching AUR Git
    repository and publish through the maintainer workflow. CI tests the
    two recipes using its own native artifact within the same run.
+4. Verify the public AUR listings and the latest release's native asset before
+   promoting the installation options. The website shows verified AUR links
+   independently and offers a direct native download only when the latest
+   release includes that asset. GitHub release publication and AUR publication
+   are separate maintainer steps.
 
 #### Namcap findings
 

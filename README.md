@@ -57,18 +57,41 @@ Recordings use MKV for crash-resilient recording; share exports create separate 
 
 ## Get Trophy
 
-**Before downloading:** check the [requirements table for AppImage, DEB, RPM and tar.xz](https://gettrophy.app/docs/getting-started.html#package-compatibility).
+**Before downloading:** check the [requirements and package compatibility](https://gettrophy.app/docs/getting-started.html#package-compatibility).
 
 1. Download **`Trophy-<version>-x86_64.AppImage`** from the [latest release](https://github.com/stevenjwheeler/Trophy/releases/latest).
 2. Move it somewhere permanent — for example `~/Applications/Trophy.AppImage` — rather than leaving it in `~/Downloads`. Launch-at-login and the desktop entry point at this exact path, and updates rewrite the file in place, so the folder has to stay put and be writable.
 3. Make it executable, using your file manager's permissions settings or `chmod +x Trophy-<version>-x86_64.AppImage`.
 4. Launch it from your file manager, or run `./Trophy-<version>-x86_64.AppImage`.
 
-CI also produces `.tar.xz`, `.deb` (amd64), `.rpm` (x86_64) and Arch `.pkg.tar.zst` (x86_64) packages. Check the release assets for available downloads and see the [installation guide](https://gettrophy.app/docs/getting-started.html) and [packaging notes](https://gettrophy.app/docs/development.html#packaging-and-diagnostics) for details. On Arch, the maintained AUR package is `trophy-recorder` (renamed to avoid the unrelated racing game of the same original name).
+CI also produces `.tar.xz`, `.deb` (amd64), `.rpm` (x86_64) and Arch `.pkg.tar.zst` (x86_64) packages. Check the release assets for available downloads and see the [installation guide](https://gettrophy.app/docs/getting-started.html) and [packaging notes](https://gettrophy.app/docs/development.html#packaging-and-diagnostics) for details.
 
 Replace `<version>` with the downloaded version. The setup wizard walks you through storage, audio, and shortcuts. Game detection needs no compositor helper or injected graphics layer; capture requires your authorization through the system portal.
 
 The full documentation is on the website at **[gettrophy.app/docs](https://gettrophy.app/docs/)**: [Getting started](https://gettrophy.app/docs/getting-started.html) · [User guide](https://gettrophy.app/docs/user-guide.html) · [Build from source](https://gettrophy.app/docs/development.html)
+
+### Arch Linux (x86_64)
+
+Check the [Arch download section](https://gettrophy.app/#download) for availability.
+Use the AUR commands after the corresponding package is published.
+
+| Option | paru | yay |
+| --- | --- | --- |
+| **AUR — Binary (recommended)**. Installs the official precompiled package. | `paru -S trophy-recorder-bin` | `yay -S trophy-recorder-bin` |
+| **AUR — Build from source**. Compiles the official release source locally. | `paru -S trophy-recorder` | `yay -S trophy-recorder` |
+
+Both AUR variants provide identical application functionality. Use your usual
+AUR helper to update either one. To build the source recipe without compiling
+or running tests, run `makepkg -si --nocheck` from its checkout.
+
+For **manual installation**, download the native `.pkg.tar.zst` from
+[GitHub Releases](https://github.com/stevenjwheeler/Trophy/releases/latest) when
+the release includes it. Run this command from the download directory, using
+the version in the filename.
+
+```sh
+sudo pacman -U ./Trophy-<version>-x86_64.pkg.tar.zst
+```
 
 ## A few things to know
 

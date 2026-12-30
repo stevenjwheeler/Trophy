@@ -17,6 +17,55 @@ CI also generates `.tar.xz`, `.deb` (amd64), `.rpm` (x86_64) and Arch `.pkg.tar.
 
 Choose the package for your system using the [requirements table](#package-compatibility).
 
+### Arch Linux
+
+These options target current x86_64 Arch Linux. Check the
+[Arch download section](https://gettrophy.app/#download) for the packages
+currently available. Both AUR variants provide the same application
+functionality and use the same settings and recordings. Install one variant
+at a time, and update it with your usual AUR helper.
+
+#### AUR — Binary (recommended)
+
+Installs the official precompiled native Arch package without local
+compilation. Once the binary package is published, use one of these commands.
+
+```sh
+paru -S trophy-recorder-bin
+# or
+yay -S trophy-recorder-bin
+```
+
+#### AUR — Build from source
+
+Builds Trophy locally from the official release source. Once the source package
+is published, use one of these commands.
+
+```sh
+paru -S trophy-recorder
+# or
+yay -S trophy-recorder
+```
+
+A standard source build compiles and runs the test suite. From a checkout of
+the published AUR source recipe, use `makepkg -si --nocheck` to skip compiling
+and running the tests and to skip direct test dependency resolution.
+
+#### Manual installation
+
+Open [GitHub Releases](https://github.com/stevenjwheeler/Trophy/releases/latest).
+If the release includes a native Arch package, download the `.pkg.tar.zst`
+and run this command in the download directory. Replace `<version>` with the
+version of the file you downloaded.
+
+```sh
+sudo pacman -U ./Trophy-<version>-x86_64.pkg.tar.zst
+```
+
+If the release lacks the native archive, use an already published AUR variant
+or a compatible AppImage. For a manually installed package, follow the same
+download and pacman steps to update when a compatible release is available.
+
 ### Verify the download
 
 Download the release's `SHA256SUMS` beside the AppImage, then run:
@@ -51,11 +100,11 @@ packages, a compiler and Python are not needed to run the ordinary application.
 
 | Download | Build/test baseline | What your system must provide |
 | --- | --- | --- |
+| **Arch** | **Arch rolling x86_64** | Manual `.pkg.tar.zst` from GitHub when included, AUR binary when published, or AUR source for a local build. Pacman installs the declared Qt, FFmpeg, PipeWire and portal dependencies. Install the compatible portal backend for your desktop. |
 | **AppImage** | **Ubuntu 24.04** SDK baseline; other compatible glibc-based distros may work | Compatible glibc/C++ runtime, normal desktop graphics/font libraries, GPU drivers, PipeWire client libraries/configuration, and `xdg-desktop-portal` with your desktop's portal backend. Qt and FFmpeg are bundled. Normal mounting needs working FUSE support; extract-and-run avoids FUSE. |
 | **DEB** | **Ubuntu 26.04 amd64** | Compatible Ubuntu runtime packages, including Qt, FFmpeg, QML modules, PipeWire and `xdg-desktop-portal`. The package manager installs declared dependencies. Other Debian-based distros and newer Ubuntu releases are not automatically guaranteed compatible. |
 | **RPM** | **Fedora 44 x86_64** | Compatible Fedora Qt, FFmpeg, Wayland, PipeWire and `xdg-desktop-portal` runtime packages, installed through the package manager. Other RPM-based distros and newer Fedora releases are not automatically guaranteed compatible. |
 | **tar.xz** | **Ubuntu 26.04-compatible x86_64 environment** | Compatible native Qt/FFmpeg and desktop dependencies (including `xdg-desktop-portal` and a backend), supplied by you. Preserve the extracted directory layout. This is a native install-tree archive, **not a self-contained AppImage**. |
-| **Arch package** | **Arch rolling x86_64**, built in a clean container | Installable with `pacman -U`, or build from the maintained AUR package (`trophy-recorder`) with `makepkg -si`. The binary is named `trophy-recorder` to avoid clashing with the unrelated AUR racing game called `trophy`; declared dependencies (Qt 6, FFmpeg, PipeWire, a portal backend) come from the repositories. |
 
 **Not sure which download to choose? Start with the AppImage.** It includes
 Trophy's application libraries and is the recommended option if your system

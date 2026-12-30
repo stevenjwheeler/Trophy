@@ -38,8 +38,11 @@ on `main` after the release is published. That deployment resolves the latest
 stable release's AppImage, native packages, archive, and checksums using its
 read-only GitHub token, and renders the visible release version and
 release-notes link from the same release. Visitors need no API access or
-JavaScript to download. A release must contain all five expected assets before
-deployment can succeed. If assets are uploaded after the release is published,
+JavaScript to download. The five existing assets remain required. The native
+x86_64 Arch asset is optional. Its download button appears only for the exact
+uploaded package that matches the latest release. The AUR links appear only
+for the corresponding public listings reported by Arch’s package API. A lookup
+failure leaves the pending messaging visible and other downloads available. If assets are uploaded after the release is published,
 run the workflow again on `main` afterward. A push to `main` that lands
 between publication and that redeploy also refreshes the version, so the site
 is never left on the previous release unless every deployment attempt fails.
@@ -106,6 +109,10 @@ lists the homepage, the documentation landing page, and the four guides.
   latest-release URLs on each deployment. Keep `data-release-asset` markers and
   the workflow's expected link count in sync when changing download links. The
   `data-release-version` and `data-release-notes` markers are updated alongside them.
+- Validate release and AUR availability rendering offline with
+  `node --test tests/test_WebsiteDownloads.cjs`. After AUR publication,
+  verify the two direct package links in the rendered page before promoting
+  the install commands. The static fallback keeps both links hidden.
 - AppImage clicks show launch instructions without cancelling normal browser
   download navigation. The actual clicked URL supplies the filename, retry link,
   and shell-quoted terminal commands; the dialog does not claim to track download
