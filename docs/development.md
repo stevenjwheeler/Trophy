@@ -114,6 +114,10 @@ native builds, DEB/TXZ and RPM packages still link the distribution's FFmpeg.
 
 These are starting points, not a guarantee that every distribution release supplies sufficiently recent packages. Install a compiler/build toolchain too.
 
+For Arch distribution packages and AUR availability, see the
+[Arch installation guide](getting-started.md#arch-linux) and
+[publication notes](../packaging/README.md#arch-distribution-availability).
+
 Arch/CachyOS:
 
 ```bash

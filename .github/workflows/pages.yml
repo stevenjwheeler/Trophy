@@ -46,53 +46,22 @@ jobs:
           fi
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Test download rendering
+        run: node --test tests/test_WebsiteDownloads.cjs
       - name: Resolve latest release downloads
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('node:fs');
+            const { publishedAurPackages, renderDownloads } = require('./website/render-downloads.cjs');
             const { data: release } = await github.rest.repos.getLatestRelease(context.repo);
-            const patterns = {
-              appimage: /^Trophy-.*-x86_64\.AppImage$/,
-              deb: /^Trophy-.*-amd64\.deb$/,
-              rpm: /^Trophy-.*-x86_64\.rpm$/,
-              archive: /^Trophy-.*\.tar\.xz$/,
-              checksums: /^SHA256SUMS$/,
-            };
-            const downloads = {};
-            for (const [key, pattern] of Object.entries(patterns)) {
-              const asset = release.assets.find(a => a.state === 'uploaded' && pattern.test(a.name));
-              if (!asset) throw new Error(`Latest release is missing ${key}; keeping the previous site deployment.`);
-              const url = new URL(asset.browser_download_url);
-              if (url.protocol !== 'https:' || url.hostname !== 'github.com') {
-                throw new Error(`Unexpected asset host for ${key}`);
-              }
-              downloads[key] = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-            }
+            const aur = await publishedAurPackages().catch(error => {
+              core.warning(`AUR status unavailable. Hiding AUR links: ${error.message}`);
+              return [];
+            });
             const page = fs.readFileSync('website/index.html', 'utf8');
-            let updated = 0;
-            let rendered = page.replace(/<a\b[^>]*\bdata-release-asset="([^"]+)"[^>]*>/g, (tag, key) => {
-              if (!downloads[key]) throw new Error(`Unknown download key: ${key}`);
-              updated++;
-              return tag.replace(/href="[^"]*"/, `href="${downloads[key]}"`);
-            });
-            if (updated !== 6) throw new Error(`Expected six download links, found ${updated}`);
-            const escapeHtml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-            const notes = new URL(release.html_url);
-            if (notes.protocol !== 'https:' || notes.hostname !== 'github.com') throw new Error('Unexpected release notes host');
-            let versions = 0;
-            rendered = rendered.replace(/(<strong\b[^>]*\bdata-release-version\b[^>]*>)[^<]*(<\/strong>)/g, (_, start, end) => {
-              versions++;
-              return start + escapeHtml(release.tag_name) + end;
-            });
-            let notesLinks = 0;
-            rendered = rendered.replace(/<a\b[^>]*\bdata-release-notes\b[^>]*>/g, tag => {
-              notesLinks++;
-              return tag.replace(/href="[^"]*"/, `href="${escapeHtml(notes.href)}"`);
-            });
-            if (versions !== 1 || notesLinks !== 1) throw new Error('Expected one release version and one release-notes link');
-            fs.writeFileSync('website/index.html', rendered);
-            core.info(`Resolved ${updated} download links from ${release.tag_name}`);
+            fs.writeFileSync('website/index.html', renderDownloads(page, release, aur));
+            core.info(`Resolved downloads from ${release.tag_name}`);
       - name: Render documentation pages
         run: |
           python3 -m venv "$RUNNER_TEMP/docs-venv"

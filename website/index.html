@@ -151,6 +151,7 @@
         <div class="faq-list">
           <details><summary>Is Trophy free? Do I need an account?</summary><p>Trophy is free and <a href="https://github.com/stevenjwheeler/Trophy">open source</a>. There’s no subscription or account. Your recordings and share copies stay on your computer until you send them yourself.</p></details>
           <details><summary>Will it run on my Linux desktop?</summary><p>You need a Wayland session and compatible screen sharing. Trophy can record native Linux and Proton games, including games that run through XWayland. A native X11 desktop session isn’t supported.</p></details>
+          <details><summary>How do I install Trophy on Arch Linux?</summary><p>Check the <a href="#arch-installation">Arch Linux installation options</a> for the AUR binary, AUR source and manual GitHub package. Each option depends on its package being published.</p></details>
           <details><summary>Which games can Trophy find?</summary><p>Trophy recognizes games using local libraries from Steam, Heroic, Legendary, Nile, Lutris, Faugus, and itch.io. In Heroic, that includes Epic, GOG, Amazon, Steam, itch.io, and Humble Bundle. You can add a missing game yourself. Your desktop still asks for permission before capture.</p></details>
           <details><summary>Can I leave voice chat out of a clip?</summary><p>Yes, when voice chat was recorded separately. If Trophy can’t find the game’s audio, it can fall back to the desktop mix, which can include other apps.</p></details>
           <details id="shortcuts"><summary>Why did the clip key add a bookmark?</summary><p>During a full recording, the key marks a moment you can jump back to later. When instant replay is running instead, it saves recent gameplay as a separate clip.</p></details>
@@ -278,6 +279,39 @@
         </div>
         <img src="assets/trophy.svg" width="180" height="180" alt="" loading="lazy">
       </div>
+
+      <section class="arch-install" id="arch-installation" aria-labelledby="arch-install-title">
+        <h3 id="arch-install-title">Arch Linux installation</h3>
+        <p>Both AUR variants provide the same Trophy features. Use your usual AUR helper to update either variant.</p>
+        <div class="arch-options">
+          <article>
+            <h4>AUR — Binary (recommended)</h4>
+            <p>Installs the official precompiled native package without local compilation.</p>
+            <p data-aur-pending="trophy-recorder-bin">Use after this package appears in the AUR.</p>
+            <pre><code>paru -S trophy-recorder-bin
+# or
+yay -S trophy-recorder-bin</code></pre>
+            <a data-aur-package="trophy-recorder-bin" hidden>trophy-recorder-bin on the AUR</a>
+          </article>
+          <article>
+            <h4>AUR — Build from source</h4>
+            <p>Builds Trophy locally from the official release source.</p>
+            <p data-aur-pending="trophy-recorder">Use after this package appears in the AUR.</p>
+            <pre><code>paru -S trophy-recorder
+# or
+yay -S trophy-recorder</code></pre>
+            <a data-aur-package="trophy-recorder" hidden>trophy-recorder on the AUR</a>
+            <p>See the <a href="docs/getting-started.html#arch-linux">source build instructions</a> to skip compiling and running tests.</p>
+          </article>
+          <article>
+            <h4>Manual installation</h4>
+            <p>Download the native Arch package from <a href="https://github.com/stevenjwheeler/Trophy/releases/latest">GitHub Releases</a> when it is included. Run the command in the download directory.</p>
+            <p data-arch-unavailable>No native Arch download is listed here for the latest release.</p>
+            <a class="button secondary" data-release-asset="arch" hidden>Download Arch package (.pkg.tar.zst)</a>
+            <pre><code data-arch-command>sudo pacman -U ./Trophy-&lt;version&gt;-x86_64.pkg.tar.zst</code></pre>
+          </article>
+        </div>
+      </section>
     </section>
   </main>
 
