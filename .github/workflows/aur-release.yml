@@ -1,0 +1,183 @@
+name: AUR release recipes
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable tag to validate or retry (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'stevenjwheeler/Trophy' &&
+      ((github.event_name == 'release' && github.event.action == 'published' &&
+        !github.event.release.draft && !github.event.release.prerelease) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    outputs:
+      tooling_sha: ${{ steps.provenance.outputs.tooling_sha }}
+      release_sha: ${{ steps.provenance.outputs.release_sha }}
+      publication_enabled: ${{ steps.provenance.outputs.publication_enabled }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify stable tag and successful main release pipeline
+        id: provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_ENABLED: ${{ vars.AUR_PUBLISH_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Manual AUR workflow runs must use main"
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a stable vX.Y.Z release tag"
+            exit 1
+          fi
+          release_sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [[ "$GITHUB_EVENT_NAME" == release && "$release_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::The release tag moved after the publication event"
+            exit 1
+          fi
+          if [[ "$(git show "$release_sha:VERSION")" != "${TAG#v}" ]]; then
+            echo "::error::The release tag does not match VERSION at the tested commit"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$release_sha" HEAD; then
+            echo "::error::The release tag must point to a commit on main"
+            exit 1
+          fi
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+            --event push --commit "$release_sha" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run" ]] || [[ "$(gh run view "$run" --repo "$GITHUB_REPOSITORY" \
+            --json jobs --jq '.jobs[] | select(.name == "draft-release") | .conclusion')" != success ]]; then
+            echo "::error::No successful main release pipeline for $TAG ($release_sha)"
+            exit 1
+          fi
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
+          echo "tooling_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ "$PUBLISH_ENABLED" == true ]]; then
+            echo "publication_enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the Arch release validation image
+        run: |
+          docker build --target aur-release --tag trophy-aur-release \
+            --file packaging/containers/arch.Dockerfile packaging/containers
+          install -d -m 0777 "$RUNNER_TEMP/trophy-aur"
+      - name: Generate recipes from verified GitHub release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 \
+            --env GH_TOKEN \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/trophy-aur,dst=/work" \
+            trophy-aur-release python3 /source/packaging/arch/prepare_release.py "$TAG" /work/recipes
+      - name: Build and validate both generated recipes
+        run: |
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/trophy-aur/recipes,dst=/recipes,readonly" \
+            trophy-aur-release bash /source/packaging/arch/validate_release.sh /recipes
+      - name: Upload the validated release recipes
+        uses: actions/upload-artifact@v4
+        with:
+          name: aur-release-recipes
+          path: ${{ runner.temp }}/trophy-aur/recipes/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Record validation result
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+          PUBLISH_ENABLED: ${{ vars.AUR_PUBLISH_ENABLED }}
+        run: |
+          printf 'AUR recipe validation for %s finished with %s.\n' "$TAG" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$PUBLISH_ENABLED" != true ]]; then
+            echo 'AUR publication is disabled. Validated recipes are available as a run artifact when validation passes.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish:
+    needs: validate
+    if: needs.validate.result == 'success' && needs.validate.outputs.publication_enabled == 'true' && vars.AUR_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: aur-production
+    concurrency:
+      group: trophy-aur-publication
+      cancel-in-progress: false
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.tooling_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: aur-release-recipes
+          path: ${{ runner.temp }}/validated-aur
+      - name: Recheck the official release before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          gh release view --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isDraft,isPrerelease,assets |
+            jq -e --arg tag "$TAG" --slurpfile proof "$RUNNER_TEMP/validated-aur/release.json" '
+              .tagName == $tag and ($proof[0].tag == $tag) and
+              (.isDraft == false) and (.isPrerelease == false) and
+              (($proof[0].digests | keys) == ["SHA256SUMS", ("Trophy-" + ($tag | ltrimstr("v")) + "-x86_64.pkg.tar.zst")]) and
+              (.assets as $assets | all($proof[0].digests | to_entries[];
+                . as $expected | any($assets[];
+                  .name == $expected.key and .state == "uploaded" and
+                  .digest == ("sha256:" + $expected.value))))
+            '
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$RELEASE_SHA"
+      - name: Publish both validated recipes to the AUR
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_GIT_NAME: ${{ vars.AUR_GIT_NAME }}
+          AUR_GIT_EMAIL: ${{ vars.AUR_GIT_EMAIL }}
+        run: |
+          set -euo pipefail
+          : "${AUR_SSH_PRIVATE_KEY:?Configure the dedicated AUR key in the aur-production environment}"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          unset AUR_SSH_PRIVATE_KEY
+          ssh-keyscan -T 10 -t ed25519 aur.archlinux.org | sort -u > "$ssh_dir/known_hosts"
+          fingerprint=$(ssh-keygen -E sha256 -lf "$ssh_dir/known_hosts" | awk '{print $2}')
+          # https://archlinux.org/news/aur-migration-new-ssh-hostkeys/
+          if [[ "$fingerprint" != 'SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4' ]]; then
+            echo "::error::AUR SSH host key does not match the published Arch fingerprint"
+            exit 1
+          fi
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i $ssh_dir/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=$ssh_dir/known_hosts -o HostKeyAlgorithms=ssh-ed25519"
+          python3 packaging/arch/publish_release.py "$TAG" "$RUNNER_TEMP/validated-aur"
+      - name: Report publication failure separately from the GitHub release
+        if: failure()
+        run: |
+          echo "::error::AUR publication failed for $TAG. The official GitHub release is unaffected."
+          echo 'See the failing step, then dispatch this workflow from main with the same tag to retry.' >> "$GITHUB_STEP_SUMMARY"

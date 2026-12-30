@@ -23,6 +23,25 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def release_asset(assets, name):
+    matches = [asset for asset in assets if asset["name"] == name]
+    if (len(matches) != 1 or matches[0]["state"] != "uploaded"
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", matches[0].get("digest") or "")):
+        raise ValueError(f"Missing uploaded release asset or SHA-256: {name}")
+    return matches[0]["digest"].split(":")[1]
+
+
+def verify_manifest(manifest, asset_name, digest):
+    entries = {}
+    for line in manifest.read_text().splitlines():
+        match = re.fullmatch(r"([0-9a-fA-F]{64})  ([^/]+)", line)
+        if not match or match[2] in entries:
+            raise ValueError("Invalid or duplicate entry in release SHA256SUMS")
+        entries[match[2]] = match[1].lower()
+    if entries.get(asset_name) != digest:
+        raise ValueError(f"Release SHA256SUMS does not match {asset_name}")
+
+
 def prepare_release(tag, output):
     if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
         raise ValueError("Expected a stable vX.Y.Z release tag")
@@ -36,9 +55,8 @@ def prepare_release(tag, output):
 
     version = tag[1:]
     asset_name = f"Trophy-{version}-x86_64.pkg.tar.zst"
-    assets = [asset for asset in release["assets"] if asset["name"] == asset_name]
-    if len(assets) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", assets[0].get("digest") or ""):
-        raise ValueError(f"Missing official native Arch asset or SHA-256 for {tag}")
+    digests = {name: release_asset(release["assets"], name)
+               for name in (asset_name, "SHA256SUMS")}
 
     with tempfile.TemporaryDirectory(prefix="trophy-aur-release-") as directory:
         staging = Path(directory)
@@ -48,11 +66,13 @@ def prepare_release(tag, output):
         with urlopen(f"https://github.com/{REPO}/archive/refs/tags/{tag}.tar.gz",
                      timeout=60) as response, archive.open("wb") as stream:
             shutil.copyfileobj(response, stream)
-        command("gh", "release", "download", tag, "--repo", REPO, "--pattern", asset_name,
-                "--output", str(native))
-        native_digest = sha256(native)
-        if assets[0]["digest"] != f"sha256:{native_digest}":
-            raise ValueError(f"Official SHA-256 mismatch for {asset_name}")
+        for name, digest in digests.items():
+            command("gh", "release", "download", tag, "--repo", REPO, "--pattern", name,
+                    "--output", str(staging / name))
+            if sha256(staging / name) != digest:
+                raise ValueError(f"Official SHA-256 mismatch for {name}")
+        native_digest = digests[asset_name]
+        verify_manifest(staging / "SHA256SUMS", asset_name, native_digest)
         metadata = command("bsdtar", "-xOf", str(native), ".PKGINFO").splitlines()
         if ("pkgname = trophy-recorder" not in metadata or "arch = x86_64" not in metadata
                 or not any(re.fullmatch(rf"pkgver = {re.escape(version)}-\d+(\.\d+)?", line)
@@ -81,6 +101,7 @@ def prepare_release(tag, output):
             recipes[variant] = (recipe, srcinfo)
 
         output.mkdir()
+        (output / "release.json").write_text(json.dumps({"tag": tag, "digests": digests}, indent=2) + "\n")
         for variant, (recipe, srcinfo) in recipes.items():
             destination = output / variant
             destination.mkdir()

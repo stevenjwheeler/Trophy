@@ -108,6 +108,10 @@ the development checks on the branch it builds.
 
 #### Preparing an AUR update
 
+The [AUR release workflow](arch/README.md) builds and validates both recipes
+after a stable GitHub release is published. It uploads the recipes even when
+publication is disabled. The procedure below is also available by hand.
+
 1. Let the normal CI release job prepare its draft and review and publish
    the GitHub release. The draft already includes the native Arch asset
    and its checksum in `SHA256SUMS`.
