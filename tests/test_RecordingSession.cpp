@@ -1675,36 +1675,54 @@ TEST(RecordingSessionTest, SeparateTrackRebindKeepsOutageOnOriginalTimeline) {
 TEST(RecordingSessionTest, SeparateTracksWriteHiddenMixThroughStop) {
     if (!haveAac())
         GTEST_SKIP() << "AAC unavailable";
-    FakeCapture capture;
-    FakeVideoEncoder encoder;
-    FakeMuxer muxer;
-    AudioMixer mixer(48000, 2);
-    std::array<FakeAudioSource *, 2> sources{};
-    for (int track = 0; track < 2; ++track) {
-        auto source = std::make_unique<FakeAudioSource>();
-        sources[track] = source.get();
-        mixer.addSource(std::move(source), track);
+    for (bool lateTrack : {false, true}) {
+        SCOPED_TRACE(lateTrack);
+        FakeCapture capture;
+        FakeVideoEncoder encoder;
+        FakeMuxer muxer;
+        AudioMixer mixer(48000, 2);
+        std::array<FakeAudioSource *, 2> sources{};
+        for (int track = 0; track < 2; ++track) {
+            auto source = std::make_unique<FakeAudioSource>();
+            sources[track] = source.get();
+            mixer.addSource(std::move(source), track);
+        }
+        RecordingSession session("unused.mkv", &capture, &encoder, &muxer, &mixer, true, 128, 2);
+        auto now = std::make_shared<std::atomic<int64_t>>(1000000);
+        RecordingSessionTestPeer::clock(session, now);
+        ASSERT_TRUE(session.start());
+        ASSERT_TRUE(settleMixerSources(mixer));
+        RecordingSessionTestPeer::disableDrift(session);
+        RecordingSessionTestPeer::videoTime(session, now->load());
+        std::array<float, 2048> samples;
+        samples.fill(0.2f);
+        for (int block = 0; block < 30; ++block) {
+            for (auto *source : sources)
+                source->fire(samples.data(), 1024);
+            now->fetch_add(21333);
+        }
+        if (lateTrack) {
+            // Keep the primary clock advancing while the second source stalls.
+            for (int block = 0; block < 16; ++block) {
+                sources[0]->fire(samples.data(), 1024);
+                now->fetch_add(21333);
+            }
+            sources[1]->fire(samples.data(), 1024);
+            for (int block = 0; block < 8; ++block) {
+                sources[0]->fire(samples.data(), 1024);
+                now->fetch_add(21333);
+            }
+        }
+        session.stop();
+        EXPECT_EQ(muxer.shareMixStream, 4);
+        ASSERT_FALSE(muxer.shareMixPts.empty());
+        EXPECT_GT(muxer.shareMixPts.back(), 600);
+        const auto isolatedPts = muxer.audioPts();
+        ASSERT_FALSE(isolatedPts.empty());
+        EXPECT_EQ(muxer.shareMixPts.back(),
+                  *std::max_element(isolatedPts.begin(), isolatedPts.end()));
+        EXPECT_EQ(AudioRoutingInfo::fromJson(session.audioHistory()).shareMixComplete, !lateTrack);
     }
-    RecordingSession session("unused.mkv", &capture, &encoder, &muxer, &mixer, true, 128, 2);
-    auto now = std::make_shared<std::atomic<int64_t>>(1000000);
-    RecordingSessionTestPeer::clock(session, now);
-    ASSERT_TRUE(session.start());
-    ASSERT_TRUE(settleMixerSources(mixer));
-    RecordingSessionTestPeer::disableDrift(session);
-    RecordingSessionTestPeer::videoTime(session, now->load());
-    std::array<float, 2048> samples;
-    samples.fill(0.2f);
-    for (int block = 0; block < 30; ++block) {
-        for (auto *source : sources)
-            source->fire(samples.data(), 1024);
-        now->fetch_add(21333);
-    }
-    session.stop();
-    EXPECT_EQ(muxer.shareMixStream, 4);
-    ASSERT_FALSE(muxer.shareMixPts.empty());
-    EXPECT_GT(muxer.shareMixPts.back(), 600);
-    EXPECT_EQ(muxer.shareMixPts.back(), muxer.audioPts().back());
-    EXPECT_TRUE(AudioRoutingInfo::fromJson(session.audioHistory()).shareMixComplete);
 }
 
 TEST(RecordingSessionTest, MissingVoiceRetiresSourceEvenAfterDisconnectedFlagCleared) {

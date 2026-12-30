@@ -523,6 +523,9 @@ TEST_F(EncodedOutputsTest, ReplayAndSnipKeepShareMixTimingAndMarker) {
         ASSERT_EQ(input->nb_streams, 3u);
         EXPECT_FALSE(isShareMix(input->streams[1]));
         EXPECT_TRUE(isShareMix(input->streams[2]));
+        EXPECT_EQ(input->streams[1]->disposition & AV_DISPOSITION_DEFAULT, 0);
+        EXPECT_NE(input->streams[2]->disposition & AV_DISPOSITION_DEFAULT, 0);
+        EXPECT_EQ(av_find_best_stream(input, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0), 2);
         std::array<std::vector<int64_t>, 2> timestamps;
         auto *packet = av_packet_alloc();
         ASSERT_NE(packet, nullptr);

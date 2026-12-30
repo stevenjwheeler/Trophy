@@ -286,6 +286,7 @@ private:
     int64_t m_shareMixEnd = 0;
     std::array<int64_t, kAudioTrackCount> m_shareMixTrackEnds{};
     std::atomic<bool> m_shareMixIncomplete{false};
+    bool m_shareMixEncoderFailed = false; // Guarded by m_mergeMutex while running.
     QMap<QString, QString> m_metadata;
     // Per-track accumulation buffers (merged mode) — different PipeWire sources
     // deliver different frame sizes, so each track accumulates independently.

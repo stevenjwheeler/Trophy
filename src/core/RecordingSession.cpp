@@ -162,6 +162,7 @@ bool RecordingSession::start() {
     m_shareMixEnd = 0;
     m_shareMixTrackEnds.fill(0);
     m_shareMixIncomplete = false;
+    m_shareMixEncoderFailed = false;
     for (auto &queue : m_shareMixInputs)
         queue.clear();
     m_clockInputTargetFrames = 0;
@@ -341,23 +342,24 @@ bool RecordingSession::start() {
                         if (fedFrames <= 0)
                             return;
                     }
-                    if (m_shareMixEncoder && !m_shareMixIncomplete &&
-                        m_trackToStreamMap[trackIndex] >= 0) {
+                    if (m_shareMixEncoder && m_trackToStreamMap[trackIndex] >= 0) {
                         const int64_t start = m_audioEncoders[trackIndex]->nextSamplePosition();
                         {
                             std::lock_guard<std::mutex> mixLock(m_mergeMutex);
-                            auto &queue = m_shareMixInputs[trackIndex];
-                            if (start < m_shareMixCursor) {
-                                // This source arrived after its position had already
-                                // been mixed. Keep recording the isolated tracks.
-                                m_shareMixIncomplete = true;
-                                for (auto &pending : m_shareMixInputs)
-                                    pending.clear();
-                            } else {
-                                queue.push_back(
-                                    {start, std::vector<float>(fed, fed + size_t(fedFrames) * 2)});
-                                m_shareMixTrackEnds[trackIndex] = queue.back().end();
-                                m_shareMixEnd = std::max(m_shareMixEnd, queue.back().end());
+                            if (!m_shareMixEncoderFailed) {
+                                const int64_t keep = std::max(start, m_shareMixCursor);
+                                // Keep the playback mix running if a source arrives
+                                // late, and rebuild from isolated tracks on export.
+                                if (keep > start)
+                                    m_shareMixIncomplete = true;
+                                if (keep < start + fedFrames) {
+                                    auto &queue = m_shareMixInputs[trackIndex];
+                                    queue.push_back(
+                                        {keep, std::vector<float>(fed + (keep - start) * 2,
+                                                                  fed + size_t(fedFrames) * 2)});
+                                    m_shareMixTrackEnds[trackIndex] = queue.back().end();
+                                    m_shareMixEnd = std::max(m_shareMixEnd, queue.back().end());
+                                }
                             }
                         }
                         // Keep the queue draining even when video delivery stalls.
@@ -848,10 +850,10 @@ void RecordingSession::finishStopNative() {
         }
     }
 
-    if (m_shareMixEncoder && m_shareMixEnd > 0 && !m_shareMixIncomplete) {
+    if (m_shareMixEncoder && m_shareMixEnd > 0 && !m_shareMixEncoderFailed) {
         while (advanceShareMix(true)) {}
         std::vector<EncodedPacket> flushed;
-        if (!m_shareMixIncomplete) {
+        if (!m_shareMixEncoderFailed) {
             if (m_shareMixEncoder->flush(flushed) < 0)
                 m_shareMixIncomplete = true;
             for (auto &packet : flushed) {
@@ -1189,7 +1191,7 @@ bool RecordingSession::advanceShareMix(bool finalDrain) {
     if (!m_shareMixEncoder || m_outputFailed)
         return false;
     std::lock_guard<std::mutex> lock(m_mergeMutex);
-    if (m_shareMixIncomplete || m_shareMixEnd == 0)
+    if (m_shareMixEncoderFailed || m_shareMixEnd == 0)
         return false;
     // Wait for other sources to catch up. Their PCM uses the same sample
     // positions as the isolated encoders, including gaps after source changes.
@@ -1237,6 +1239,7 @@ bool RecordingSession::advanceShareMix(bool finalDrain) {
         std::vector<EncodedPacket> packets;
         if (!m_shareMixEncoder->encodeAudio(mixed.data(), count, packets)) {
             m_shareMixIncomplete = true;
+            m_shareMixEncoderFailed = true;
             for (auto &queue : m_shareMixInputs)
                 queue.clear();
             return false;

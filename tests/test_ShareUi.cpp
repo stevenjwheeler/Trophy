@@ -705,11 +705,11 @@ TEST_F(SharingUiTest, RecordingSizeEstimateFollowsBitrateAndEffectiveAudioLayout
     ASSERT_NE(bitrate, nullptr);
     ASSERT_NE(estimate, nullptr);
     ASSERT_NE(text, nullptr);
-    EXPECT_EQ(estimate->property("audioTracks").toInt(), 3);
-    EXPECT_DOUBLE_EQ(estimate->property("bytesPerMinute").toDouble(), 116820000);
-    EXPECT_TRUE(text->property("text").toString().contains("1 minute: ~117 MB"));
+    EXPECT_EQ(estimate->property("audioTracks").toInt(), 4);
+    EXPECT_DOUBLE_EQ(estimate->property("bytesPerMinute").toDouble(), 118260000);
+    EXPECT_TRUE(text->property("text").toString().contains("1 minute: ~118 MB"));
     EXPECT_TRUE(text->property("text").toString().contains("10 minutes: ~1.2 GB"));
-    EXPECT_TRUE(text->property("text").toString().contains("1 hour: ~7.0 GB"));
+    EXPECT_TRUE(text->property("text").toString().contains("1 hour: ~7.1 GB"));
     preferences->setProperty("audioMode", "desktop");
     EXPECT_EQ(estimate->property("audioTracks").toInt(), 1);
     EXPECT_DOUBLE_EQ(estimate->property("bytesPerMinute").toDouble(), 113940000);
@@ -721,7 +721,7 @@ TEST_F(SharingUiTest, RecordingSizeEstimateFollowsBitrateAndEffectiveAudioLayout
     EXPECT_TRUE(text->property("text").toString().contains("1 hour: ~986 MB"));
     preferences->setProperty("separateAudioTracks", true);
     bitrate->setProperty("value", 50000);
-    EXPECT_DOUBLE_EQ(estimate->property("bytesPerMinute").toDouble(), 379320000);
+    EXPECT_DOUBLE_EQ(estimate->property("bytesPerMinute").toDouble(), 380760000);
     EXPECT_TRUE(text->property("text").toString().contains("1 hour: ~22.8 GB"));
 }
 
