@@ -12,3 +12,6 @@ RUN pacman -Syu --noconfirm && pacman -S --noconfirm \
 FROM build AS checks
 RUN pacman -S --noconfirm gtest git dbus python wireplumber appstream desktop-file-utils ttf-dejavu && \
     pacman -Scc --noconfirm
+
+FROM checks AS aur-release
+RUN pacman -S --noconfirm github-cli && pacman -Scc --noconfirm

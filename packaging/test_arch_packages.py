@@ -47,7 +47,7 @@ def read_package(path):
     return metadata, payload
 
 
-def check_packages(checked, source, binary):
+def check_packages(checked, source, binary, *, official_archive=False):
     checked_meta, checked_payload = read_package(checked)
     source_meta, source_payload = read_package(source)
     binary_meta, binary_payload = read_package(binary)
@@ -59,9 +59,13 @@ def check_packages(checked, source, binary):
                 raise RuntimeError(f"{name} has different {key} metadata from {SOURCE}")
     if binary_meta["makedepend"] or binary_meta["checkdepend"]:
         raise RuntimeError("Binary repackaging requires build or test dependencies")
-    if checked_meta["pkgver"] != source_meta["pkgver"]:
-        raise RuntimeError("Checked and unchecked packages have different versions")
     version = source_meta["pkgver"][0].rsplit("-", 1)[0]
+    if official_archive:
+        if (checked_meta["pkgver"][0].rsplit("-", 1)[0] != version
+                or checked_meta["pkgver"] != binary_meta["pkgver"]):
+            raise RuntimeError("Official archive and AUR packages have incompatible versions")
+    elif checked_meta["pkgver"] != source_meta["pkgver"]:
+        raise RuntimeError("Checked and unchecked packages have different versions")
     if (binary_meta["pkgver"][0].rsplit("-", 1)[0] != version
             or binary_meta["provides"] != [f"{SOURCE}={version}"]
             or binary_meta["conflict"] != [SOURCE]):
