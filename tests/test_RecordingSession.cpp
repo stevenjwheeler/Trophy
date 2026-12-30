@@ -482,8 +482,12 @@ public:
             videoColor = info.color;
         if (info.type == StreamInfo::Type::Audio)
             audioExtraData = info.extraData;
+        if (info.shareMix)
+            shareMixStream = m_streams;
         return m_streams++;
     }
+    int shareMixStream = -1;
+    std::vector<int64_t> shareMixPts;
     bool collectAudio = false;
     bool writeSucceeds = true;
     bool finalizeSucceeds = true;
@@ -495,6 +499,10 @@ public:
     bool writePacket(const EncodedPacket &packet) override {
         std::unique_lock<std::mutex> lock(m_mutex);
         ++m_packets;
+        if (packet.streamIndex == shareMixStream) {
+            shareMixPts.push_back(packet.pts);
+            return writeSucceeds;
+        }
         if (packet.streamIndex != 0) {
             ++m_audioPackets;
             m_changed.notify_all();
@@ -1662,6 +1670,41 @@ TEST(RecordingSessionTest, SeparateTrackRebindKeepsOutageOnOriginalTimeline) {
         }
     }
     EXPECT_GE(old, 3);
+}
+
+TEST(RecordingSessionTest, SeparateTracksWriteHiddenMixThroughStop) {
+    if (!haveAac())
+        GTEST_SKIP() << "AAC unavailable";
+    FakeCapture capture;
+    FakeVideoEncoder encoder;
+    FakeMuxer muxer;
+    AudioMixer mixer(48000, 2);
+    std::array<FakeAudioSource *, 2> sources{};
+    for (int track = 0; track < 2; ++track) {
+        auto source = std::make_unique<FakeAudioSource>();
+        sources[track] = source.get();
+        mixer.addSource(std::move(source), track);
+    }
+    RecordingSession session("unused.mkv", &capture, &encoder, &muxer, &mixer, true, 128, 2);
+    auto now = std::make_shared<std::atomic<int64_t>>(1000000);
+    RecordingSessionTestPeer::clock(session, now);
+    ASSERT_TRUE(session.start());
+    ASSERT_TRUE(settleMixerSources(mixer));
+    RecordingSessionTestPeer::disableDrift(session);
+    RecordingSessionTestPeer::videoTime(session, now->load());
+    std::array<float, 2048> samples;
+    samples.fill(0.2f);
+    for (int block = 0; block < 30; ++block) {
+        for (auto *source : sources)
+            source->fire(samples.data(), 1024);
+        now->fetch_add(21333);
+    }
+    session.stop();
+    EXPECT_EQ(muxer.shareMixStream, 4);
+    ASSERT_FALSE(muxer.shareMixPts.empty());
+    EXPECT_GT(muxer.shareMixPts.back(), 600);
+    EXPECT_EQ(muxer.shareMixPts.back(), muxer.audioPts().back());
+    EXPECT_TRUE(AudioRoutingInfo::fromJson(session.audioHistory()).shareMixComplete);
 }
 
 TEST(RecordingSessionTest, MissingVoiceRetiresSourceEvenAfterDisconnectedFlagCleared) {

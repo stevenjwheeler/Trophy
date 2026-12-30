@@ -650,6 +650,70 @@ TEST_F(ShareExportTest, CopiesVideoPacketsVerbatim) {
     EXPECT_TRUE(QFile::exists(source));
 }
 
+TEST_F(ShareExportTest, HiddenShareMixIsCopiedOnlyForUneditedAudio) {
+    const QString tagged = directory.filePath("Premixed.mkv");
+    QProcess ffmpeg;
+    ffmpeg.start("ffmpeg", {"-v", "error", "-i", source, "-f", "lavfi", "-i",
+                            "sine=frequency=660:sample_rate=48000:duration=2",
+                            "-map", "0:v", "-map", "0:a", "-map", "1:a",
+                            "-c:v", "copy", "-c:a", "aac", "-ac", "2",
+                            "-metadata:s:a:2", "trophy-share-mix=1", tagged});
+    ASSERT_TRUE(ffmpeg.waitForFinished(30000));
+    ASSERT_EQ(ffmpeg.exitCode(), 0) << ffmpeg.readAllStandardError().toStdString();
+
+    AudioRoutingInfo routing;
+    routing.known = routing.game = routing.separate = routing.shareMixComplete = true;
+    routing.primary = 0;
+    routing.micTrack = 1;
+    ASSERT_TRUE(RecordingAnnotations::setAudioRouting(tagged, routing.toJson()));
+    const auto tracks = ShareExportEngine::inspect(tagged, cancel).value("tracks").toList();
+    ASSERT_EQ(tracks.size(), 2);
+    const auto expected = digest(tagged, AVMEDIA_TYPE_AUDIO, 2);
+    ASSERT_GT(expected.first, 0);
+
+    for (auto mode : {ShareExportOptions::Mode::Copy, ShareExportOptions::Mode::Convert}) {
+        ShareExportOptions options;
+        options.audioStreams = {2, 1};
+        options.mode = mode;
+        const auto fast = ShareExportEngine::run(tagged, directory.path(), options, cancel, progress);
+        ASSERT_TRUE(fast.error.isEmpty()) << fast.error.toStdString();
+        EXPECT_EQ(digest(fast.path, AVMEDIA_TYPE_AUDIO, 0), expected);
+
+        options.audioGains = {0.5, 1.0};
+        const auto edited =
+            ShareExportEngine::run(tagged, directory.path(), options, cancel, progress);
+        ASSERT_TRUE(edited.error.isEmpty()) << edited.error.toStdString();
+        EXPECT_NE(digest(edited.path, AVMEDIA_TYPE_AUDIO, 0), expected);
+    }
+
+    const auto omitted = ShareExportEngine::run(tagged, directory.path(), {{1}}, cancel, progress);
+    ASSERT_TRUE(omitted.error.isEmpty()) << omitted.error.toStdString();
+    EXPECT_EQ(digest(omitted.path, AVMEDIA_TYPE_AUDIO, 0), digest(tagged, AVMEDIA_TYPE_AUDIO, 0));
+
+    routing.shareMixComplete = false;
+    ASSERT_TRUE(RecordingAnnotations::setAudioRouting(tagged, routing.toJson()));
+    const auto fallback =
+        ShareExportEngine::run(tagged, directory.path(), {{1, 2}}, cancel, progress);
+    ASSERT_TRUE(fallback.error.isEmpty()) << fallback.error.toStdString();
+    EXPECT_NE(digest(fallback.path, AVMEDIA_TYPE_AUDIO, 0), expected);
+
+    const QString shortMix = directory.filePath("IncompleteTail.mkv");
+    ffmpeg.start("ffmpeg", {"-v", "error", "-i", tagged, "-f", "lavfi", "-i",
+                            "sine=frequency=660:sample_rate=48000:duration=1",
+                            "-map", "0:v", "-map", "0:a:0", "-map", "0:a:1", "-map", "1:a",
+                            "-c", "copy", "-c:a:2", "aac", "-ac:a:2", "2",
+                            "-metadata:s:a:2", "trophy-share-mix=1", shortMix});
+    ASSERT_TRUE(ffmpeg.waitForFinished(30000));
+    ASSERT_EQ(ffmpeg.exitCode(), 0) << ffmpeg.readAllStandardError().toStdString();
+    routing.shareMixComplete = true;
+    ASSERT_TRUE(RecordingAnnotations::setAudioRouting(shortMix, routing.toJson()));
+    const auto rebuilt =
+        ShareExportEngine::run(shortMix, directory.path(), {{1, 2}}, cancel, progress);
+    ASSERT_TRUE(rebuilt.error.isEmpty()) << rebuilt.error.toStdString();
+    EXPECT_NE(digest(rebuilt.path, AVMEDIA_TYPE_AUDIO, 0),
+              digest(shortMix, AVMEDIA_TYPE_AUDIO, 2));
+}
+
 TEST_F(ShareExportTest, SingleStereoTrackIsCopiedWithoutReencoding) {
     // Real recordings carry AAC; selecting exactly one stereo AAC track must
     // copy its packets verbatim instead of decoding, mixing and re-encoding.

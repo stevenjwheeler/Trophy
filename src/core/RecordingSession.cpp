@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 
 extern "C" {
 #include <libavutil/mathematics.h>
@@ -154,6 +155,15 @@ bool RecordingSession::start() {
     m_mergedOffsetFrames = 0;
     m_mergedSubmittedFrames = 0;
     m_mergedClocked = false;
+    m_shareMixEncoder.reset();
+    m_shareMixStream = -1;
+    m_shareMixCursor = 0;
+    m_shareMixStarted = false;
+    m_shareMixEnd = 0;
+    m_shareMixTrackEnds.fill(0);
+    m_shareMixIncomplete = false;
+    for (auto &queue : m_shareMixInputs)
+        queue.clear();
     m_clockInputTargetFrames = 0;
     m_clockBufferStartFrames.fill(-1);
     m_clockTrackNextFrames.fill(-1);
@@ -249,6 +259,25 @@ bool RecordingSession::start() {
                 }
             }
 
+            // Append the internal stream after the editable tracks so their
+            // audio ordinals remain stable in the player and routing history.
+            if (audioConfig.channels == 2) {
+                auto encoder = std::make_unique<AudioEncoder>();
+                if (encoder->initialize(audioConfig)) {
+                    StreamInfo mix;
+                    mix.type = StreamInfo::Type::Audio;
+                    mix.codecId = encoder->codecId();
+                    mix.sampleRate = audioConfig.sampleRate;
+                    mix.channels = 2;
+                    mix.bitrate = audioConfig.bitrate;
+                    mix.extraData = encoder->extraData();
+                    mix.shareMix = true;
+                    m_shareMixStream = m_muxer->addStream(mix);
+                    if (m_shareMixStream >= 0)
+                        m_shareMixEncoder = std::move(encoder);
+                }
+            }
+
             m_audioCallbackRegistration = m_audioMixer->setTrackAudioCallback(
                 [this](int trackIndex, const float *samples, int frameCount, int sampleRate,
                        int channels) {
@@ -311,6 +340,28 @@ bool RecordingSession::start() {
                         fedFrames = corr->process(samples, frameCount, fed);
                         if (fedFrames <= 0)
                             return;
+                    }
+                    if (m_shareMixEncoder && !m_shareMixIncomplete &&
+                        m_trackToStreamMap[trackIndex] >= 0) {
+                        const int64_t start = m_audioEncoders[trackIndex]->nextSamplePosition();
+                        {
+                            std::lock_guard<std::mutex> mixLock(m_mergeMutex);
+                            auto &queue = m_shareMixInputs[trackIndex];
+                            if (start < m_shareMixCursor) {
+                                // This source arrived after its position had already
+                                // been mixed. Keep recording the isolated tracks.
+                                m_shareMixIncomplete = true;
+                                for (auto &pending : m_shareMixInputs)
+                                    pending.clear();
+                            } else {
+                                queue.push_back(
+                                    {start, std::vector<float>(fed, fed + size_t(fedFrames) * 2)});
+                                m_shareMixTrackEnds[trackIndex] = queue.back().end();
+                                m_shareMixEnd = std::max(m_shareMixEnd, queue.back().end());
+                            }
+                        }
+                        // Keep the queue draining even when video delivery stalls.
+                        advanceShareMix(false);
                     }
                     encodeAudioPackets(*m_audioEncoders[trackIndex], fed, fedFrames,
                                        m_trackToStreamMap[trackIndex]);
@@ -505,6 +556,7 @@ QJsonObject RecordingSession::audioHistory() const {
         }
         info.known &= ordinal > 0;
         info.voice = m_audioReceived[1].load();
+        info.shareMixComplete = m_shareMixEncoder && !m_shareMixIncomplete;
     } else {
         info.primary = m_mergedEncoder ? 0 : -1;
         info.known &= info.primary >= 0;
@@ -796,6 +848,19 @@ void RecordingSession::finishStopNative() {
         }
     }
 
+    if (m_shareMixEncoder && m_shareMixEnd > 0 && !m_shareMixIncomplete) {
+        while (advanceShareMix(true)) {}
+        std::vector<EncodedPacket> flushed;
+        if (!m_shareMixIncomplete) {
+            if (m_shareMixEncoder->flush(flushed) < 0)
+                m_shareMixIncomplete = true;
+            for (auto &packet : flushed) {
+                packet.streamIndex = m_shareMixStream;
+                writeOutputPacket(packet);
+            }
+        }
+    }
+
     if (m_mergedEncoder) {
         // An entered input callback may have finished after the video loop exited.
         // Producers are drained now; settle its final timeline on this owned stop
@@ -919,6 +984,7 @@ void RecordingSession::encodingLoop() {
         if (m_outputFailed)
             break;
         catchup = advanceMergedClock(!m_running.load());
+        catchup |= advanceShareMix(false);
         if (!haveFrame && !m_running && !catchup)
             break;
     }
@@ -1117,6 +1183,74 @@ void RecordingSession::applyMergedOffset() {
         m_mergedOffsetFrames = mergedTimelineFrames(m_firstMergedInputWallUs - videoStart);
     m_mergedEncoder->setStartOffsetSamples(m_mergedOffsetFrames);
     m_mergedOffsetApplied.store(true);
+}
+
+bool RecordingSession::advanceShareMix(bool finalDrain) {
+    if (!m_shareMixEncoder || m_outputFailed)
+        return false;
+    std::lock_guard<std::mutex> lock(m_mergeMutex);
+    if (m_shareMixIncomplete || m_shareMixEnd == 0)
+        return false;
+    // Wait for other sources to catch up. Their PCM uses the same sample
+    // positions as the isolated encoders, including gaps after source changes.
+    const int64_t grace = m_audioMixer->sampleRate() / 4;
+    int64_t target = m_shareMixEnd;
+    if (!finalDrain) {
+        for (int64_t trackEnd : m_shareMixTrackEnds)
+            if (trackEnd > m_shareMixEnd - grace)
+                target = std::min(target, trackEnd);
+    }
+    if (!m_shareMixStarted) {
+        int64_t start = m_shareMixEnd;
+        for (const auto &queue : m_shareMixInputs)
+            if (!queue.empty())
+                start = std::min(start, queue.front().start);
+        if (!finalDrain && m_shareMixEnd - start <= grace)
+            return false;
+        m_shareMixStarted = true;
+        m_shareMixCursor = start;
+        m_shareMixEncoder->setStartOffsetSamples(start);
+    }
+    for (int block = 0; block < kMergedClockBlocksPerTick; ++block) {
+        const int64_t count = std::min<int64_t>(1024, target - m_shareMixCursor);
+        if (count <= 0 || (!finalDrain && count < 1024))
+            return false;
+        const int64_t end = m_shareMixCursor + count;
+        std::array<float, 2048> mixed{};
+        for (auto &queue : m_shareMixInputs) {
+            while (!queue.empty() && queue.front().start < end) {
+                const auto &input = queue.front();
+                const int64_t start = std::max(input.start, m_shareMixCursor);
+                const int64_t stop = std::min(input.end(), end);
+                for (int64_t sample = start * 2; sample < stop * 2; ++sample) {
+                    const float value = input.samples[sample - input.start * 2];
+                    if (std::isfinite(value))
+                        mixed[sample - m_shareMixCursor * 2] += value;
+                }
+                if (input.end() > end)
+                    break;
+                queue.pop_front();
+            }
+        }
+        for (float &sample : mixed)
+            sample = std::isfinite(sample) ? std::clamp(sample, -1.0f, 1.0f) : 0.0f;
+        std::vector<EncodedPacket> packets;
+        if (!m_shareMixEncoder->encodeAudio(mixed.data(), count, packets)) {
+            m_shareMixIncomplete = true;
+            for (auto &queue : m_shareMixInputs)
+                queue.clear();
+            return false;
+        }
+        for (auto &packet : packets) {
+            packet.streamIndex = m_shareMixStream;
+            if (writeOutputPacket(packet))
+                m_bytesWritten = currentMuxerBytes();
+        }
+        m_shareMixCursor = end;
+        if (m_outputFailed)
+            return false;
+    }
+    return target - m_shareMixCursor >= (finalDrain ? 1 : 1024);
 }
 
 bool RecordingSession::advanceMergedClock(bool finalDrain) {

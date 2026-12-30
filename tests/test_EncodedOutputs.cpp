@@ -7,6 +7,8 @@
 #include "encoding/AudioEncoder.h"
 #include "encoding/FFmpegEncoder.h"
 #include "library/RecordingAnnotations.h"
+#include "muxing/ReplayClipper.h"
+#include "muxing/ShareMixMetadata.h"
 #include "settings/SettingsManager.h"
 
 #include <QCoreApplication>
@@ -20,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -484,6 +487,56 @@ TEST_F(EncodedOutputsTest, ReorderedVideoWithLeadingAudioRetainsItsReferenceTail
         EXPECT_EQ(decodeFrames(path), expected);
     }
 }
+TEST_F(EncodedOutputsTest, ReplayAndSnipKeepShareMixTimingAndMarker) {
+    if (!avcodec_find_encoder(AV_CODEC_ID_AAC))
+        GTEST_SKIP() << "AAC unavailable";
+    encode(160, 96, 120, "medium");
+    addInterleavedAudio();
+    auto mix = stream.streams[1];
+    mix.shareMix = true;
+    stream.streams.push_back(mix);
+
+    DvrPacketBuffer buffer(directory.path(), 30);
+    ASSERT_TRUE(buffer.begin(stream));
+    for (const auto &packet : packets) {
+        ASSERT_TRUE(buffer.write(packet));
+        if (packet->streamIndex == 1) {
+            auto duplicate = *packet;
+            duplicate.streamIndex = 2;
+            ASSERT_TRUE(buffer.write(std::make_shared<const EncodedPacket>(std::move(duplicate))));
+        }
+    }
+    ASSERT_TRUE(buffer.end());
+    const auto replay = directory.filePath("share-mix-replay.mkv");
+    const auto snip = directory.filePath("share-mix-snip.mkv");
+    QString error;
+    double seconds = 0;
+    ASSERT_TRUE(buffer.snapshot(30).save(replay, &error, &seconds)) << error.toStdString();
+    ASSERT_TRUE(ReplayClipper::saveRange(replay, 1.0, 3.0, snip, &error, &seconds))
+        << error.toStdString();
+
+    for (const auto &path : {replay, snip}) {
+        AVFormatContext *input = nullptr;
+        ASSERT_GE(avformat_open_input(&input, QFile::encodeName(path).constData(), nullptr, nullptr), 0);
+        ASSERT_GE(avformat_find_stream_info(input, nullptr), 0);
+        ASSERT_EQ(input->nb_streams, 3u);
+        EXPECT_FALSE(isShareMix(input->streams[1]));
+        EXPECT_TRUE(isShareMix(input->streams[2]));
+        std::array<std::vector<int64_t>, 2> timestamps;
+        auto *packet = av_packet_alloc();
+        ASSERT_NE(packet, nullptr);
+        while (av_read_frame(input, packet) >= 0) {
+            if (packet->stream_index > 0)
+                timestamps[packet->stream_index - 1].push_back(packet->pts);
+            av_packet_unref(packet);
+        }
+        av_packet_free(&packet);
+        avformat_close_input(&input);
+        EXPECT_FALSE(timestamps[0].empty());
+        EXPECT_EQ(timestamps[0], timestamps[1]);
+    }
+}
+
 TEST_F(EncodedOutputsTest, RecordingPathIsAnnouncedBeforeTheFileCanBeCreated) {
     SettingsManager settings;
     settings.setRecordingsPath(directory.path());

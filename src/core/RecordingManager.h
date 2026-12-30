@@ -146,6 +146,7 @@ private:
         std::shared_ptr<IMuxer> m_muxer;
         mutable std::mutex m_mutex;
         QString m_path, m_nextPath, m_error;
+        QJsonObject m_audioHistory;
         QList<Part> m_parts;
         qint64 m_origin = 0;
         bool m_open = false;

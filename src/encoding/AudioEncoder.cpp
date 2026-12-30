@@ -273,6 +273,10 @@ bool AudioEncoder::encodeAudio(const float *samples, int frameCount,
     return true;
 }
 
+int64_t AudioEncoder::nextSamplePosition() const {
+    return m_startOffset + m_sampleCount + m_accumBuffer.size() / m_codecCtx->ch_layout.nb_channels;
+}
+
 bool AudioEncoder::advanceToSamplePosition(int64_t position, std::vector<EncodedPacket> &packets) {
     if (!m_initialized || position < 0)
         return false;

@@ -342,7 +342,8 @@ void RecordingEngine::closeOutput(quint64 id, bool succeeded, const QString &rea
     job->future = std::async(std::launch::async, [slot, generation, history] {
         std::lock_guard lock(slot->mutex);
         const bool ok = !slot->begun || slot->output->end();
-        slot->output->setAudioHistory(generation, history);
+        if (!history.isEmpty())
+            slot->output->setAudioHistory(generation, history);
         slot->begun = false;
         return ok;
     });

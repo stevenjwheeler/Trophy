@@ -7,6 +7,8 @@
 
 #include "FFmpegMuxer.h"
 
+#include "muxing/ShareMixMetadata.h"
+
 #include "encoding/IEncoder.h"
 
 #include <QCoreApplication>
@@ -130,6 +132,8 @@ int FFmpegMuxer::addStream(const StreamInfo &info) {
         av_channel_layout_default(&codecpar->ch_layout, info.channels);
         codecpar->bit_rate = static_cast<int64_t>(info.bitrate) * 1000;
         stream->time_base = {1, 1000};
+        if (info.shareMix)
+            av_dict_set(&stream->metadata, kShareMixTag, "1", 0);
     }
 
     if (!info.extraData.empty()) {

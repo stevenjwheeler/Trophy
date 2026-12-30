@@ -3,6 +3,7 @@
 
 #include "RecordingAnnotations.h"
 #include "encoding/VideoColorInfo.h"
+#include "muxing/ShareMixMetadata.h"
 
 #include <QDebug>
 #include <QDir>
@@ -25,6 +26,7 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/opt.h>
+#include <libavutil/parseutils.h>
 #include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
@@ -60,6 +62,94 @@ QList<double> normalizedGains(const ShareExportOptions &options) {
         check(std::isfinite(gain) && gain >= 0.0 && gain <= 1.0, "Invalid audio volume.");
     return gains;
 }
+int matchingShareMix(const AVFormatContext *input, const QString &source,
+                     const QSet<int> &selected, const QList<double> &gains) {
+    if (selected.isEmpty() ||
+        std::any_of(gains.begin(), gains.end(), [](double gain) { return gain != 1.0; }))
+        return -1;
+
+    int mix = -1;
+    QList<int> visible;
+    for (unsigned i = 0; i < input->nb_streams; ++i) {
+        const auto *stream = input->streams[i];
+        if (stream->codecpar->codec_type != AVMEDIA_TYPE_AUDIO)
+            continue;
+        if (!isShareMix(stream)) {
+            visible.append(i);
+            continue;
+        }
+        if (mix >= 0 || stream->codecpar->codec_id != AV_CODEC_ID_AAC ||
+            stream->codecpar->ch_layout.nb_channels != 2 || stream->start_time == AV_NOPTS_VALUE)
+            return -1;
+        mix = i;
+    }
+    if (mix < 0)
+        return -1;
+    const auto routing = AudioRoutingInfo::fromJson(RecordingAnnotations::audioRouting(source));
+    if (!routing.shareMixComplete)
+        return -1;
+
+    // A live replay or a file detached from a shared capture can end while
+    // PCM is still queued for the mix. Matroska's stream end tags let us
+    // reject a truncated mix without scanning audio packets.
+    const auto streamEnd = [](const AVStream *stream) -> int64_t {
+        const auto *tag = av_dict_get(stream->metadata, "DURATION", nullptr, 0);
+        int64_t end = 0;
+        return tag && av_parse_time(&end, tag->value, 1) >= 0 ? end : 0;
+    };
+    const auto *mixStream = input->streams[mix];
+    const int64_t mixEnd = streamEnd(mixStream);
+    const int64_t mixStart = av_rescale_q(mixStream->start_time, mixStream->time_base, kUs);
+    if (mixEnd <= 0 || mixStream->codecpar->sample_rate <= 0)
+        return -1;
+    const int64_t tolerance =
+        av_rescale(1024, AV_TIME_BASE, mixStream->codecpar->sample_rate) + 1000;
+    for (int index : selected) {
+        const auto *stream = input->streams[index];
+        if (streamEnd(stream) > mixEnd + tolerance ||
+            (stream->start_time != AV_NOPTS_VALUE && streamEnd(stream) > 0 &&
+             av_rescale_q(stream->start_time, stream->time_base, kUs) < mixStart - tolerance))
+            return -1;
+    }
+    QSet<int> expected(visible.begin(), visible.end());
+    if (selected == expected)
+        return mix;
+
+    // Trophy reserves a Voice slot in separate mode. In the desktop fallback
+    // the system feed already includes voice and this slot received no PCM.
+    if (routing.known && routing.separate && routing.system && !routing.voice &&
+        routing.primary >= 0 && routing.primary < visible.size() && routing.voiceTrack >= 0 &&
+        routing.voiceTrack < visible.size()) {
+        expected.remove(visible[routing.voiceTrack]);
+        if (selected == expected)
+            return mix;
+    }
+    return -1;
+}
+
+AVStream *addCopiedAudio(AVFormatContext *output, const AVStream *input) {
+    auto *stream = avformat_new_stream(output, nullptr);
+    check(stream != nullptr, "Cannot allocate export stream.");
+    ffcheck(avcodec_parameters_copy(stream->codecpar, input->codecpar),
+            "Cannot copy audio parameters");
+    stream->codecpar->codec_tag = 0;
+    stream->time_base = input->time_base;
+    return stream;
+}
+
+void writeCopiedAudio(AVFormatContext *output, AVPacket *packet, const AVStream *input,
+                      const AVStream *audio, int64_t originUs) {
+    av_packet_rescale_ts(packet, input->time_base, audio->time_base);
+    const int64_t shift = av_rescale_q(originUs, kUs, audio->time_base);
+    if (packet->pts != AV_NOPTS_VALUE)
+        packet->pts -= shift;
+    if (packet->dts != AV_NOPTS_VALUE)
+        packet->dts -= shift;
+    packet->stream_index = audio->index;
+    packet->pos = -1;
+    ffcheck(av_interleaved_write_frame(output, packet), "Cannot write export (check free disk space)");
+}
+
 struct InputFree {
     void operator()(AVFormatContext *p) const {
         avformat_close_input(&p);
@@ -577,9 +667,9 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
           "Unsupported video dimensions.");
     for (int index : options.audioStreams) {
         check(index < int(input->nb_streams) &&
-                  input->streams[index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO,
+                  input->streams[index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+                  !isShareMix(input->streams[index]),
               "Invalid audio selection.");
-        unique.insert(index);
     }
 
     const ConversionSize target =
@@ -705,7 +795,10 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
     Frame audioFrame;
     size_t bufferedAudioBytes = 0;
     std::vector<std::unique_ptr<AudioTrack>> tracks;
-    if (!unique.isEmpty()) {
+    const int mixIndex = matchingShareMix(input.get(), source, unique, gains);
+    if (mixIndex >= 0) {
+        outAudio = addCopiedAudio(out.ctx, input->streams[mixIndex]);
+    } else if (!unique.isEmpty()) {
         audioCodec = encoder("aac");
         audioCodec->sample_rate = kRate;
         audioCodec->sample_fmt = AV_SAMPLE_FMT_FLTP;
@@ -898,7 +991,7 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
         (void)flushing;
     };
     for (unsigned i = 0; i < input->nb_streams; ++i)
-        if (int(i) != vIndex)
+        if (int(i) != vIndex && int(i) != mixIndex)
             input->streams[i]->discard = AVDISCARD_ALL;
     while (true) {
         cancelled(cancel);
@@ -910,6 +1003,8 @@ ShareExportResult convertExport(const QString &source, const QString &directory,
         if (pkt->stream_index == vIndex) {
             ffcheck(avcodec_send_packet(decoder.get(), pkt.get()), "Cannot decode recording");
             drainDecoder(false);
+        } else if (pkt->stream_index == mixIndex) {
+            writeCopiedAudio(out.ctx, pkt.get(), input->streams[mixIndex], outAudio, originUs);
         }
         av_packet_unref(pkt.get());
         progress.store(std::min(0.99, double(input->pb ? avio_tell(input->pb) : readBytes) /
@@ -967,11 +1062,13 @@ QVariantMap ShareExportEngine::inspect(const QString &source, std::atomic_bool &
         const auto routing = AudioRoutingInfo::fromJson(RecordingAnnotations::audioRouting(source));
         int audioCount = 0;
         for (unsigned i = 0; i < input->nb_streams; ++i)
-            if (input->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
+            if (input->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+                !isShareMix(input->streams[i]))
                 ++audioCount;
         QVariantList tracks;
         for (unsigned i = 0; i < input->nb_streams; ++i) {
-            if (input->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO)
+            if (input->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO ||
+                isShareMix(input->streams[i]))
                 continue;
             check(tracks.size() < 32, "Too many audio streams.");
             const auto *title = av_dict_get(input->streams[i]->metadata, "title", nullptr, 0);
@@ -1060,7 +1157,8 @@ ShareExportResult ShareExportEngine::run(const QString &source, const QString &d
         int singleAudioIndex = -1;
         for (int index : options.audioStreams) {
             check(index < int(input->nb_streams) &&
-                      input->streams[index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO,
+                      input->streams[index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+                      !isShareMix(input->streams[index]),
                   "Invalid audio selection.");
             if (options.audioStreams.size() == 1)
                 singleAudioIndex = index;
@@ -1069,10 +1167,13 @@ ShareExportResult ShareExportEngine::run(const QString &source, const QString &d
         // Anything else is mixed into one stereo AAC track, because chat apps
         // cannot switch between tracks.
         // A reduced gain needs re-encoding; stream copy cannot apply volume.
+        const int mixIndex = matchingShareMix(input.get(), source, unique, gains);
+        if (mixIndex >= 0)
+            singleAudioIndex = mixIndex;
         const bool copySingleAudio =
-            singleAudioIndex >= 0 && gains.value(0, 1.0) >= 0.999 &&
+            mixIndex >= 0 || (singleAudioIndex >= 0 && gains.value(0, 1.0) == 1.0 &&
             input->streams[singleAudioIndex]->codecpar->codec_id == AV_CODEC_ID_AAC &&
-            input->streams[singleAudioIndex]->codecpar->ch_layout.nb_channels == 2;
+            input->streams[singleAudioIndex]->codecpar->ch_layout.nb_channels == 2);
 
         int64_t originUs = 0;
         if (inVideo->start_time != AV_NOPTS_VALUE)
@@ -1120,12 +1221,7 @@ ShareExportResult ShareExportEngine::run(const QString &source, const QString &d
         std::vector<std::unique_ptr<AudioTrack>> tracks;
         if (copySingleAudio) {
             inCopiedAudio = input->streams[singleAudioIndex];
-            copiedAudio = avformat_new_stream(out.ctx, nullptr);
-            check(copiedAudio != nullptr, "Cannot allocate export stream.");
-            ffcheck(avcodec_parameters_copy(copiedAudio->codecpar, inCopiedAudio->codecpar),
-                    "Cannot copy audio parameters");
-            copiedAudio->codecpar->codec_tag = 0;
-            copiedAudio->time_base = inCopiedAudio->time_base;
+            copiedAudio = addCopiedAudio(out.ctx, inCopiedAudio);
         } else if (!unique.isEmpty()) {
             // Mixed audio is AAC, not MP3. MP3 carried in MP4 is legal but Apple's
             // players do not reliably handle mp4a/MPEG-1, which defeats the point of
@@ -1267,16 +1363,7 @@ ShareExportResult ShareExportEngine::run(const QString &source, const QString &d
                 // sequence instead of a run of identical ones.
                 lastEndUs = ptsUs + std::max<int64_t>(1, stepUs);
             } else if (copiedAudio != nullptr && pkt->stream_index == singleAudioIndex) {
-                av_packet_rescale_ts(pkt.get(), inCopiedAudio->time_base, copiedAudio->time_base);
-                const int64_t shift = av_rescale_q(originUs, kUs, copiedAudio->time_base);
-                if (pkt->pts != AV_NOPTS_VALUE)
-                    pkt->pts -= shift;
-                if (pkt->dts != AV_NOPTS_VALUE)
-                    pkt->dts -= shift;
-                pkt->stream_index = copiedAudio->index;
-                pkt->pos = -1;
-                ffcheck(av_interleaved_write_frame(out.ctx, pkt.get()),
-                        "Cannot write export (check free disk space)");
+                writeCopiedAudio(out.ctx, pkt.get(), inCopiedAudio, copiedAudio, originUs);
             }
             av_packet_unref(pkt.get());
             progress.store(std::min(0.99, double(input->pb ? avio_tell(input->pb) : readBytes) /

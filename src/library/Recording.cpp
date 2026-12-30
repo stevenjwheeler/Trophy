@@ -7,6 +7,8 @@
 
 #include "Recording.h"
 
+#include "muxing/ShareMixMetadata.h"
+
 #include "RecordingAnnotations.h"
 #include "muxing/TrophyMetadata.h"
 
@@ -326,7 +328,7 @@ Recording::ProbeResult Recording::probeVideoFile(const QString &filePath, ProbeR
     result.audioCodec.clear();
     for (unsigned int i = 0; i < formatCtx->nb_streams; i++) {
         AVStream *stream = formatCtx->streams[i];
-        if (stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+        if (stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && !isShareMix(stream)) {
             ++result.audioTrackCount;
             if (result.audioCodec.isEmpty()) {
                 if (const AVCodecDescriptor *desc =

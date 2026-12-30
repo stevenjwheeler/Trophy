@@ -30,6 +30,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -209,6 +210,7 @@ private:
     void handFrameToEncoding(const VideoFrame &frame);
     void noteQueueDepth(); // caller holds m_queueMutex
     void sampleCaptureRates(QVariantMap &result, int64_t now) const;
+    bool advanceShareMix(bool finalDrain);
     bool advanceMergedClock(bool finalDrain = false);
     bool drainClockedMergedAudio(int channels, bool finalDrain);
     void appendClockedMergedAudio(int track, const float *samples, int frames, int channels,
@@ -269,6 +271,19 @@ private:
     // the GUI-thread retry path.
     std::atomic<int> m_activeTrackCount{0};
     std::unique_ptr<AudioEncoder> m_mergedEncoder;
+    std::unique_ptr<AudioEncoder> m_shareMixEncoder;
+    int m_shareMixStream = -1;
+    struct ShareMixInput {
+        int64_t start;
+        std::vector<float> samples;
+        int64_t end() const { return start + static_cast<int64_t>(samples.size() / 2); }
+    };
+    std::array<std::deque<ShareMixInput>, kAudioTrackCount> m_shareMixInputs;
+    int64_t m_shareMixCursor = 0;
+    bool m_shareMixStarted = false;
+    int64_t m_shareMixEnd = 0;
+    std::array<int64_t, kAudioTrackCount> m_shareMixTrackEnds{};
+    std::atomic<bool> m_shareMixIncomplete{false};
     QMap<QString, QString> m_metadata;
     // Per-track accumulation buffers (merged mode) — different PipeWire sources
     // deliver different frame sizes, so each track accumulates independently.
