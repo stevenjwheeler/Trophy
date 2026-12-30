@@ -30,6 +30,7 @@ jobs:
     outputs:
       tooling_sha: ${{ steps.provenance.outputs.tooling_sha }}
       release_sha: ${{ steps.provenance.outputs.release_sha }}
+      publication_enabled: ${{ steps.provenance.outputs.publication_enabled }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,8 +41,13 @@ jobs:
         id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_ENABLED: ${{ vars.AUR_PUBLISH_ENABLED }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Manual AUR workflow runs must use main"
+            exit 1
+          fi
           if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::Expected a stable vX.Y.Z release tag"
             exit 1
@@ -69,6 +75,9 @@ jobs:
           fi
           echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
           echo "tooling_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ "$PUBLISH_ENABLED" == true ]]; then
+            echo "publication_enabled=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build the Arch release validation image
         run: |
           docker build --target aur-release --tag trophy-aur-release \
@@ -109,7 +118,7 @@ jobs:
 
   publish:
     needs: validate
-    if: needs.validate.result == 'success' && vars.AUR_PUBLISH_ENABLED == 'true'
+    if: needs.validate.result == 'success' && needs.validate.outputs.publication_enabled == 'true' && vars.AUR_PUBLISH_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: aur-production
