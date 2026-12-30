@@ -8,6 +8,7 @@
 #include "WaveformCache.h"
 
 #include "RecordingSidecars.h"
+#include "muxing/ShareMixMetadata.h"
 
 #include <QDataStream>
 #include <QDebug>
@@ -278,7 +279,8 @@ QVector<QVector<float>> decodeAllPeaks(AVFormatContext *ctx, Stats &stats,
     QVector<int> streamToTrack(ctx->nb_streams, -1);
     int count = 0;
     for (unsigned int i = 0; i < ctx->nb_streams; ++i)
-        if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
+        if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+            !isShareMix(ctx->streams[i]))
             ++count;
     // Reject excessive stream fanout before allocating decoder/SWR state.
     // Requests are still settled empty by the owning job.
@@ -287,7 +289,8 @@ QVector<QVector<float>> decodeAllPeaks(AVFormatContext *ctx, Stats &stats,
         return {};
     }
     for (unsigned int i = 0; i < ctx->nb_streams; ++i) {
-        if (ctx->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO)
+        if (ctx->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO ||
+            isShareMix(ctx->streams[i]))
             continue;
         streamToTrack[i] = static_cast<int>(states.size());
         const int64_t origin = ctx->start_time == AV_NOPTS_VALUE ? 0 : ctx->start_time;
@@ -455,7 +458,8 @@ int WaveformCache::audioTrackCount(const QString &filePath) {
     }
     int count = 0;
     for (unsigned int i = 0; i < ctx->nb_streams; ++i) {
-        if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
+        if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+            !isShareMix(ctx->streams[i]))
             ++count;
     }
     avformat_close_input(&ctx);

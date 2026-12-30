@@ -425,7 +425,7 @@ Page {
                         objectName: "recordingSizeEstimate"
                         // Separate game capture reserves all three encoded streams,
                         // even without a running voice app. Desktop always mixes.
-                        readonly property int audioTracks: settingsManager && settingsManager.audioMode !== "desktop" && settingsManager.separateAudioTracks ? 3 : 1
+                        readonly property int audioTracks: settingsManager && settingsManager.audioMode !== "desktop" && settingsManager.separateAudioTracks ? 4 : 1
                         readonly property real totalKbps: bitrateSlider.value + audioTracks * 192
                         readonly property real bytesPerMinute: totalKbps * 1000 / 8 * 60
 

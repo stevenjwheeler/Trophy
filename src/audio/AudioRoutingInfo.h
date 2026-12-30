@@ -8,6 +8,7 @@ namespace TrophyBackend {
 // useful lane; this is routing evidence, never silence-based guessing.
 struct AudioRoutingInfo {
     bool known = false, system = false, game = false, voice = false, separate = false;
+    bool shareMixComplete = false;
     int primary = -1, voiceTrack = -1, micTrack = -1; // Audio ordinals, not mixer slots.
     QJsonObject toJson() const {
         if (!known)
@@ -17,6 +18,7 @@ struct AudioRoutingInfo {
                 {"game", game},
                 {"voice", voice},
                 {"separate", separate},
+                {"shareMixComplete", shareMixComplete},
                 {"primary", primary},
                 {"voiceTrack", voiceTrack},
                 {"micTrack", micTrack}};
@@ -38,6 +40,7 @@ struct AudioRoutingInfo {
         result.game = object.value("game").toBool();
         result.voice = object.value("voice").toBool();
         result.separate = object.value("separate").toBool();
+        result.shareMixComplete = object.value("shareMixComplete").toBool();
         result.primary = object.value("primary").toInt();
         result.voiceTrack = object.value("voiceTrack").toInt();
         result.micTrack = object.value("micTrack").toInt();
@@ -67,6 +70,7 @@ struct AudioRoutingInfo {
             result.system |= next.system;
             result.game |= next.game;
             result.voice |= next.voice;
+            result.shareMixComplete &= next.shareMixComplete;
         }
         return result.toJson();
     }

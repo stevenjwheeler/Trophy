@@ -26,6 +26,7 @@ bool RecordingManager::FileOutput::begin(const EncodedStream &stream) {
     m_bytes.store(0);
     std::lock_guard lock(m_mutex);
     m_path = std::exchange(m_nextPath, {});
+    m_audioHistory = {};
     m_error.clear();
     return true;
 }
@@ -96,12 +97,8 @@ bool RecordingManager::FileOutput::end() {
                       ? QStringLiteral("Failed to finalize recording output")
                       : m_muxer->lastError();
     m_bytes.store(m_muxer->bytesWritten());
-    m_parts.append({m_stream.generation,
-                    m_path,
-                    m_duration.load(),
-                    m_bytes.load(),
-                    ok && m_error.isEmpty(),
-                    {}});
+    m_parts.append({m_stream.generation, m_path, m_duration.load(), m_bytes.load(),
+                    ok && m_error.isEmpty(), m_audioHistory});
     m_open = false;
     m_muxer.reset();
     return ok && m_error.isEmpty();
@@ -126,6 +123,8 @@ QList<RecordingManager::FileOutput::Part> RecordingManager::FileOutput::takePart
 }
 void RecordingManager::FileOutput::setAudioHistory(quint64 generation, const QJsonObject &history) {
     std::lock_guard lock(m_mutex);
+    if (m_stream.generation == generation)
+        m_audioHistory = history;
     for (auto &part : m_parts)
         if (part.generation == generation)
             part.history = history;

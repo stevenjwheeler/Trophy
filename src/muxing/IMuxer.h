@@ -48,6 +48,7 @@ struct StreamInfo {
     int sampleRate = 0;
     int channels = 0;
     int bitsPerSample = 0;
+    bool shareMix = false;
 };
 
 /**

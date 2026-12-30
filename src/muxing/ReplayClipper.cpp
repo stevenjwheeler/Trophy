@@ -8,6 +8,7 @@
 #include "ReplayClipper.h"
 
 #include "TrophyMetadata.h"
+#include "muxing/ShareMixMetadata.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -192,7 +193,8 @@ bool validateLayout(const QList<CutInput> &inputs, unsigned *nbStreams, QString 
         for (unsigned s = 0; s < first->nb_streams; ++s) {
             const AVCodecParameters *a = first->streams[s]->codecpar;
             const AVCodecParameters *b = p.get()->streams[s]->codecpar;
-            bool mismatch = (a->codec_type != b->codec_type) || (a->codec_id != b->codec_id);
+            bool mismatch = (a->codec_type != b->codec_type) || (a->codec_id != b->codec_id) ||
+                            (isShareMix(first->streams[s]) != isShareMix(p->streams[s]));
             if (!mismatch && a->codec_type == AVMEDIA_TYPE_AUDIO)
                 mismatch = (a->sample_rate != b->sample_rate);
             if (!mismatch && a->codec_type == AVMEDIA_TYPE_VIDEO)
@@ -353,6 +355,10 @@ bool writeCut(const QList<CutInput> &inputs, unsigned nbStreams, double cutKey,
                 return fail("cannot create output stream");
             if (ops.copyParameters(outStream->codecpar, inStream->codecpar) < 0)
                 return fail("cannot copy codec parameters");
+            if (isShareMix(inStream) &&
+                ops.setMetadata(&outStream->metadata, kShareMixTag, "1", 0) < 0)
+                return fail("cannot mark share mix");
+            outStream->disposition = inStream->disposition;
             outStream->codecpar->codec_tag = 0;
             outStream->time_base = inStream->time_base;
         }

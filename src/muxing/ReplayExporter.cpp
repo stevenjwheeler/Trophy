@@ -120,6 +120,7 @@ bool normalize(const QString &source, const QString &path, QSize canvas) {
         if (copied < 0 ||
             av_dict_copy(&stream->metadata, input.context->streams[i]->metadata, 0) < 0)
             return false;
+        stream->disposition = input.context->streams[i]->disposition;
         stream->codecpar->codec_tag = 0;
     }
     if (avio_open(&output.context->pb, path.toUtf8().constData(), AVIO_FLAG_WRITE) < 0 ||

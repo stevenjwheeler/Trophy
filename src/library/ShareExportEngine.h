@@ -20,7 +20,7 @@ struct ShareExportOptions {
     // track; callers normally omit zero-gain tracks from audioStreams.
     QList<double> audioGains;
     enum class Mode {
-        Copy,   // remux: video bitstream copied, audio mixed/encoded (fast, lossless)
+        Copy,   // Copy video and reuse compatible audio packets when possible.
         Convert // re-encode to H.264 + AAC for sources MP4 sharing cannot use as-is
     };
     Mode mode = Mode::Copy;
